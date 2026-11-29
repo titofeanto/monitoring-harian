@@ -1,0 +1,181 @@
+// Modul hitung PO IDM: angka kecil yang bisa dihitung tangan.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const ctx = { window: {} };
+vm.runInNewContext(fs.readFileSync(new URL('../assets/po-calc.js', import.meta.url), 'utf8'), ctx);
+const C = ctx.window.MHPoCalc;
+const plain = v => JSON.parse(JSON.stringify(v));
+
+const line = (plu, o = {}) => Object.assign({ plu, barcode_po: 'B' + plu, nama: 'X', isi: 10, qty_ctn: 2, fr: 0, hrg_sat: 1000, diskon: 0, disc_rinci: '', ppn: 0, jumlah: 0 }, o);
+const po = (no, exp, lines, o = {}) => Object.assign({ no_po: no, tgl_po: '2026-11-27', tgl_expired: exp, lines }, o);
+const base = (o = {}) => Object.assign({
+  today: '2026-12-01', stokTanggal: '2026-11-30', po: [], kirim: {},
+  stok: [['S1', 3, 0, 0, 10]], skuBc: { S1: 'B1' },
+  harga: [['S1', 'B1', 10, '2026-01-01', 1000]], pluMap: [['1', 'B1']], barkos: null,
+}, o);
+const byNo = (r, n) => r.po.find(p => p.no_po === n);
+
+test('batas expired dihitung inklusif', () => {
+  const p = po('A', '2026-12-04', []);
+  let f = plain(C.dateFlags(p, '2026-12-03'));
+  assert.equal(f.h6, true); assert.equal(f.sisa, 1); assert.equal(f.expired, false); assert.equal(f.tglH6, '2026-12-03');
+  f = plain(C.dateFlags(p, '2026-12-04'));
+  assert.equal(f.expired, false); assert.equal(f.sisa, 0);
+  f = plain(C.dateFlags(p, '2026-12-05'));
+  assert.equal(f.expired, true); assert.equal(f.sisa, -1); assert.equal(f.h6, false);
+  assert.equal(C.addDays('2026-12-30', 3), '2027-01-02');
+});
+
+test('alokasi mendahulukan expired terdekat', () => {
+  const d = base({ today: '2026-12-01', stok: [['S1', 3, 0, 0, 10]],
+    po: [po('A', '2026-12-04', [line('1', { hrg_sat: 1000 })]), po('B', '2026-12-03', [line('1')])] });
+  const r = C.allocate(d, d.today);
+  assert.equal(byNo(r, 'B').status, 'lengkap');
+  assert.equal(byNo(r, 'A').status, 'kurang');
+  assert.equal(byNo(r, 'A').sl, 10 / 20);
+  assert.equal(byNo(r, 'A').nilaiHilang, 1000);
+  assert.equal(byNo(r, 'A').lines[0].kurangCtn, 1);
+  assert.equal(r.stokTanggal, '2026-11-30');
+  assert.equal(d.stok[0][1], 3);
+});
+
+test('urutan pengganti tgl_po lalu no_po saat expired sama', () => {
+  const d = base({ stok: [['S1', 2, 0, 0, 10]],
+    po: [po('B', '2026-12-04', [line('1')], { tgl_po: '2026-11-27' }), po('A', '2026-12-04', [line('1')], { tgl_po: '2026-11-27' }), po('C', '2026-12-04', [line('1')], { tgl_po: '2026-11-26' })] });
+  const r = C.allocate(d, d.today);
+  assert.equal(byNo(r, 'C').status, 'lengkap');
+  assert.equal(byNo(r, 'A').status, 'kurang');
+  assert.equal(byNo(r, 'B').status, 'kurang');
+  const d2 = base({ stok: [['S1', 2, 0, 0, 10]], po: [po('B', '2026-12-04', [line('1')]), po('A', '2026-12-04', [line('1')])] });
+  const r2 = C.allocate(d2, d2.today);
+  assert.equal(byNo(r2, 'A').status, 'lengkap');
+  assert.equal(byNo(r2, 'B').status, 'kurang');
+});
+
+test('baris tanpa mapping tidak memengaruhi status', () => {
+  const d = base({ po: [po('A', '2026-12-04', [line('1'), line('9', { barcode_po: 'ZZZ' })])] });
+  const r = C.allocate(d, d.today);
+  const p = byNo(r, 'A');
+  assert.equal(p.status, 'lengkap');
+  assert.equal(p.lines[1].res.sumber, 'none');
+  assert.equal(p.sl, 1);
+});
+
+test('tanpa stok sama sekali: status stok_kosong_data', () => {
+  const d = base({ stok: [], po: [po('A', '2026-12-04', [line('1')])] });
+  const p = byNo(C.allocate(d, d.today), 'A');
+  assert.equal(p.status, 'stok_kosong_data');
+  assert.equal(p.sl, null); assert.equal(p.nilaiHilang, 0);
+  assert.equal(p.lines[0].dapatPcs, 0);
+});
+
+test('PO terkirim dan expired tidak mengambil stok', () => {
+  const d = base({ stok: [['S1', 2, 0, 0, 10]],
+    po: [po('T', '2026-12-02', [line('1')]), po('E', '2026-11-30', [line('1')]), po('N', '2026-12-05', [line('1')])],
+    kirim: { T: { mode: 'lengkap', oleh: 'dt:X', pada: 'x', lines: { '1': 2 } } } });
+  const r = C.allocate(d, d.today);
+  assert.equal(byNo(r, 'T').status, 'terkirim');
+  assert.equal(byNo(r, 'T').sl, 1);
+  assert.equal(byNo(r, 'T').aktif, false);
+  assert.equal(byNo(r, 'E').status, 'expired_belum');
+  assert.equal(byNo(r, 'E').lines[0].harga.status, 'sesuai');
+  assert.equal(byNo(r, 'N').status, 'lengkap');
+  const dB = base({ po: [po('T', '2026-12-02', [line('1')])], kirim: { T: { mode: 'batal', lines: {} } } });
+  assert.equal(byNo(C.allocate(dB, dB.today), 'T').status, 'lengkap');
+});
+
+test('PO tanpa baris terpetakan: status belum_map, bukan lengkap', () => {
+  const d = base({ po: [po('A', '2026-12-04', [line('8', { barcode_po: 'ZZ1' }), line('9', { barcode_po: 'ZZ2' })])] });
+  const r = C.allocate(d, d.today);
+  const p = byNo(r, 'A');
+  assert.equal(p.status, 'belum_map'); assert.equal(p.sl, null); assert.equal(p.nilaiHilang, 0);
+  const s = plain(C.ringkas(r));
+  assert.equal(s.lengkap, 0); assert.equal(s.kurang, 0); assert.equal(s.belumMap, 1); assert.equal(s.aktif, 1);
+  const dK = base({ po: [po('A', '2026-12-04', [line('8', { barcode_po: 'ZZ1' })])], kirim: { A: { mode: 'lengkap', lines: {} } } });
+  assert.equal(byNo(C.allocate(dK, dK.today), 'A').status, 'terkirim');
+  const dS = base({ stok: [], po: [po('A', '2026-12-04', [line('8', { barcode_po: 'ZZ1' })])] });
+  assert.equal(byNo(C.allocate(dS, dS.today), 'A').status, 'stok_kosong_data');
+});
+
+test('PLU dobel dalam satu PO: qty kirim dihitung sekali per PLU', () => {
+  const d = base({ po: [po('T', '2026-12-04', [line('1', { qty_ctn: 2 }), line('1', { qty_ctn: 2 })])],
+    kirim: { T: { mode: 'sebagian', oleh: 'dt:X', pada: 'x', lines: { '1': 3 } } } });
+  const p = byNo(C.allocate(d, d.today), 'T');
+  assert.equal(p.status, 'terkirim'); assert.equal(p.sl, 0.75);
+  const dL = base({ po: [po('T', '2026-12-04', [line('1', { qty_ctn: 2 }), line('1', { qty_ctn: 2 })])],
+    kirim: { T: { mode: 'lengkap', lines: {} } } });
+  assert.equal(byNo(C.allocate(dL, dL.today), 'T').sl, 1);
+});
+
+test('PLU dua barcode memakai stok keduanya', () => {
+  const d = base({ stok: [['S1', 1, 0, 0, 10], ['S2', 1, 0, 5, 10]], skuBc: { S1: 'B1', S2: 'B2' },
+    harga: [], pluMap: [['1', 'B1'], ['1', 'B2']], po: [po('A', '2026-12-04', [line('1', { qty_ctn: 2 })])] });
+  const p = byNo(C.allocate(d, d.today), 'A');
+  assert.equal(p.lines[0].dapatPcs, 20);
+  assert.equal(p.status, 'lengkap');
+  assert.equal(p.lines[0].harga.status, 'tidak_ada');
+  assert.equal(p.hargaBeda, 1);
+});
+
+test('priceCheck: dua kandidat, rendah, mulai setelah tgl PO, tidak ada', () => {
+  const m = C.buildMap(base({ harga: [['K1', 'B1', 10, '2026-01-01', 480000], ['K2', 'B1', 10, '2026-06-01', 500000], ['K3', 'B1', 10, '2026-12-31', 1]] }));
+  let r = plain(C.priceCheck({ hrg_sat: 500000 }, ['B1'], m, '2026-11-27'));
+  assert.equal(r.status, 'sesuai'); assert.equal(r.sku, 'K2'); assert.equal(r.harga, 500000); assert.equal(r.selisih, 0);
+  r = plain(C.priceCheck({ hrg_sat: 495000 }, ['B1'], m, '2026-11-27'));
+  assert.equal(r.status, 'po_rendah'); assert.equal(r.selisih, -5000); assert.equal(r.harga, 500000);
+  r = plain(C.priceCheck({ hrg_sat: 700000 }, ['B1'], m, '2026-11-27'));
+  assert.equal(r.status, 'po_tinggi');
+  r = plain(C.priceCheck({ hrg_sat: 500001 }, ['B1'], m, '2026-11-27'));
+  assert.equal(r.status, 'sesuai');
+  r = plain(C.priceCheck({ hrg_sat: 1 }, ['B1'], m, '2026-02-01'));
+  assert.equal(r.sku, 'K1');
+  r = plain(C.priceCheck({ hrg_sat: 5 }, ['B1'], m, '2025-01-01'));
+  assert.equal(r.status, 'tidak_ada'); assert.equal(r.harga, null);
+  r = plain(C.priceCheck({ hrg_sat: 5 }, [], m, '2026-11-27'));
+  assert.equal(r.status, 'tidak_ada');
+});
+
+test('resolveLine: map, po, none, bedaPo', () => {
+  const m = C.buildMap(base({ stok: [['S1', 1, 0, 0, 10], ['S9', 1, 0, 0, 10]], skuBc: { S1: 'B1', S9: 'B9' } }));
+  let r = plain(C.resolveLine({ plu: '1', barcode_po: 'B1' }, m));
+  assert.deepEqual(r, { barcodes: ['B1'], sumber: 'map', bedaPo: false });
+  r = plain(C.resolveLine({ plu: '1', barcode_po: 'BX' }, m));
+  assert.equal(r.bedaPo, true); assert.equal(r.sumber, 'map');
+  r = plain(C.resolveLine({ plu: '77', barcode_po: 'B9' }, m));
+  assert.deepEqual(r, { barcodes: ['B9'], sumber: 'po', bedaPo: false });
+  r = plain(C.resolveLine({ plu: '77', barcode_po: 'NOPE' }, m));
+  assert.equal(r.sumber, 'none'); assert.deepEqual(r.barcodes, []);
+  const mm = plain(C.buildMap(base({ stok: [['S1', 1, 2, 3, 10]] })));
+  assert.equal(mm.stokBc.B1, 10 + 24 + 3); assert.equal(mm.adaStok, true);
+});
+
+test('barkosMatch empat kategori + ringkas', () => {
+  const d = base({
+    stok: [['S1', 3, 0, 5, 10], ['S2', 0, 0, 0, 10]], skuBc: { S1: 'B1', S2: 'B2' }, harga: [],
+    pluMap: [['1', 'B1'], ['2', 'B2'], ['3', 'B1']],
+    po: [po('A', '2026-12-04', [line('1', { qty_ctn: 2 })]), po('Z', '2026-11-20', [line('3')])],
+    barkos: { minggu: 47, rows: [
+      { cab: 'c', plu: '1', desc: 'a', barcode: 'B1' },
+      { cab: 'c', plu: '3', desc: 'b', barcode: 'B1' },
+      { cab: 'c', plu: '2', desc: 'c', barcode: 'B2' },
+      { cab: 'c', plu: '8', desc: 'd', barcode: 'NOPE' },
+    ] } });
+  const v = C.allocate(d, d.today);
+  const r = plain(C.barkosMatch(d, v));
+  assert.equal(r[0].kategori, 'po_aktif'); assert.deepEqual(r[0].po, [{ no_po: 'A', sisa: 3, cukup: true }]); assert.equal(r[0].stokCtn, 3);
+  assert.equal(r[1].kategori, 'stok_ada'); assert.deepEqual(r[1].po, []);
+  assert.equal(r[2].kategori, 'stok_kosong'); assert.equal(r[2].stokCtn, 0);
+  assert.equal(r[3].kategori, 'belum_map');
+  const s = plain(C.ringkas(v));
+  assert.equal(s.aktif, 1); assert.equal(s.lengkap, 1); assert.equal(s.kurang, 0);
+  assert.equal(s.expiredBelum, 1); assert.equal(s.slMinggu, 1); assert.equal(s.h6, 0);
+});
+
+test('ringkas tanpa stok: slMinggu null', () => {
+  const d = base({ stok: [], po: [po('A', '2026-12-04', [line('1')])] });
+  const s = plain(C.ringkas(C.allocate(d, d.today)));
+  assert.equal(s.aktif, 1); assert.equal(s.slMinggu, null);
+});

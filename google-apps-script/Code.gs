@@ -31,6 +31,16 @@
  *   di tab STOK_GUDANG. Tanpa token (repo SBA publik): dijaga validasi. DT yang tidak ada di DAFTAR_DT, laporan
  *   yang lebih lama dari yang tersimpan, dan laporan dengan jumlah SKU < 50% dari sebelumnya diabaikan
  *   (balasan skipped). Isi tab sebelum ditimpa disalin ke tab tersembunyi "(Backup) STOK_GUDANG".
+ *   tambah &view=poidm                  -> halaman PO IDM (PO, kirim, stok, harga, PLU_MAP, Barkos satu DT berhak). DT berhak =
+ *                                           Script Property PO_IDM_DTS (dt_kode dipisah koma; kosong = tidak ada). Kode DT hanya
+ *                                           DT-nya; kode pusat memilih lewat &dt=.
+ *
+ *   {action:'simpanPoIdm', code, dt?, kodeZip, po:[PoRecord]}      PO baru saja; no_po yang sudah ada dilewati
+ *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'batal', lines?:[{plu,qty}]}   batal hanya pusat
+ *   {action:'simpanPluMap', code, rows:[[plu,barcode,material,deskripsi]]}      pusat saja, ganti total
+ *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
+ *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
+ *   Skrip hanya menyimpan dan membaca; halaman yang menghitung. Kolom "oleh" berisi peran:dt_kode saja, tidak pernah kode akses.
  *
  * Skrip sendiri tidak menghitung pencapaian/insentif: halaman web yang
  * menghitung, skrip ini hanya membaca data mentah dan menyimpan hasilnya
@@ -104,6 +114,7 @@ function doGet(e) {
     if (p.view === 'stok') return jsonOut(respondStok_(me, reg, String(p.dt || '').trim()));
     if (p.view === 'hadir') return jsonOut(respondHadir_(me, reg, String(p.dt || '').trim()));
     if (p.view === 'rank') return jsonOut(respondRank_(me, reg));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
+    if (p.view === 'poidm') return jsonOut(respondPoIdm_(me, reg, String(p.dt || '').trim()));   // halaman PO IDM: hanya DT di PO_IDM_DTS
     if (p.view === 'kategori') return jsonOut(respondKategori_(me, reg));   // menu Kategori (plan 034): peran pusat semua DT, peran dt hanya DT sendiri
 
     if (me.peran === 'pusat') {
@@ -363,6 +374,11 @@ function doPost(e) {
     if (body.action === 'gantiKodeAdmin') return jsonOut(gantiKodeAdmin_(body));
     if (body.action === 'klaimKodeAdmin') return jsonOut(klaimKodeAdmin_(body));
     if (body.action === 'muatKategori') return jsonOut(muatKategori_(body));
+    if (body.action === 'simpanPoIdm') return jsonOut(simpanPoIdm_(body));
+    if (body.action === 'konfirmasiKirimPo') return jsonOut(konfirmasiKirimPo_(body));
+    if (body.action === 'simpanPluMap') return jsonOut(simpanPluMap_(body));
+    if (body.action === 'simpanHargaIdm') return jsonOut(simpanHargaIdm_(body));
+    if (body.action === 'simpanBarkos') return jsonOut(simpanBarkos_(body));
     if (body.action !== 'simpanHasil') return jsonOut({ error: 'unknown_action' });
 
     const target = resolveTarget_(String(body.code || '').trim(), String(body.dt || '').trim());
@@ -2306,4 +2322,252 @@ function katStok_(ss, mine, cat) {
   cat.skuTanpaKategori = Object.keys(tanpa).length;
   // rows: [dt, division, category, brand, cs]
   return { tanggal: tanggal, rows: Object.keys(sum).sort().map(k => { const p = k.split('\u0001'); return [p[0], p[1], p[2], p[3], Math.round(sum[k] * 10) / 10]; }) };
+}
+
+// ====== PO IDM ======
+// Halaman PO IDM (spec docs/superpowers/specs/2026-11-27-po-idm-design.md): skrip hanya menyimpan dan membaca, perhitungan di halaman.
+const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS' };
+const PO_HEADERS = {
+  PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
+  PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
+  PO_IDM_KIRIM: ['no_po', 'plu', 'qty_kirim_ctn', 'mode', 'oleh', 'pada'],
+  PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada'],
+  HARGA_IDM: ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'],
+  BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
+};
+const PO_MAX_PO = 300, PO_MAX_LINES = 6000, PO_MAX_MAP = 20000, PO_MAX_BARKOS = 2000, PO_WINDOW_DAYS = 60;
+const PO_TZ = 'Asia/Jayapura';   // WIT: "hari ini" halaman PO IDM
+const PO_FORBIDDEN = 'Halaman ini belum tersedia untuk DT Anda.';
+
+/** Hari ini di WIT, YYYY-MM-DD. */
+function poToday_() { return Utilities.formatDate(new Date(), PO_TZ, 'yyyy-MM-dd'); }
+/** Waktu sekarang di WIT, ISO dengan offset. */
+function poNow_() { return Utilities.formatDate(new Date(), PO_TZ, "yyyy-MM-dd'T'HH:mm:ssXXX"); }
+/** YYYY-MM-DD digeser n hari (kalender UTC murni). */
+function poShift_(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+/** dt_kode yang berhak (Script Property PO_IDM_DTS, dipisah koma). Kosong = tidak ada. */
+function poDts_() {
+  return String(PropertiesService.getScriptProperties().getProperty('PO_IDM_DTS') || '').split(',').map(x => x.trim()).filter(Boolean);
+}
+/** Cakupan DT untuk halaman PO IDM: { dt_kode, nama_dt } atau { error }. */
+function poIdmScope_(me, reg, dtWanted) {
+  const allowed = poDts_(), forbidden = { error: 'forbidden', message: PO_FORBIDDEN };
+  const find = k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id);
+  if (me.peran === 'pusat') {
+    const k = dtWanted || allowed.find(a => find(a));
+    if (!k || allowed.indexOf(k) < 0) return forbidden;
+    const r = find(k);
+    return r ? { dt_kode: r.dt_kode, nama_dt: r.nama_dt } : { error: 'unknown_dt' };
+  }
+  if (dtWanted && dtWanted !== me.dt_kode) return forbidden;
+  if (!me.dt_kode || allowed.indexOf(me.dt_kode) < 0) return forbidden;
+  return { dt_kode: me.dt_kode, nama_dt: me.nama_dt };
+}
+/** Cek kode akses (POST) + cakupan. Hasil { me, reg, scope } atau { error }. needScope=false: hanya pusat yang lolos (tanpa dt). */
+function poIdmAuth_(body, pusatSaja) {
+  const code = String(body.code || '').trim();
+  if (!code) return { error: 'missing_code' };
+  const reg = readRegistry_(), me = reg.find(r => r.kode_akses === code);
+  if (!me) { noteBadCode_(); return { error: 'invalid_code' }; }
+  if (pusatSaja) return me.peran === 'pusat' ? { me, reg } : { error: 'forbidden', message: 'Hanya kode pusat yang boleh melakukan ini.' };
+  const scope = poIdmScope_(me, reg, String(body.dt || '').trim());
+  return scope.error ? scope : { me, reg, scope };
+}
+/** Penanda pelaku: peran:dt_kode saja, tidak pernah kode akses. */
+function poOleh_(me) { return me.peran === 'pusat' ? 'pusat:' : 'dt:' + me.dt_kode; }
+/** Baris tab (readObjs_) sebagai array sesuai header; tanggal Date dijadikan teks. */
+function poRowsOf_(ss, tab) {
+  const h = PO_HEADERS[tab];
+  return readObjs_(ss, tab).map(o => h.map(k => o[k] instanceof Date ? Utilities.formatDate(o[k], PO_TZ, 'yyyy-MM-dd') : (o[k] === undefined || o[k] === null ? '' : o[k])));
+}
+const poNum_ = v => { const n = numOrNull_(v); return n === null ? 0 : n; };
+const poFin_ = v => typeof v === 'number' ? isFinite(v) && v >= 0 : (typeof v === 'string' && v.trim() !== '' && isFinite(+v) && +v >= 0);
+const poTxt_ = (v, max) => str_(v).slice(0, max || 200);
+
+function respondPoIdm_(me, reg, dtWanted) {
+  const sc = poIdmScope_(me, reg, dtWanted);
+  if (sc.error) return sc;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const today = poToday_(), batas = poShift_(today, -PO_WINDOW_DAYS);
+  const iso = v => cellText_(v, ss, 'yyyy-MM-dd');
+  const hdr = readObjs_(ss, PO_TABS.po).filter(r => str_(r.dt_kode) === sc.dt_kode && iso(r.tgl_expired) >= batas);
+  const ok = Object.create(null); hdr.forEach(r => { ok[str_(r.no_po)] = true; });
+  const lines = Object.create(null);
+  readObjs_(ss, PO_TABS.dtl).forEach(r => {
+    const no = str_(r.no_po); if (!ok[no]) return;
+    (lines[no] = lines[no] || []).push({ plu: str_(r.plu), barcode_po: str_(r.barcode_po), nama: str_(r.nama), isi: poNum_(r.isi), qty_ctn: poNum_(r.qty_ctn), fr: poNum_(r.fr),
+      hrg_sat: poNum_(r.hrg_sat), diskon: poNum_(r.diskon), disc_rinci: str_(r.disc_rinci), ppn: poNum_(r.ppn), jumlah: poNum_(r.jumlah) });
+  });
+  const po = hdr.map(r => ({ no_po: str_(r.no_po), dt_kode: str_(r.dt_kode), kode_zip: str_(r.kode_zip), tgl_po: iso(r.tgl_po), tgl_expired: iso(r.tgl_expired), div: str_(r.div),
+    top: poNum_(r.top), krm_ke: str_(r.krm_ke), total: numOrNull_(r.total), diunggah_pada: str_(r.diunggah_pada), diunggah_oleh: str_(r.diunggah_oleh), lines: lines[str_(r.no_po)] || [] }));
+  // kirim: grup baris terbaru (pada terbesar) per no_po; baris satu konfirmasi berbagi pada
+  const kRows = readObjs_(ss, PO_TABS.kirim).filter(r => ok[str_(r.no_po)]), latest = Object.create(null);
+  kRows.forEach(r => { const no = str_(r.no_po), p = str_(r.pada); if (!(no in latest) || p > latest[no]) latest[no] = p; });
+  const kirim = Object.create(null);
+  kRows.forEach(r => {
+    const no = str_(r.no_po); if (str_(r.pada) !== latest[no]) return;
+    const k = kirim[no] || (kirim[no] = { mode: str_(r.mode), oleh: str_(r.oleh), pada: str_(r.pada), lines: {} });
+    if (str_(r.plu)) k.lines[str_(r.plu)] = poNum_(r.qty_kirim_ctn);
+  });
+  // stok: laporan terbaru DT ini
+  const stokAll = readObjs_(ss, 'STOK_GUDANG').filter(r => str_(r.dt_kode) === sc.dt_kode);
+  let stokTanggal = '';
+  stokAll.forEach(r => { const t = iso(r.tanggal); if (t > stokTanggal) stokTanggal = t; });
+  const stok = stokAll.filter(r => iso(r.tanggal) === stokTanggal).map(r => [str_(r.sku), poNum_(r.karton), poNum_(r.lusin), poNum_(r.pcs), poNum_(r.isi) || 1]);
+  const skuBc = {}, hargaObjs = readObjs_(ss, PO_TABS.harga);
+  readObjs_(ss, 'HARGA_PL').forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
+  hargaObjs.forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
+  const harga = hargaObjs.map(r => [str_(r.sku), str_(r.barcode), poNum_(r.isi), iso(r.mulai), poNum_(r.harga)]);
+  const pluMap = readObjs_(ss, PO_TABS.map).map(r => [str_(r.plu), str_(r.barcode)]);
+  const bk = readObjs_(ss, PO_TABS.barkos).filter(r => str_(r.dt_kode) === sc.dt_kode);
+  // Barkos terbaru = unggahan terakhir (diunggah_pada), bukan nomor minggu terbesar: nomor minggu tidak punya tahun (W1 Januari harus menang atas W52 Desember)
+  let minggu = 0, terbaru = '';
+  bk.forEach(r => { const t = str_(r.diunggah_pada), m = +r.minggu; if (m > 0 && (t > terbaru || (t === terbaru && m > minggu))) { terbaru = t; minggu = m; } });
+  const barkos = minggu ? { minggu: minggu, rows: bk.filter(r => +r.minggu === minggu).map(r => ({ cab: str_(r.cab), plu: str_(r.plu), desc: str_(r.desc), barcode: str_(r.barcode),
+    stock_oh: numOrNull_(r.stock_oh), stock_it: numOrNull_(r.stock_it), remarks_cf: str_(r.remarks_cf), lama: numOrNull_(r.lama) })) } : null;
+  const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
+  return { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos };
+}
+
+/** Satu PoRecord valid? true bila no_po, tanggal, angka (finite >= 0), dan minimal satu baris benar. */
+function poRecordOk_(p) {
+  if (!p || typeof p !== 'object' || !/^[A-Z]{4}\d{5}$/.test(str_(p.no_po))) return false;
+  if (!validDay_(p.tgl_po) || !validDay_(p.tgl_expired)) return false;
+  if (!poFin_(p.top) || !(p.total === null || p.total === undefined || p.total === '' || poFin_(p.total))) return false;
+  if (!Array.isArray(p.lines) || !p.lines.length) return false;
+  return p.lines.every(l => l && typeof l === 'object' && str_(l.plu).trim() !== '' && ['isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'ppn', 'jumlah'].every(k => poFin_(l[k])));
+}
+
+function simpanPoIdm_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const po = body.po;
+  if (!Array.isArray(po) || !po.length) return { error: 'bad_request', message: 'po kosong.' };
+  if (po.length > PO_MAX_PO) return { error: 'bad_request', message: 'po terlalu banyak (maks ' + PO_MAX_PO + ').' };
+  if (po.reduce((n, p) => n + (p && Array.isArray(p.lines) ? p.lines.length : 0), 0) > PO_MAX_LINES) return { error: 'bad_request', message: 'baris PO terlalu banyak (maks ' + PO_MAX_LINES + ').' };
+  const kodeZip = poTxt_(body.kodeZip, 100), oleh = poOleh_(a.me), dt = a.scope.dt_kode;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), pada = poNow_();
+    const poAll = poRowsOf_(ss, PO_TABS.po), dtlAll = poRowsOf_(ss, PO_TABS.dtl);
+    const ada = Object.create(null); poAll.forEach(r => { ada[str_(r[0])] = true; });
+    let baru = 0, sudahAda = 0; const ditolak = [];
+    po.forEach(p => {
+      if (!poRecordOk_(p)) { ditolak.push(str_(p && p.no_po).slice(0, 20)); return; }
+      if (ada[p.no_po]) { sudahAda++; return; }
+      ada[p.no_po] = true; baru++;
+      poAll.push([p.no_po, dt, kodeZip, p.tgl_po, p.tgl_expired, poTxt_(p.div), +p.top, poTxt_(p.krm_ke), p.total === null || p.total === undefined || p.total === '' ? '' : +p.total, pada, oleh]);
+      p.lines.forEach(l => dtlAll.push([p.no_po, poTxt_(l.plu, 40).trim(), poTxt_(l.barcode_po, 40), poTxt_(l.nama), +l.isi, +l.qty_ctn, +l.fr, +l.hrg_sat, +l.diskon, poTxt_(l.disc_rinci), +l.ppn, +l.jumlah]));
+    });
+    if (baru) { writeObjs_(ss, PO_TABS.po, PO_HEADERS.PO_IDM, poAll); writeObjs_(ss, PO_TABS.dtl, PO_HEADERS.PO_IDM_DTL, dtlAll); }
+    return { ok: true, baru: baru, sudahAda: sudahAda, ditolak: ditolak };
+  } finally { lock.releaseLock(); }
+}
+
+function konfirmasiKirimPo_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const no = str_(body.no_po).trim(), mode = str_(body.mode);
+  if (['lengkap', 'sebagian', 'batal'].indexOf(mode) < 0) return { error: 'bad_request', message: 'mode harus lengkap, sebagian, atau batal.' };
+  if (mode === 'batal' && a.me.peran !== 'pusat') return { error: 'forbidden', message: 'Hanya kode pusat yang boleh membatalkan konfirmasi.' };
+  if (!/^[A-Z]{4}\d{5}$/.test(no)) return { error: 'bad_request', message: 'no_po tidak valid.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const hdr = poRowsOf_(ss, PO_TABS.po).find(r => str_(r[0]) === no);
+    if (!hdr) return { error: 'bad_request', message: 'PO tidak ditemukan.' };
+    if (str_(hdr[1]) !== a.scope.dt_kode) return { error: 'forbidden', message: 'PO ini bukan milik DT Anda.' };
+    const qtyOf = Object.create(null);   // plu -> total qty PO
+    poRowsOf_(ss, PO_TABS.dtl).forEach(r => { if (str_(r[0]) === no) qtyOf[str_(r[1])] = (qtyOf[str_(r[1])] || 0) + poNum_(r[5]); });
+    const pada = poNow_(), oleh = poOleh_(a.me), out = [];
+    if (mode === 'batal') out.push([no, '', '', 'batal', oleh, pada]);
+    else if (mode === 'lengkap') Object.keys(qtyOf).forEach(plu => out.push([no, plu, qtyOf[plu], 'lengkap', oleh, pada]));
+    else {
+      const ls = body.lines;
+      if (!Array.isArray(ls)) return { error: 'bad_request', message: 'lines wajib untuk kirim sebagian.' };
+      const seen = Object.create(null);
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i], plu = l && str_(l.plu).trim();
+        if (!plu || !(plu in qtyOf)) return { error: 'bad_request', message: 'PLU ' + poTxt_(plu, 20) + ' tidak ada di PO.' };
+        if (seen[plu]) return { error: 'bad_request', message: 'PLU ' + plu + ' dobel.' };
+        const q = l.qty;
+        if (typeof q !== 'number' || !isFinite(q) || q !== Math.floor(q) || q < 0 || q > qtyOf[plu]) return { error: 'bad_request', message: 'qty PLU ' + plu + ' harus bilangan bulat 0 sampai ' + qtyOf[plu] + '.' };
+        seen[plu] = true; out.push([no, plu, q, 'sebagian', oleh, pada]);
+      }
+      if (Object.keys(qtyOf).some(plu => !seen[plu])) return { error: 'bad_request', message: 'Setiap PLU di PO wajib diisi.' };
+    }
+    // Tambah baris di bawah isi lama (tanpa hapus-tulis ulang) supaya riwayat kirim tidak hilang bila penulisan gagal.
+    const hdrK = PO_HEADERS.PO_IDM_KIRIM, sh = ss.getSheetByName(PO_TABS.kirim) || ss.insertSheet(PO_TABS.kirim);
+    if (sh.getLastRow() < 1) {
+      sh.getRange(1, 1, 1, hdrK.length).setNumberFormat('@');
+      sh.getRange(1, 1, 1, hdrK.length).setValues([hdrK]);
+      sh.setFrozenRows(1);
+    }
+    const start = sh.getLastRow() + 1;
+    if (sh.getMaxRows() < start + out.length - 1) sh.insertRowsAfter(sh.getMaxRows(), start + out.length - 1 - sh.getMaxRows());
+    sh.getRange(start, 1, out.length, hdrK.length).setNumberFormat('@');
+    sh.getRange(start, 1, out.length, hdrK.length).setValues(out.map(r => r.map(v => String(v === null || v === undefined ? '' : v))));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function simpanPluMap_(body) {
+  const a = poIdmAuth_(body, true); if (a.error) return a;
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > PO_MAX_MAP) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_MAP + ').' };
+  const pada = poNow_(), out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!Array.isArray(r) || !/^\d{8}$/.test(str_(r[0]).trim()) || !str_(r[1]).trim()) return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid (PLU 8 digit dan barcode wajib).' };
+    out.push([str_(r[0]).trim(), poTxt_(r[1], 40).trim(), poTxt_(r[2], 60), poTxt_(r[3]), pada]);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.map, PO_HEADERS.PLU_MAP, out); } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length };
+}
+
+function simpanHargaIdm_(body) {
+  const a = poIdmAuth_(body, true); if (a.error) return a;
+  const tanggal = str_(body.tanggal);
+  if (!validDay_(tanggal)) return { error: 'bad_request', message: 'tanggal harus format YYYY-MM-DD.' };
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > PO_MAX_MAP) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_MAP + ').' };
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!Array.isArray(r) || !str_(r[0]).trim() || !str_(r[1]).trim() || !poFin_(r[2]) || !validDay_(r[3]) || !poFin_(r[4])) return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid.' };
+    out.push([poTxt_(r[0], 40).trim(), poTxt_(r[1], 40).trim(), +r[2], str_(r[3]), +r[4], tanggal]);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.harga, PO_HEADERS.HARGA_IDM, out); } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length };
+}
+
+function simpanBarkos_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const minggu = body.minggu;
+  if (typeof minggu !== 'number' || !isFinite(minggu) || minggu !== Math.floor(minggu) || minggu < 1 || minggu > 53) return { error: 'bad_request', message: 'minggu harus bilangan bulat 1 sampai 53.' };
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > PO_MAX_BARKOS) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_BARKOS + ').' };
+  const pada = poNow_(), dt = a.scope.dt_kode, out = [];
+  const numOrEmpty = v => { const n = numOrNull_(v); return n === null ? '' : n; };
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || typeof r !== 'object' || !/^\d{8}$/.test(str_(r.plu).trim())) return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid (PLU 8 digit wajib).' };
+    out.push([minggu, poTxt_(r.cab, 10), str_(r.plu).trim(), poTxt_(r.desc), poTxt_(r.barcode, 40), numOrEmpty(r.stock_oh), numOrEmpty(r.stock_it), poTxt_(r.remarks_cf), numOrEmpty(r.lama), pada, dt]);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const keep = poRowsOf_(ss, PO_TABS.barkos).filter(r => !(String(+r[0]) === String(minggu) && str_(r[10]) === dt));
+    writeObjs_(ss, PO_TABS.barkos, PO_HEADERS.BARKOS, keep.concat(out));
+  } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length };
 }

@@ -972,3 +972,70 @@ table.kt-pivot{border-collapse:separate;border-spacing:0;width:max-content;min-w
 .kt-notes{margin:6px 0 0;padding-left:20px;color:var(--ink-2)}
 .kt-logic h3{margin-top:10px}
 @media (hover:hover) and (min-width:1025px){.kt-pivot tbody tr{height:32px}.kt-ex{min-height:32px}}
+
+/* ---------- PO IDM (po-idm.html): kartu PO memakai .rk, ringkasan .tiles, tab .kt-tabs; hanya tambahan po-* di sini ---------- */
+.po-panel{display:grid;gap:12px;min-width:0}
+.po-up{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.po-up .hint{margin:0;flex:1 1 220px}
+.po-up .btn.ic svg{width:18px;height:18px}
+.po-res{display:grid;gap:8px;margin-top:12px}
+.po-msg{margin:0;padding:10px 12px;border-radius:var(--r-s);background:var(--ok-bg);color:var(--ok);font-size:14px;line-height:1.45}
+.po-msg b{font-weight:700}
+.po-msg.bad{background:var(--minus-bg);color:var(--minus)}
+.card .po-msg{margin-top:10px}
+.po-how{margin:0}
+.po-ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px;line-height:1.45}
+.po-ul li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.po-ul li:last-child{border-bottom:0}
+.po-k{display:block;font-size:12px;line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
+.po-top .tiles{margin-bottom:10px}
+.po-top .how{margin:0 0 10px}
+.po-top .notice{margin:0 0 10px}
+.po-chips{margin-bottom:10px}
+.po-q{max-width:520px}
+.po-sum>.kpi{background:var(--tint-1);--tc:var(--brand)}
+.po-sum>.kpi.good{background:var(--ok-bg);--tc:var(--ok)}
+.po-sum>.kpi.warn{background:var(--warn-bg);--tc:var(--warn-ink)}
+.po-sum>.kpi.bad{background:var(--minus-bg);--tc:var(--minus)}
+.po-card{cursor:pointer;background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow-s)}
+.po-nw{white-space:nowrap}
+.po-card .rk-h .it-i{gap:2px}
+.po-card .rk-h .nm{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.po-card .rk-s b{overflow-wrap:anywhere}
+.po-card.open{box-shadow:inset 0 0 0 1.5px var(--brand)}
+.po-tg{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin-top:10px;border:0;border-top:1px dashed var(--line);background:transparent;color:var(--brand);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.po-tg svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.po-tg[aria-expanded="true"] svg{transform:rotate(180deg)}
+.po-det{cursor:auto;display:grid;gap:10px;padding-top:8px}
+.po-lns{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.po-ln{background:var(--surface-2);border-radius:var(--r-s);padding:10px 12px;min-width:0}
+.po-ln.none{box-shadow:inset 3px 0 0 var(--minus)}
+.po-ln-h b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.po-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px}
+.po-tags .tag{white-space:normal}
+.po-tags .po-k{display:inline}
+.po-ln-s{margin-top:8px;padding-top:8px}
+.po-ln-s>div{padding:0 2px}
+.po-ln-s b{font-size:14px;white-space:nowrap}
+.po-ln-f{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:4px}
+.po-act{display:flex;flex-wrap:wrap;gap:8px}
+.po-act .btn{flex:1 1 140px}
+.po-ok{background:var(--brand-soft);color:var(--ink)}
+.po-f{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--ink-2);max-width:320px}
+.po-f select{min-height:44px;border:1.5px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);padding:0 10px;font-size:14px}
+.po-tb td small{display:block;font-size:12px;color:var(--ink-2)}
+.po-tb td.wrap-cell{min-width:140px;max-width:260px}
+.po-tb td.n{white-space:nowrap}
+.po-pt{display:block;font-size:12px;line-height:1.5}
+.po-um li{display:flex;justify-content:space-between;align-items:flex-start;gap:4px 12px;flex-wrap:wrap}
+.po-um li b{display:block;font-weight:600}
+.po-um li>.po-k{text-align:right}
+dialog.po-dlg{width:min(460px,calc(100vw - 32px))}
+.po-dl{display:grid;gap:8px;max-height:52vh;overflow:auto;margin:0 0 12px;padding:2px}
+.po-dq{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.po-dq b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.po-dq small{display:block;font-size:12px;color:var(--ink-2)}
+.po-dq input{text-align:right;font-variant-numeric:tabular-nums}
+.po-dq input[aria-invalid="true"]{border-color:var(--minus)}
+.po-dlg .lg-err{margin:0 0 12px}
+@media (min-width:1200px){.po-card.open{grid-column:1/-1}.po-card.open .po-lns{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -10,6 +10,7 @@ export function makeSheet(aoa) {
     getLastRow: () => aoa.length,
     getLastColumn: () => (aoa[0] || []).length,
     getRange: (r, c, n, m) => ({
+      setNumberFormat: () => {},
       getValues: () => aoa.slice(r - 1, r - 1 + n).map(row => { const o = []; for (let i = 0; i < m; i++) o.push(row[c - 1 + i] === undefined ? '' : row[c - 1 + i]); return o; }),
       setValues: v => { v.forEach((row, i) => { const t = aoa[r - 1 + i] || (aoa[r - 1 + i] = []); row.forEach((x, j) => { t[c - 1 + j] = typeof x === 'string' ? x.replace(/^'/, '') : x; }); }); },
     }),

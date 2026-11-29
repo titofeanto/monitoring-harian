@@ -1,0 +1,173 @@
+/* Hitungan menu PO IDM. Murni, tanpa DOM: dipakai halaman di browser dan tests/po-calc.test.mjs di Node.
+   Menentukan per PO: apakah stok DT cukup (stok dialokasikan ke PO yang paling cepat expired lebih dulu), apakah harga PO
+   sama dengan harga DT (beda = tidak bisa ditagih), dan kecocokan laporan Barkos mingguan dengan PO aktif.
+   Hari ini selalu string ISO YYYY-MM-DD (WIT, dari server); semua perbandingan tanggal memakai string, bukan Date lokal. */
+(function () {
+  const TOL = 1;                                   // toleransi harga (Rupiah)
+  const DAY = 86400000;
+  const utc = iso => { const p = String(iso).split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); };
+
+  function addDays(iso, n) {
+    const d = new Date(utc(iso) + n * DAY);
+    const p = x => (x < 10 ? '0' : '') + x;
+    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+  }
+
+  function dateFlags(po, today) {
+    const expired = today > po.tgl_expired;
+    const tglH6 = addDays(po.tgl_po, 6);
+    return { expired, h6: today >= tglH6 && !expired, sisa: Math.round((utc(po.tgl_expired) - utc(today)) / DAY), tglH6 };
+  }
+
+  function buildMap(data) {
+    const pluBc = {}, stokBc = {}, hargaBc = {};
+    (data.pluMap || []).forEach(r => {
+      const plu = String(r[0]), bc = String(r[1]);
+      (pluBc[plu] = pluBc[plu] || []);
+      if (pluBc[plu].indexOf(bc) < 0) pluBc[plu].push(bc);
+    });
+    const skuBc = data.skuBc || {};
+    (data.stok || []).forEach(r => {
+      const bc = skuBc[r[0]];
+      if (!bc) return;
+      stokBc[bc] = (stokBc[bc] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0);
+    });
+    (data.harga || []).forEach(r => {
+      const bc = String(r[1]);
+      (hargaBc[bc] = hargaBc[bc] || []).push({ sku: r[0], isi: r[2], mulai: r[3], harga: +r[4] });
+    });
+    return { pluBc, stokBc, hargaBc, adaStok: (data.stok || []).length > 0 };
+  }
+
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  function resolveLine(line, map) {
+    const plu = String(line.plu), bp = line.barcode_po ? String(line.barcode_po) : '';
+    if (has(map.pluBc, plu) && map.pluBc[plu].length) {
+      const bcs = map.pluBc[plu];
+      return { barcodes: bcs.slice(), sumber: 'map', bedaPo: !!bp && bcs.indexOf(bp) < 0 };
+    }
+    if (bp && (has(map.stokBc, bp) || has(map.hargaBc, bp))) return { barcodes: [bp], sumber: 'po', bedaPo: false };
+    return { barcodes: [], sumber: 'none', bedaPo: false };
+  }
+
+  function priceCheck(line, barcodes, map, tglPo) {
+    const cands = [];
+    barcodes.forEach(bc => {
+      const best = {};                              // per SKU: baris mulai terbaru yang sudah berlaku pada tglPo
+      (map.hargaBc[bc] || []).forEach(h => {
+        if (h.mulai <= tglPo && (!best[h.sku] || h.mulai > best[h.sku].mulai)) best[h.sku] = h;
+      });
+      Object.keys(best).forEach(k => cands.push(best[k]));
+    });
+    if (!cands.length) return { status: 'tidak_ada', harga: null, sku: null, selisih: null };
+    let pick = null, pd = Infinity;
+    cands.forEach(c => { const ad = Math.abs(line.hrg_sat - c.harga); if (ad < pd) { pd = ad; pick = c; } });
+    const selisih = line.hrg_sat - pick.harga;
+    const status = pd <= TOL ? 'sesuai' : selisih < 0 ? 'po_rendah' : 'po_tinggi';
+    return { status, harga: pick.harga, sku: pick.sku, selisih };
+  }
+
+  const confirmed = (data, no) => { const k = (data.kirim || {})[no]; return !!k && k.mode !== 'batal'; };
+  const cmpAlloc = (a, b) => a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1
+    : a.tgl_po < b.tgl_po ? -1 : a.tgl_po > b.tgl_po ? 1 : a.no_po < b.no_po ? -1 : a.no_po > b.no_po ? 1 : 0;
+
+  function allocate(data, today) {
+    const map = buildMap(data);                     // stokBc ini salinan kerja; data tidak diubah
+    const items = (data.po || []).map(po => {
+      const flags = dateFlags(po, today);
+      const kirim = (data.kirim || {})[po.no_po] || null;
+      const terkirim = confirmed(data, po.no_po);
+      const aktif = !terkirim && !flags.expired;
+      const lines = (po.lines || []).map(l => {
+        const res = resolveLine(l, map);
+        const harga = priceCheck(l, res.barcodes, map, po.tgl_po);
+        return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
+      });
+      return { po, flags, kirim, terkirim, aktif, lines };
+    });
+
+    items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
+      x.lines.forEach(l => {
+        if (l.res.sumber === 'none') return;
+        let need = l.butuhPcs;
+        l.res.barcodes.forEach(bc => {
+          if (need <= 0) return;
+          const take = Math.min(need, map.stokBc[bc] || 0);
+          if (take > 0) { map.stokBc[bc] -= take; need -= take; l.dapatPcs += take; }
+        });
+        l.kurangCtn = l.isi > 0 ? Math.ceil((l.butuhPcs - l.dapatPcs) / l.isi) : 0;
+      });
+    });
+
+    const out = items.map(x => {
+      const mapped = x.lines.filter(l => l.res.sumber !== 'none');
+      let status, sl = null, nilaiHilang = 0;
+      if (x.terkirim) {
+        status = 'terkirim';
+        let kirimQty = 0, poQty = 0;
+        const perPlu = {};                          // server menyimpan qty kirim per PLU, jadi dihitung sekali per PLU
+        mapped.forEach(l => { perPlu[l.plu] = (perPlu[l.plu] || 0) + (+l.qty_ctn || 0); });
+        Object.keys(perPlu).forEach(plu => {
+          const q = x.kirim.lines && x.kirim.lines[plu];
+          kirimQty += q != null ? +q : (x.kirim.mode === 'lengkap' ? perPlu[plu] : 0);
+          poQty += perPlu[plu];
+        });
+        sl = poQty > 0 ? kirimQty / poQty : null;
+      } else if (x.flags.expired) status = 'expired_belum';
+      else if (!map.adaStok) status = 'stok_kosong_data';
+      else if (!mapped.length) status = 'belum_map';
+      else {
+        const dapat = mapped.reduce((s, l) => s + l.dapatPcs, 0), butuh = mapped.reduce((s, l) => s + l.butuhPcs, 0);
+        status = mapped.every(l => l.kurangCtn === 0) ? 'lengkap' : 'kurang';
+        sl = butuh > 0 ? dapat / butuh : null;
+        nilaiHilang = mapped.reduce((s, l) => s + l.kurangCtn * (+l.hrg_sat || 0), 0);
+      }
+      const hargaBeda = x.lines.filter(l => l.res.sumber !== 'none' && l.harga.status !== 'sesuai').length;
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, hargaBeda, lines: x.lines });
+    });
+    return { po: out, stokTanggal: data.stokTanggal };
+  }
+
+  function barkosMatch(data, view) {
+    const map = buildMap(data);
+    const skuBc = data.skuBc || {};
+    const isiBc = {};
+    (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
+    const rows = (data.barkos && data.barkos.rows) || [];
+    return rows.map(row => {
+      let bcs = has(map.pluBc, String(row.plu)) ? map.pluBc[String(row.plu)] : null;
+      if (!bcs && row.barcode && (has(map.stokBc, row.barcode) || has(map.hargaBc, row.barcode))) bcs = [String(row.barcode)];
+      const po = [];
+      view.po.forEach(p => {
+        if (!p.aktif) return;
+        const ls = p.lines.filter(l => String(l.plu) === String(row.plu));
+        if (ls.length) po.push({ no_po: p.no_po, sisa: p.flags.sisa, cukup: ls.every(l => l.dapatPcs >= l.butuhPcs) });
+      });
+      if (!bcs) return Object.assign({}, row, { kategori: 'belum_map', po, stokCtn: 0 });
+      let pcs = 0, ctn = 0;
+      bcs.forEach(bc => { const s = map.stokBc[bc] || 0; pcs += s; ctn += isiBc[bc] > 0 ? Math.floor(s / isiBc[bc]) : 0; });
+      const kategori = po.length ? 'po_aktif' : pcs > 0 ? 'stok_ada' : 'stok_kosong';
+      return Object.assign({}, row, { kategori, po, stokCtn: ctn });
+    });
+  }
+
+  function ringkas(view) {
+    const all = view.po;
+    const akt = all.filter(p => p.aktif);
+    let dapat = 0, butuh = 0;
+    akt.filter(p => p.status !== 'stok_kosong_data' && p.status !== 'belum_map').forEach(p => p.lines.forEach(l => { if (l.res.sumber !== 'none') { dapat += l.dapatPcs; butuh += l.butuhPcs; } }));
+    return {
+      aktif: akt.length,
+      lengkap: akt.filter(p => p.status === 'lengkap').length,
+      kurang: akt.filter(p => p.status === 'kurang').length,
+      belumMap: akt.filter(p => p.status === 'belum_map').length,
+      hargaBeda: all.filter(p => p.status !== 'terkirim' && p.hargaBeda > 0).length,
+      h6: akt.filter(p => p.flags.h6).length,
+      expiredBelum: all.filter(p => p.status === 'expired_belum').length,
+      slMinggu: butuh > 0 ? dapat / butuh : null,
+    };
+  }
+
+  window.MHPoCalc = { addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas };
+})();

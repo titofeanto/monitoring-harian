@@ -303,6 +303,58 @@ lama dari yang tersimpan, dan laporan dengan jumlah SKU kurang dari 50% data ter
 disalin ke tab tersembunyi `(Backup) STOK_GUDANG` (satu generasi). Kotak "Stok Gudang DT" di tool upload tetap
 ada sebagai cadangan manual.
 
+## PO IDM (`po-idm.html`)
+
+Halaman untuk memantau PO reguler Indomaret yang turun tiap hari dalam bentuk zip: PO mana yang masih aktif, apakah stok DT cukup, nilai yang hilang kalau stok kurang, dan barang kosong (Barkos) mingguan.
+
+### Siapa yang bisa memakai
+
+Hanya DT yang kodenya tercantum di Script Property `PO_IDM_DTS` (Apps Script, Project Settings, Script Properties). Isinya daftar `dt_kode` dipisah koma. Kalau kosong atau tidak ada, tidak ada DT yang bisa memakai halaman ini. Kode pusat (peran `pusat` di `DAFTAR_DT`) bisa melihat DT yang tercantum di `PO_IDM_DTS` dan mengurus file master. Kalau `PO_IDM_DTS` kosong, halaman (termasuk tab Master) tidak tersedia untuk siapa pun, pusat juga. Tidak ada kode akses di repo.
+
+### Unggah harian
+
+Buka halaman, pilih satu atau beberapa zip PO sekaligus. Zip dibaca di browser, lalu baris yang sudah rapi dikirim ke Sheet. PO yang NO PO-nya sudah ada dilewati, jadi aman kalau zip yang sama terunggah dua kali. Hasilnya tampil sebagai "N PO baru, M sudah ada".
+
+### File master (oleh pusat)
+
+- PLU mapping (xlsx): memetakan PLU Indomaret ke barcode dan material Unilever. Disimpan di tab `PLU_MAP`. Barang yang belum dipetakan tidak ikut hitungan stok.
+- PriceList_Clean (xlsx): hanya sheet "Price List", hanya baris area Papua Maluku, kolom Harga Toko Tanpa PPN. Disimpan di tab `HARGA_IDM`. Dipakai untuk menandai PO yang HRG SAT-nya beda dari harga toko.
+
+Mengunggah master mengganti seluruh isi tab lamanya. Halaman menampilkan jumlah baris dulu dan meminta konfirmasi sebelum menyimpan.
+
+### Barkos mingguan
+
+Tiap Senin unggah file Barkos (xlsx). Halaman membaca sheet `Feedback Barkos W<nn>` terbaru (sheet lain diabaikan), lalu mencocokkannya dengan PO aktif dan stok DT. Hasilnya di tab `BARKOS`.
+
+### Konfirmasi kirim
+
+Setiap PO punya tombol konfirmasi:
+
+- Lengkap: semua baris dicatat terkirim sesuai qty PO.
+- Sebagian: dialog meminta qty karton per barang yang benar-benar terkirim.
+- Batal: hanya kode pusat, membatalkan konfirmasi sehingga PO kembali dihitung belum dikirim.
+
+PO yang sudah dikonfirmasi tidak ikut dibagi stok.
+
+### Tab baru di Google Sheet
+
+Dibuat otomatis oleh Apps Script saat pertama dipakai:
+
+- `PO_IDM`: satu baris per PO (kepala).
+- `PO_IDM_DTL`: baris barang tiap PO.
+- `PO_IDM_KIRIM`: catatan konfirmasi kirim (qty, mode, oleh, pada).
+- `PLU_MAP`: pemetaan PLU ke barcode dan material.
+- `HARGA_IDM`: harga Papua Maluku.
+- `BARKOS`: barang kosong mingguan.
+
+### Urutan deploy
+
+1. Tempel `google-apps-script/Code.gs` terbaru ke Apps Script, isi Script Property `PO_IDM_DTS`, lalu deploy ulang Web App (Deploy, Kelola deployment, versi baru).
+2. Setelah itu baru push repo supaya GitHub Pages memuat `po-idm.html` dan `assets/po-idm.js`.
+3. Pusat mengunggah PLU mapping dan PriceList_Clean sekali di awal, baru DT mengunggah zip.
+
+Urutan ini penting: halaman baru memanggil aksi Apps Script yang belum ada kalau Pages naik lebih dulu.
+
 ## Banner maintenance (`admin-status.html`)
 
 Halaman admin untuk memunculkan pemberitahuan di Monitoring Daily, Cek Stok, dan SBA Logbook App.

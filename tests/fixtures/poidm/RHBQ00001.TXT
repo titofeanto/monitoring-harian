@@ -1,0 +1,23 @@
+MERCHANDISING INDOMARCO GROUP            VENDOR CONTOH PT. (XXX/DC)
+NO.PO : RHBQ00001  DIV : k  TOP : 30            (00000)(PKP)(000000000000)
+TGL   : 27-NOV-26                               
+---------------------------------------------------------------------------------------
+|PLU    |Merk & Nama Barang                                         |              SAT|
+---------------------------------------------------------------------------------------
+|       |QTY   FR          HRG SAT|        DISCOUNT|           P.P.N|        JUMLAH Rp|
+---------------------------------------------------------------------------------------
+20000001 SABUN CONTOH CAIR REFILL PCH 800g/725g               CTN/24 
+20000001 4      0       500,000.00        60,000.00       213,400.00     2,153,400.00
+DISC:  01:1.0000%  04:1.5000%  06:0.5000%
+20000099 BARANG LAIN CONTOH 100g               CTN/20 
+20000099 6      0       315,000.00             0.00       207,900.00     2,097,900.00
+DISC:
+                                                    TOTAL SELURUHNYA     4,251,300.00
+======================================================================================
+KRM KE: DC SORONG                               W.P   : PT. CONTOH PEMBELI
+ALAMAT: JL. CONTOH RAYA NO. 1 KM 10 °                 ALM.FP: GEDUNG CONTOH
+        KOTA CONTOH,                                      JL. FAKTUR NO. 2
+TELP  :                                         NPWP  : 0000000000000000
+- PO ASLI/FAX DILAMPIRKAN PADA WAKTU PENGIRIMAN. Diorder oleh :
+- PO TIDAK BERLAKU LAGI SETELAH TGL 04-DEC-26.   Tgl&Penerima :
+- 

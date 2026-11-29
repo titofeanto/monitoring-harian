@@ -168,7 +168,13 @@ function hargaRows(cat, rng) {
   return rows;
 }
 
-export function buildDummy({ seed = 2026, tanpaData = false, katKosong = false } = {}) {
+/** Hari ini di WIT (UTC+9) sebagai YYYY-MM-DD, dan tanggal itu digeser n hari. */
+export function witToday() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+export function shiftIso(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10); }
+/** Script Properties dummy untuk halaman PO IDM: DT Sorong (srg, dt_kode D02) satu-satunya DT berhak. */
+export const PO_IDM_PROPS = { PO_IDM_DTS: 'D02' };
+
+export function buildDummy({ seed = 2026, tanpaData = false, katKosong = false, poToday = witToday() } = {}) {
   const cat = buildCatalog(seed);
   const root = makeRng(seed);
   const registry = [{ kode_akses: ACCESS.pusat, peran: 'pusat', dt_kode: '', nama_dt: '', sheet_id: '', aktif: true }]
@@ -363,6 +369,51 @@ export function buildDummy({ seed = 2026, tanpaData = false, katKosong = false }
       P.STOK_GUDANG.push([def.kode, '2026-11-16', s.code, karton, Math.floor(rem / 12), rem % 12, s.isi, 0]);
     });
   });
+
+  // ----- PO IDM: tab baru di Sheet pusat. Tanggal relatif terhadap poToday (WIT) supaya tetap di jendela 60 hari. Tanpa PRNG, data lain tidak bergeser -----
+  {
+    const srg = 'D02';
+    const stokSrg = P.STOK_GUDANG.slice(1).filter(r => r[0] === srg).map(r => ({ sku: r[2], karton: +r[3], isi: +r[6] })).filter(x => x.karton >= 3).sort((a, b) => (a.sku < b.sku ? -1 : 1));
+    const [a1, a2, b1, c1] = stokSrg;
+    const bcOf = x => '8990000' + x.sku;
+    const hargaIdm = x => { const pl = P.HARGA_PL.find(r => r[0] === x.sku); return Math.round((+pl[8] || +pl[7]) / 1.11); };
+    const pluOf = (i) => String(20000001 + i);
+    const picks = [a1, a2, b1, c1];
+    P.PLU_MAP = [['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada']];
+    picks.forEach((x, i) => P.PLU_MAP.push([pluOf(i), bcOf(x), 'MAT' + x.sku, 'Barang dummy ' + x.sku, poToday + 'T08:00:00']));
+    P.HARGA_IDM = [['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl']];
+    picks.forEach(x => P.HARGA_IDM.push([x.sku, bcOf(x), x.isi, '2026-01-01', hargaIdm(x), '2026-11-01']));
+    const ln = (i, x, qty, hrg) => {
+      const jumlah = qty * hrg;
+      return [pluOf(i), bcOf(x), 'BARANG DUMMY ' + x.sku, x.isi, qty, 0, hrg, 0, '', Math.round(jumlah * 0.11), jumlah];
+    };
+    const poRows = [['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh']];
+    const dtl = [['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah']];
+    const addPo = (no, tglPo, exp, lines) => {
+      const total = lines.reduce((t, l) => t + l[10] + l[9], 0);
+      poRows.push([no, srg, 'ZIPDUMMY', tglPo, exp, 'DUMMY', 14, 'GUDANG SRG', total, tglPo + 'T09:00:00', 'dt:' + srg]);
+      lines.forEach(l => dtl.push([no].concat(l)));
+    };
+    const q = x => Math.min(2, x.karton);
+    // A: semua baris tercukupi stok srg, harga = HARGA_IDM -> lengkap
+    addPo('RHBQ90001', shiftIso(poToday, -3), shiftIso(poToday, 3), [ln(0, a1, q(a1), hargaIdm(a1)), ln(1, a2, q(a2), hargaIdm(a2))]);
+    // B: satu baris butuh lebih dari stok -> kurang
+    addPo('RHBQ90002', shiftIso(poToday, -2), shiftIso(poToday, 4), [ln(2, b1, b1.karton + 3, hargaIdm(b1))]);
+    // C: expired belum dikirim; satu baris harga beda, satu baris non-Unilever tanpa pemetaan
+    const nonU = ['99999001', '9990000000017', 'BARANG NON UNILEVER DUMMY', 12, 2, 0, 50000, 0, '', 11000, 100000];
+    addPo('RHBQ90003', shiftIso(poToday, -12), shiftIso(poToday, -4), [ln(3, c1, 1, hargaIdm(c1) + 5000), nonU]);
+    P.PO_IDM = poRows; P.PO_IDM_DTL = dtl;
+    P.PO_IDM_KIRIM = [['no_po', 'plu', 'qty_kirim_ctn', 'mode', 'oleh', 'pada']];
+    // BARKOS minggu 47: empat kategori (PO aktif, stok ada tanpa PO, stok kosong tanpa PO, belum dipetakan)
+    const pluKosong = '20009901';
+    P.PLU_MAP.push([pluKosong, '8990000000001', 'MAT0', 'Barang stok kosong dummy', poToday + 'T08:00:00']);
+    const stamp = poToday + 'T07:00:00';
+    P.BARKOS = [['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
+      [47, 'SON', pluOf(2), 'Barang dummy PO aktif', bcOf(b1), 0, 0, 'Menunggu stok', 5, stamp, srg],
+      [47, 'SON', pluOf(3), 'Barang dummy stok ada', bcOf(c1), 0, 0, 'Stok ada di DT', 3, stamp, srg],
+      [47, 'SON', pluKosong, 'Barang dummy stok kosong', '8990000000001', 0, 0, 'Kosong di DT', 9, stamp, srg],
+      [47, 'SON', '29999999', 'Barang dummy belum dipetakan', '9990000000024', 0, 0, '', null, stamp, srg]];
+  }
 
   // ----- Kehadiran -----
   const hariKerja = [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17];

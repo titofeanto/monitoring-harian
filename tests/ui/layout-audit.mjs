@@ -20,6 +20,7 @@ export const PAGES = [
   ...['ring', 'sim', 'fruit'].map(t => ({ id: 'mh-' + t, url: `/index.html?fx=dummy-mh#${t}` })),
   { id: 'stok', url: '/cek-stok.html?fx=dummy-stok' },
   { id: 'hadir', url: '/kehadiran.html?fx=dummy-hadir' },
+  { id: 'po-idm', url: '/po-idm.html?fx=dummy-poidm' },
   { id: 'admin', url: '/admin-status.html?fx=dummy-mh' },
 ];
 

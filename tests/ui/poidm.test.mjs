@@ -1,0 +1,92 @@
+// Uji browser: halaman PO IDM. Kartu PO, ringkasan, filter, rincian baris, keadaan forbidden, tanpa gulir mendatar.
+// Fixture dari kode server asli (npm run dummy): DT Sorong, 3 PO (lengkap, kurang, expired belum dikirim). Dilewati bila Chrome tidak ada.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { startServer } from './serve.mjs';
+import { auditOne, PAGES } from './layout-audit.mjs';
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const skip = !fs.existsSync(CHROME) && 'Chrome tidak ada';
+
+async function dom(port, url, budget = 8000) {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'po-prof-'));
+  try {
+    const { stdout } = await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=1200,900', '--virtual-time-budget=' + budget, '--dump-dom', `http://localhost:${port}${url}`], { timeout: 90000, maxBuffer: 30e6 });
+    return stdout;
+  } finally { fs.rmSync(prof, { recursive: true, force: true }); }
+}
+const text = h => h.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+const cards = h => (h.match(/<article class="[^"]*\bpo-card\b/g) || []).length;
+const summary = h => { const m = /<div class="tiles po-sum"[\s\S]*?id="poFilter"/.exec(h); return m ? text(m[0]) : ''; };
+const click = s => '&click=' + encodeURIComponent(s);
+
+test('halaman termuat: menu PO IDM aktif, 3 kartu, ringkasan Lengkap 1 dan Kurang 1, tanpa galat', { skip }, async () => {
+  const srv = await startServer(8841, 'light');
+  try {
+    const h = await dom(8841, '/po-idm.html?fx=dummy-poidm');
+    assert.match(h, /<a[^>]*href="po-idm\.html"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="po-idm\.html"/);
+    assert.equal(cards(h), 3);
+    const s = summary(h);
+    assert.match(s, /Lengkap 1\b/); assert.match(s, /Kurang 1\b/); assert.match(s, /PO aktif 2\b/); assert.match(s, /Expired belum dikirim 1\b/);
+    assert.match(text(h), /Stok per 16 Nov 2026/); assert.match(text(h), /Dummy Sorong/);
+    assert.ok(!/id="__errs"/.test(h));
+    assert.match(h, /id="poZip"[^>]*multiple|multiple[^>]*id="poZip"/);
+    assert.doesNotMatch(h, /data-tab="master"/, 'tab Master hanya untuk pusat');
+  } finally { srv.close(); }
+});
+
+test('filter Kurang menyisakan satu kartu (RHBQ90002)', { skip }, async () => {
+  const srv = await startServer(8842, 'light');
+  try {
+    const h = await dom(8842, '/po-idm.html?fx=dummy-poidm' + click('#poFilter [data-f="kurang"]'));
+    assert.equal(cards(h), 1);
+    assert.match(h, /data-no="RHBQ90002"/);
+    assert.match(h, /data-f="kurang"[^>]*aria-pressed="true"/);
+  } finally { srv.close(); }
+});
+
+test('rincian kartu expired: Harga beda dan Belum dipetakan untuk baris non-Unilever, tombol kirim', { skip }, async () => {
+  const srv = await startServer(8843, 'light');
+  try {
+    const h = await dom(8843, '/po-idm.html?fx=dummy-poidm' + click('.po-card[data-no="RHBQ90003"]'));
+    const m = /<article class="[^"]*po-card[^"]*" data-no="RHBQ90003"[\s\S]*?<\/article>/.exec(h);
+    assert.ok(m, 'kartu RHBQ90003 ada');
+    const t = text(m[0]);
+    assert.match(t, /Expired/);
+    assert.match(t, /Harga beda/); assert.match(t, /PO lebih tinggi/);
+    assert.match(t, /Belum dipetakan/); assert.match(t, /99999001/); assert.match(t, /BARANG NON UNILEVER DUMMY/);
+    assert.match(t, /Kirim lengkap/); assert.match(t, /Kirim sebagian/);
+    assert.match(t, /Rp 209\.505/, 'harga DT format Rupiah');
+    assert.doesNotMatch(t, /Batalkan konfirmasi/, 'batal hanya pusat');
+  } finally { srv.close(); }
+});
+
+test('forbidden: pesan belum tersedia untuk DT Anda', { skip }, async () => {
+  const srv = await startServer(8844, 'light');
+  try {
+    const h = await dom(8844, '/po-idm.html?fx=dummy-poidm-forbidden');
+    assert.match(text(h), /belum tersedia untuk DT Anda/);
+    assert.equal(cards(h), 0);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
+
+test('layout: tanpa gulir mendatar di HP 390, iPad 820, laptop 1366', { skip }, async () => {
+  const srv = await startServer(8845, 'light');
+  try {
+    const pg = PAGES.find(p => p.id === 'po-idm');
+    assert.ok(pg, 'po-idm ada di PAGES');
+    const runs = await Promise.all([[390, 844], [820, 1180], [1366, 900]].map(([w, h]) => auditOne(8845, pg, w, h, 'light')));
+    for (const r of runs) {
+      assert.equal(r.fail, undefined, r.w + ': ' + r.fail);
+      assert.equal(r.hscroll, false, `${r.w}: gulir mendatar (${r.scrollWidth})`);
+      assert.deepEqual(r.overflow, [], `${r.w}: elemen keluar layar`);
+      assert.deepEqual(r.errs, [], `${r.w}: galat konsol`);
+    }
+  } finally { srv.close(); }
+});

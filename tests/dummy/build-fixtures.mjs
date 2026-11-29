@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGs } from '../helpers/load-gs.mjs';
-import { buildDummy, ACCESS } from './dataset.mjs';
+import { buildDummy, ACCESS, TODAY, PO_IDM_PROPS } from './dataset.mjs';
 import { makeSpreadsheetApp } from './fakeSpreadsheet.mjs';
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ui/fixtures');
@@ -17,10 +17,10 @@ class FixedDate extends Date {
   static now() { return NOW; }
 }
 
-function serverFor(ds) {
-  return loadGs({ SpreadsheetApp: makeSpreadsheetApp(ds), globals: { Session: { getScriptTimeZone: () => 'Asia/Jayapura' }, Date: FixedDate } });
+function serverFor(ds, props) {
+  return loadGs({ SpreadsheetApp: makeSpreadsheetApp(ds), props, globals: { Session: { getScriptTimeZone: () => 'Asia/Jayapura' }, Date: FixedDate } });
 }
-const call = (ds, parameter) => JSON.parse(serverFor(ds).doGet({ parameter }).getContent());   // ctx baru per panggilan: cache bersih
+const call = (ds, parameter, props) => JSON.parse(serverFor(ds, props).doGet({ parameter }).getContent());   // ctx baru per panggilan: cache bersih
 
 /** Mengembalikan { 'dummy-xxx.json': objek }. Tidak menulis berkas. */
 export function buildAll(seed = 2026) {
@@ -43,6 +43,10 @@ export function buildAll(seed = 2026) {
       'dummy-rank-tanpadata.json': call(buildDummy({ seed, tanpaData: true }), { view: 'rank', code: ACCESS.pusat }),
       // Menu Kategori tanpa data: tab GS_KAT_MINGGU kosong -> { error:'no_data' } (fixture ini sengaja berisi galat, dilewati pemeriksa galat di bawah)
       'dummy-kategori-kosong.json': call(buildDummy({ seed, katKosong: true }), { view: 'kategori', code: ACCESS.pusat }),
+      // Halaman PO IDM: tanggal PO relatif terhadap TODAY tetap (bukan jam sistem) supaya fixture identik tiap kali dibuat.
+      // srg (D02) berhak lewat PO_IDM_DTS; tmk tidak -> { error:'forbidden' } (sengaja berisi galat).
+      'dummy-poidm.json': call(buildDummy({ seed, poToday: TODAY }), { view: 'poidm', code: ACCESS.srg }, PO_IDM_PROPS),
+      'dummy-poidm-forbidden.json': call(buildDummy({ seed, poToday: TODAY }), { view: 'poidm', code: ACCESS.tmk }, PO_IDM_PROPS),
     },
   };
 }
@@ -51,7 +55,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { files, varian } = buildAll();
   const secrets = Object.values(ACCESS);
   for (const [name, obj] of Object.entries(Object.assign({}, files, varian))) {
-    if (obj.error && !name.includes('kosong')) throw new Error(name + ': server mengembalikan galat ' + obj.error + ' ' + (obj.message || ''));
+    if (obj.error && !name.includes('kosong') && !name.includes('forbidden')) throw new Error(name + ': server mengembalikan galat ' + obj.error + ' ' + (obj.message || ''));
     const txt = JSON.stringify(obj);
     if (secrets.some(s => txt.includes(s)) || txt.includes('kode_akses')) throw new Error(name + ': memuat kode akses');
     if (txt.length > 2 * 1024 * 1024) throw new Error(name + ': lebih dari 2 MB');
