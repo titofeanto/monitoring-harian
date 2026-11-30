@@ -848,7 +848,7 @@ if (typeof module !== 'undefined') {
     const btn = $('ringIssuesBtn'), n = warn.length + note.length;
     if (!n) { btn.hidden = true; return; }
     btn.hidden = false;
-    btn.textContent = `⚠ ${n} isu data — ketuk untuk lihat`;
+    btn.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>' + n + ' isu data, ketuk untuk lihat';
     btn.onclick = () => {
       const li = a => `<ul>${a.map(w => `<li>${M.esc(w)}</li>`).join('')}</ul>`;
       $('dataModalBody').innerHTML = (warn.length ? '<p><b>Perlu dicek:</b></p>' + li(warn) : '')

@@ -253,7 +253,7 @@
     const delta = prevRank == null || rank == null ? 'belum ada pembanding' : rank < prevRank ? `<span class="delta-up">▲ naik ${prevRank - rank} dari ${prevRank}</span>` : rank > prevRank ? `<span class="delta-down">▼ turun ${rank - prevRank} dari ${prevRank}</span>` : 'tetap';
     const pctScore = scoreShown == null ? 0 : Math.max(0, Math.min(100, scoreShown));
     const hc = $('heroCard'); hc.className = 'soft-card';
-    hc.innerHTML = `<div><div class="nm" style="font-size:15px;font-weight:700">Skor Great Sales</div><div class="muted" style="font-size:13px">Data ${tgl(live.tanggal)}</div></div>` +
+    hc.innerHTML = `<div><div class="nm" style="font-size:16px;font-weight:500">Skor Great Sales</div><div class="muted" style="font-size:13px">Data ${tgl(live.tanggal)}</div></div>` +
       `<div class="sc-score"><b>${scoreShown == null ? '-' : scoreShown.toFixed(2).replace('.', ',')}</b><span>dari 100 ${wkTag}</span></div>` +
       `<div class="sc-units"><div><b>${rank == null ? '-' : rank}</b>Rank nasional</div><div><b>${gain.toFixed(1).replace('.', ',')}</b>Poin dikejar</div></div>` +
       `<div>${U.barThin(pctScore / 100, '')}<div class="bar-meta" style="margin-top:0"><span>${delta}</span><span>${live.recalculated ? (live.summary.mon ? 'PS, Assortment, FOP, Banded, %DR dihitung ulang' : 'PS dan Assortment dihitung ulang') : 'dari 100'}</span></div></div>`;
