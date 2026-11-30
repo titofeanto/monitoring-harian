@@ -68,7 +68,11 @@
     return { status, harga: pick.harga, sku: pick.sku, selisih };
   }
 
-  const confirmed = (data, no) => { const k = (data.kirim || {})[no]; return !!k && k.mode !== 'batal'; };
+  /* Konfirmasi yang berlaku: lengkap/sebagian = terkirim; kosong = PO Mati dikonfirmasi tidak terpenuhi; batal = dianggap belum ada. */
+  const modeOf = (data, no) => { const k = (data.kirim || {})[no]; return k && k.mode !== 'batal' ? k.mode : ''; };
+  const confirmed = (data, no) => { const m = modeOf(data, no); return m === 'lengkap' || m === 'sebagian'; };
+  /** Nilai baris PO dalam Rupiah: karton x HRG SAT (per karton), sebelum diskon dan PPN. */
+  const nilaiLn = (l, ctn) => (ctn == null ? +l.qty_ctn || 0 : ctn) * (+l.hrg_sat || 0);
   const cmpAlloc = (a, b) => a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1
     : a.tgl_po < b.tgl_po ? -1 : a.tgl_po > b.tgl_po ? 1 : a.no_po < b.no_po ? -1 : a.no_po > b.no_po ? 1 : 0;
 
@@ -77,14 +81,14 @@
     const items = (data.po || []).map(po => {
       const flags = dateFlags(po, today);
       const kirim = (data.kirim || {})[po.no_po] || null;
-      const terkirim = confirmed(data, po.no_po);
-      const aktif = !terkirim && !flags.expired;
+      const terkirim = confirmed(data, po.no_po), kosong = modeOf(data, po.no_po) === 'kosong';
+      const aktif = !terkirim && !kosong && !flags.expired;
       const lines = (po.lines || []).map(l => {
         const res = resolveLine(l, map);
         const harga = priceCheck(l, res.barcodes, map, po.tgl_po);
         return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
       });
-      return { po, flags, kirim, terkirim, aktif, lines };
+      return { po, flags, kirim, terkirim, kosong, aktif, lines };
     });
 
     items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
@@ -102,19 +106,25 @@
 
     const out = items.map(x => {
       const mapped = x.lines.filter(l => l.res.sumber !== 'none');
-      let status, sl = null, nilaiHilang = 0;
+      let status, sl = null, nilaiHilang = 0, nilaiKirim = 0;
+      const nilaiPo = mapped.reduce((s, l) => s + nilaiLn(l), 0);
       if (x.terkirim) {
         status = 'terkirim';
         let kirimQty = 0, poQty = 0;
         const perPlu = {};                          // server menyimpan qty kirim per PLU, jadi dihitung sekali per PLU
         mapped.forEach(l => { perPlu[l.plu] = (perPlu[l.plu] || 0) + (+l.qty_ctn || 0); });
+        const hrgPlu = {};                          // HRG SAT rata-rata tertimbang per PLU (satu PLU bisa beberapa baris)
+        mapped.forEach(l => { hrgPlu[l.plu] = (hrgPlu[l.plu] || 0) + nilaiLn(l); });
         Object.keys(perPlu).forEach(plu => {
           const q = x.kirim.lines && x.kirim.lines[plu];
-          kirimQty += q != null ? +q : (x.kirim.mode === 'lengkap' ? perPlu[plu] : 0);
-          poQty += perPlu[plu];
+          const k = Math.min(perPlu[plu], q != null ? +q : (x.kirim.mode === 'lengkap' ? perPlu[plu] : 0));
+          kirimQty += k; poQty += perPlu[plu];
+          const per = perPlu[plu] > 0 ? hrgPlu[plu] / perPlu[plu] : 0;
+          nilaiKirim += k * per; nilaiHilang += (perPlu[plu] - k) * per;
         });
         sl = poQty > 0 ? kirimQty / poQty : null;
-      } else if (x.flags.expired) status = 'expired_belum';
+      } else if (x.kosong) { status = 'mati_kosong'; sl = 0; nilaiHilang = nilaiPo; }
+      else if (x.flags.expired) status = 'expired_belum';
       else if (!map.adaStok) status = 'stok_kosong_data';
       else if (!mapped.length) status = 'belum_map';
       else {
@@ -124,7 +134,7 @@
         nilaiHilang = mapped.reduce((s, l) => s + l.kurangCtn * (+l.hrg_sat || 0), 0);
       }
       const hargaBeda = x.lines.filter(l => l.res.sumber !== 'none' && l.harga.status !== 'sesuai').length;
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, hargaBeda, lines: x.lines });
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, lines: x.lines });
     });
     return { po: out, stokTanggal: data.stokTanggal };
   }
@@ -165,9 +175,48 @@
       hargaBeda: all.filter(p => p.status !== 'terkirim' && p.hargaBeda > 0).length,
       h6: akt.filter(p => p.flags.h6).length,
       expiredBelum: all.filter(p => p.status === 'expired_belum').length,
+      hampir: akt.filter(p => p.flags.sisa <= 3).length,
       slMinggu: butuh > 0 ? dapat / butuh : null,
     };
   }
 
-  window.MHPoCalc = { addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas };
+
+  /** PO aktif yang expired dalam 3 hari (H-3 sampai hari terakhir), paling mendesak dulu. */
+  function hampirExpired(view) {
+    return view.po.filter(p => p.aktif && p.flags.sisa <= 3)
+      .sort((a, b) => a.flags.sisa - b.flags.sisa || (a.no_po < b.no_po ? -1 : 1));
+  }
+
+  /** Rekap loss dari semua PO yang diunggah (nilai barang Unilever terpetakan, karton x HRG SAT).
+      PO Mati yang belum dijawab DT dihitung terpisah, belum masuk loss. */
+  function rekap(view) {
+    const g = () => ({ n: 0, nilai: 0 }), r = { upload: g(), terkirim: g(), lossSebagian: g(), lossMati: g(), berjalan: g(), matiBelum: g() };
+    view.po.forEach(p => {
+      r.upload.n++; r.upload.nilai += p.nilaiPo;
+      if (p.status === 'terkirim') {
+        r.terkirim.n++; r.terkirim.nilai += p.nilaiKirim;
+        if (p.nilaiHilang > 0) { r.lossSebagian.n++; r.lossSebagian.nilai += p.nilaiHilang; }
+      } else if (p.status === 'mati_kosong') { r.lossMati.n++; r.lossMati.nilai += p.nilaiHilang; }
+      else if (p.status === 'expired_belum') { r.matiBelum.n++; r.matiBelum.nilai += p.nilaiPo; }
+      else { r.berjalan.n++; r.berjalan.nilai += p.nilaiPo; }
+    });
+    r.totalLoss = r.lossSebagian.nilai + r.lossMati.nilai;
+    r.pctLoss = r.upload.nilai > 0 ? r.totalLoss / r.upload.nilai : null;
+    return r;
+  }
+
+  /** Baris PO yang harganya beda dengan harga DT (atau harga DT tidak ada), untuk ekspor dan tabel. */
+  function bedaHarga(view) {
+    const out = [];
+    view.po.forEach(p => p.lines.forEach(l => {
+      if (l.res.sumber === 'none' || l.harga.status === 'sesuai') return;
+      const sel = l.harga.selisih;
+      out.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: String(l.plu), nama: l.nama,
+        barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', isi: +l.isi || 0, qty_ctn: +l.qty_ctn || 0,
+        hrg_po: +l.hrg_sat || 0, hrg_dt: l.harga.harga, selisih: sel, total: sel == null ? null : sel * (+l.qty_ctn || 0), jenis: l.harga.status });
+    }));
+    return out;
+  }
+
+  window.MHPoCalc = { addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

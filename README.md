@@ -305,6 +305,13 @@ ada sebagai cadangan manual.
 
 ## PO IDM (`po-idm.html`)
 
+**Tambahan 2026-12-01**
+- **Banner H-3** di atas Daftar PO: PO aktif yang expired dalam 3 hari (H-3 sampai hari terakhir), kartu bisa digeser, tombol "Konfirmasi kirim" membuka PO itu.
+- **PO Mati** (tab sendiri): PO yang lewat `tgl_expired` tanpa konfirmasi. DT menjawab "Benar, stok kosong" (POST `konfirmasiKirimPo` mode `kosong`, semua PLU qty 0; server menolak bila PO belum lewat expired) atau "Sudah kirim lengkap/sebagian". Pusat bisa membatalkan jawaban (mode `batal`).
+- **Rekap loss**: nilai = karton x HRG SAT barang Unilever terpetakan. Kategori: terkirim, loss kirim sebagian, loss PO Mati (stok kosong), PO Mati belum dijawab (belum dihitung loss), masih berjalan. Ekspor Excel dua sheet (Rekap, Per PO).
+- **Beda harga** (tab sendiri): tabel baris PO dengan HRG SAT tidak sama dengan harga DT, plus ekspor Excel (harga PO, harga seharusnya, selisih per karton, total selisih).
+- Hitungan di `assets/po-calc.js` (`hampirExpired`, `rekap`, `bedaHarga`), ekspor memakai SheetJS yang sudah dimuat halaman.
+
 Halaman untuk memantau PO reguler Indomaret yang turun tiap hari dalam bentuk zip: PO mana yang masih aktif, apakah stok DT cukup, nilai yang hilang kalau stok kurang, dan barang kosong (Barkos) mingguan.
 
 ### Siapa yang bisa memakai

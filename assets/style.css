@@ -907,14 +907,14 @@ main.kt{max-width:1500px}
 .kt-hd .hint{margin:2px 0 0}
 .kt-seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .kt-seg button{min-height:44px;padding:0 20px;border:0;background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer}
-.kt-seg button[aria-pressed="true"]{background:var(--logo-navy);color:#fff}
+.kt-seg button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
 .kt-fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px 12px}
 .kt-f{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:12px;font-weight:600;color:var(--ink-2)}
 .kt-f select{width:100%;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13px}
 .kt-wide{max-width:420px;margin-bottom:8px}
 .kt-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .kt-tabs button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
-.kt-tabs button[aria-selected="true"]{background:var(--logo-navy);border-color:var(--logo-navy);color:#fff}
+.kt-tabs button[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .kt-seg button:focus-visible,.kt-tabs button:focus-visible,.kt-ex:focus-visible,.kt-pills button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .kt-card h2{margin-bottom:8px}
 .kt-card>.hint{margin-bottom:8px}
@@ -958,7 +958,7 @@ table.kt-pivot{border-collapse:separate;border-spacing:0;width:max-content;min-w
 /* insight */
 .kt-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .kt-pills button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer}
-.kt-pills button[aria-pressed="true"]{background:var(--logo-amber);border-color:var(--logo-amber);color:var(--logo-navy)}
+.kt-pills button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .kt-row2{display:grid;gap:12px;grid-template-columns:1fr}
 @media (min-width:1000px){.kt-row2{grid-template-columns:1fr 1fr}}
 .kt-ul{list-style:none;margin:0;padding:0}
@@ -1174,3 +1174,66 @@ details.how>summary{color:var(--ink);font-weight:500}
 #heroCard .delta-down{color:#F87171}
 #heroCard .tag.b{background:var(--shell-3);color:var(--shell-ink)}
 .bar-thin i.alt{background:var(--ink-3)}
+
+/* ---------- PO IDM: banner H-3, rekap loss, beda harga, PO Mati (brand grafit 2026) ---------- */
+/* Banner H-3: satu-satunya kartu grafit di tab Daftar PO; kartu PO digeser mendatar */
+.po-h3{background:var(--shell-2);color:var(--shell-ink);border-radius:var(--r-panel);padding:20px;display:grid;gap:16px;min-width:0}
+.po-h3-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.po-h3-h h2{font-size:17px;font-weight:500;color:var(--shell-ink)}
+.po-h3-h .ch-s{margin:2px 0 0;font-size:13px;color:var(--shell-ink-2)}
+.po-h3-h .ch-t{flex:1 1 200px;min-width:0}
+.po-h3-i{width:40px;height:40px;border-radius:12px;background:var(--amb);color:#18181B;display:grid;place-items:center;flex:none}
+.po-h3-i svg,.po-h3-b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.po-h3-nav{display:flex;gap:8px}
+.po-h3-b{width:44px;height:44px;border:0;border-radius:22px;background:var(--shell-3);color:var(--shell-ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.po-h3-b:hover{background:#3F3F46}
+.po-h3-trk{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.po-h3-trk::-webkit-scrollbar{display:none}
+.po-h3-c{flex:0 0 min(288px,84%);scroll-snap-align:start;background:var(--shell-3);border:1px solid var(--shell-line);border-radius:var(--r);padding:16px;display:grid;gap:12px}
+.po-h3-c.now{border-color:var(--amb)}
+.po-h3-r{display:flex;align-items:center;gap:8px}
+.po-h3-chip{font-size:12px;font-weight:600;padding:4px 8px;border-radius:var(--r-t);background:#3F3F46;color:#FDE68A}
+.po-h3-c.now .po-h3-chip{background:var(--amb);color:#18181B}
+.po-h3-m{margin-left:auto;font-size:12px;color:var(--shell-ink-2)}
+.po-h3-no{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.po-h3-s{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.po-h3-s>div{background:var(--shell-2);border-radius:var(--r-s);padding:8px 12px;display:grid;gap:2px;min-width:0}
+.po-h3-s small{font-size:12px;color:var(--shell-ink-2)}
+.po-h3-s b{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.po-h3-s b.ok{color:#86EFAC}.po-h3-s b.bad{color:#FDBA74}
+.po-h3-c .btn.main{width:100%}
+/* Rekap loss: satu angka besar, satu bar bertumpuk, daftar */
+.po-rk-big{display:grid;gap:4px;margin-bottom:16px}
+.po-rk-big small{font-size:13px;color:var(--ink-2)}
+.po-rk-big b{font-size:30px;font-weight:500;color:var(--minus);font-variant-numeric:tabular-nums;line-height:1.1}
+.po-stack{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--surface-2);margin-bottom:16px}
+.po-stack i{display:block;height:100%}
+.po-stack .terkirim,.po-dot.terkirim{background:var(--ink)}
+.po-stack .sebagian,.po-dot.sebagian{background:#F59E0B}
+.po-stack .mati,.po-dot.mati{background:var(--minus)}
+.po-stack .belum,.po-dot.belum{background:#A1A1AA}
+.po-stack .jalan,.po-dot.jalan{background:var(--line)}
+.po-rk-l{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.po-rk-l li{display:flex;align-items:center;gap:12px;font-size:14px;min-height:28px}
+.po-rk-l li>span:nth-child(2){flex:1;min-width:0}
+.po-rk-l .po-k{display:inline;margin-left:4px}
+.po-rk-l b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.po-rk-l b.neg{color:var(--minus)}
+.po-dot{width:10px;height:10px;border-radius:3px;flex:none}
+.po-rekap .hint{margin:0}
+/* Tabel beda harga */
+.po-tbl{width:100%;min-width:760px;border-collapse:collapse;font-size:13px}
+.po-tbl th{text-align:left;font-weight:500;color:var(--ink-2);padding:8px 12px;background:var(--surface-2);white-space:nowrap}
+.po-tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
+.po-tbl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.po-tbl td.neg{color:var(--minus);font-weight:600}
+.po-tbl td .po-k{display:block}
+/* Kartu PO Mati */
+.po-mati{display:grid;gap:12px}
+.po-mati-v{margin-left:auto;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.po-mati .po-act{flex-wrap:wrap}
+@media (prefers-color-scheme:dark){.po-stack .terkirim,.po-dot.terkirim{background:#D4D4D8}}
+/* Ringkasan PO: tile netral, hanya angka yang membawa warna status */
+.po-sum>.kpi,.po-sum>.kpi.good,.po-sum>.kpi.warn,.po-sum>.kpi.bad{background:var(--surface-2)}
+.po-sum>.kpi.good{--tc:var(--ok)}.po-sum>.kpi.warn{--tc:var(--warn-ink)}.po-sum>.kpi.bad{--tc:var(--minus)}
+.po-rk-big b.nol{color:var(--ink)}

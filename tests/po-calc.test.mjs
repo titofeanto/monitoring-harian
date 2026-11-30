@@ -179,3 +179,38 @@ test('ringkas tanpa stok: slMinggu null', () => {
   const s = plain(C.ringkas(C.allocate(d, d.today)));
   assert.equal(s.aktif, 1); assert.equal(s.slMinggu, null);
 });
+
+test('PO Mati, loss, rekap, H-3, dan beda harga', () => {
+  const d = base({ today: '2026-12-01', stok: [['S1', 100, 0, 0, 10]],
+    harga: [['S1', 'B1', 10, '2026-01-01', 900]],
+    po: [
+      po('K', '2026-11-30', [line('1', { qty_ctn: 4, hrg_sat: 1000 })]),           // terkirim sebagian 1 dari 4
+      po('M', '2026-11-29', [line('1', { qty_ctn: 2, hrg_sat: 1000 })]),           // PO Mati dijawab stok kosong
+      po('E', '2026-11-28', [line('1', { qty_ctn: 3, hrg_sat: 1000 })]),           // PO Mati belum dijawab
+      po('H', '2026-12-03', [line('1', { qty_ctn: 1, hrg_sat: 900 })]),            // aktif, sisa 2 hari
+      po('L', '2026-12-10', [line('1', { qty_ctn: 1, hrg_sat: 900 })]),            // aktif, masih lama
+    ],
+    kirim: { K: { mode: 'sebagian', lines: { 1: 1 } }, M: { mode: 'kosong', lines: { 1: 0 } } } });
+  const v = C.allocate(d, d.today);
+  assert.equal(byNo(v, 'K').status, 'terkirim'); assert.equal(byNo(v, 'K').nilaiKirim, 1000); assert.equal(byNo(v, 'K').nilaiHilang, 3000);
+  assert.equal(byNo(v, 'M').status, 'mati_kosong'); assert.equal(byNo(v, 'M').aktif, false); assert.equal(byNo(v, 'M').nilaiHilang, 2000);
+  assert.equal(byNo(v, 'E').status, 'expired_belum'); assert.equal(byNo(v, 'E').nilaiHilang, 0);
+  const r = plain(C.rekap(v));
+  assert.deepEqual(r.upload, { n: 5, nilai: 4000 + 2000 + 3000 + 900 + 900 });
+  assert.deepEqual(r.terkirim, { n: 1, nilai: 1000 });
+  assert.deepEqual(r.lossSebagian, { n: 1, nilai: 3000 });
+  assert.deepEqual(r.lossMati, { n: 1, nilai: 2000 });
+  assert.deepEqual(r.matiBelum, { n: 1, nilai: 3000 });
+  assert.deepEqual(r.berjalan, { n: 2, nilai: 1800 });
+  assert.equal(r.totalLoss, 5000); assert.equal(r.pctLoss, 5000 / 10800);
+  assert.deepEqual(C.hampirExpired(v).map(p => p.no_po), ['H']);
+  assert.equal(C.ringkas(v).hampir, 1);
+  const b = plain(C.bedaHarga(v));
+  assert.deepEqual(b.map(x => x.no_po), ['K', 'M', 'E']);
+  assert.equal(b[0].hrg_po, 1000); assert.equal(b[0].hrg_dt, 900); assert.equal(b[0].selisih, 100); assert.equal(b[0].total, 400); assert.equal(b[0].jenis, 'po_tinggi');
+});
+
+test('konfirmasi batal setelah kosong: PO kembali jadi PO Mati belum dijawab', () => {
+  const d = base({ po: [po('M', '2026-11-29', [line('1')])], kirim: { M: { mode: 'batal', lines: {} } } });
+  assert.equal(byNo(C.allocate(d, d.today), 'M').status, 'expired_belum');
+});

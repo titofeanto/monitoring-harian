@@ -36,7 +36,8 @@
  *                                           DT-nya; kode pusat memilih lewat &dt=.
  *
  *   {action:'simpanPoIdm', code, dt?, kodeZip, po:[PoRecord]}      PO baru saja; no_po yang sudah ada dilewati
- *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'batal', lines?:[{plu,qty}]}   batal hanya pusat
+ *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'kosong'|'batal', lines?:[{plu,qty}]}   batal hanya pusat;
+ *     kosong = PO Mati dikonfirmasi tidak terpenuhi (stok kosong), hanya untuk PO yang sudah lewat tgl_expired
  *   {action:'simpanPluMap', code, rows:[[plu,barcode,material,deskripsi]]}      pusat saja, ganti total
  *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
  *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
@@ -2468,7 +2469,7 @@ function simpanPoIdm_(body) {
 function konfirmasiKirimPo_(body) {
   const a = poIdmAuth_(body, false); if (a.error) return a;
   const no = str_(body.no_po).trim(), mode = str_(body.mode);
-  if (['lengkap', 'sebagian', 'batal'].indexOf(mode) < 0) return { error: 'bad_request', message: 'mode harus lengkap, sebagian, atau batal.' };
+  if (['lengkap', 'sebagian', 'kosong', 'batal'].indexOf(mode) < 0) return { error: 'bad_request', message: 'mode harus lengkap, sebagian, kosong, atau batal.' };
   if (mode === 'batal' && a.me.peran !== 'pusat') return { error: 'forbidden', message: 'Hanya kode pusat yang boleh membatalkan konfirmasi.' };
   if (!/^[A-Z]{4}\d{5}$/.test(no)) return { error: 'bad_request', message: 'no_po tidak valid.' };
   const lock = LockService.getScriptLock();
@@ -2481,7 +2482,9 @@ function konfirmasiKirimPo_(body) {
     const qtyOf = Object.create(null);   // plu -> total qty PO
     poRowsOf_(ss, PO_TABS.dtl).forEach(r => { if (str_(r[0]) === no) qtyOf[str_(r[1])] = (qtyOf[str_(r[1])] || 0) + poNum_(r[5]); });
     const pada = poNow_(), oleh = poOleh_(a.me), out = [];
+    if (mode === 'kosong' && !(poToday_() > cellText_(hdr[4], ss, 'yyyy-MM-dd'))) return { error: 'bad_request', message: 'PO ' + no + ' belum lewat tanggal expired. Tidak terpenuhi hanya untuk PO Mati.' };
     if (mode === 'batal') out.push([no, '', '', 'batal', oleh, pada]);
+    else if (mode === 'kosong') Object.keys(qtyOf).forEach(plu => out.push([no, plu, 0, 'kosong', oleh, pada]));
     else if (mode === 'lengkap') Object.keys(qtyOf).forEach(plu => out.push([no, plu, qtyOf[plu], 'lengkap', oleh, pada]));
     else {
       const ls = body.lines;

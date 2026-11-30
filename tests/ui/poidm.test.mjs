@@ -32,7 +32,7 @@ test('halaman termuat: menu PO IDM aktif, 3 kartu, ringkasan Lengkap 1 dan Kuran
     assert.match(h, /<a[^>]*href="po-idm\.html"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="po-idm\.html"/);
     assert.equal(cards(h), 3);
     const s = summary(h);
-    assert.match(s, /Lengkap 1\b/); assert.match(s, /Kurang 1\b/); assert.match(s, /PO aktif 2\b/); assert.match(s, /Expired belum dikirim 1\b/);
+    assert.match(s, /Lengkap 1\b/); assert.match(s, /Kurang 1\b/); assert.match(s, /PO aktif 2\b/); assert.match(s, /PO Mati 1\b/);
     assert.match(text(h), /Stok per 16 Nov 2026/); assert.match(text(h), /Dummy Sorong/);
     assert.ok(!/id="__errs"/.test(h));
     assert.match(h, /id="poZip"[^>]*multiple|multiple[^>]*id="poZip"/);
@@ -57,10 +57,10 @@ test('rincian kartu expired: Harga beda dan Belum dipetakan untuk baris non-Unil
     const m = /<article class="[^"]*po-card[^"]*" data-no="RHBQ90003"[\s\S]*?<\/article>/.exec(h);
     assert.ok(m, 'kartu RHBQ90003 ada');
     const t = text(m[0]);
-    assert.match(t, /Expired/);
+    assert.match(t, /PO Mati/);
     assert.match(t, /Harga beda/); assert.match(t, /PO lebih tinggi/);
     assert.match(t, /Belum dipetakan/); assert.match(t, /99999001/); assert.match(t, /BARANG NON UNILEVER DUMMY/);
-    assert.match(t, /Kirim lengkap/); assert.match(t, /Kirim sebagian/);
+    assert.match(t, /Benar, stok kosong/); assert.match(t, /Sudah kirim lengkap/); assert.match(t, /Sudah kirim sebagian/);
     assert.match(t, /Rp 209\.505/, 'harga DT format Rupiah');
     assert.doesNotMatch(t, /Batalkan konfirmasi/, 'batal hanya pusat');
   } finally { srv.close(); }
@@ -88,5 +88,25 @@ test('layout: tanpa gulir mendatar di HP 390, iPad 820, laptop 1366', { skip }, 
       assert.deepEqual(r.overflow, [], `${r.w}: elemen keluar layar`);
       assert.deepEqual(r.errs, [], `${r.w}: galat konsol`);
     }
+  } finally { srv.close(); }
+});
+
+test('banner H-3, rekap loss, tab PO Mati dan Beda harga', { skip }, async () => {
+  const srv = await startServer(8846, 'light');
+  try {
+    let h = await dom(8846, '/po-idm.html?fx=dummy-poidm');
+    const b = /<section class="po-h3"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(b, 'banner H-3 ada');
+    assert.match(text(b[0]), /1 PO expired dalam 3 hari/); assert.match(b[0], /RHBQ90001/); assert.doesNotMatch(b[0], /RHBQ90002/);
+    assert.match(text(h), /Rekap loss/); assert.match(text(h), /Total loss Rp 0\b/); assert.match(text(h), /PO Mati belum dijawab 1 PO/);
+    assert.match(h, /data-tab="mati"[^>]*>PO Mati \(1\)/); assert.match(h, /data-tab="harga"[^>]*>Beda harga \(1\)/);
+    h = await dom(8846, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="mati"]'));
+    const m = /<article class="rk po-mati" data-no="RHBQ90003"[\s\S]*?<\/article>/.exec(h);
+    assert.ok(m, 'PO Mati RHBQ90003 tampil'); assert.match(text(m[0]), /Benar, stok kosong/);
+    h = await dom(8846, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="harga"]'));
+    assert.match(h, /<table class="po-tbl"/); assert.match(text(h), /RHBQ90003/); assert.match(text(h), /PO lebih tinggi/); assert.match(h, /data-act="x-harga"/);
+    assert.ok(!/id="__errs"/.test(h));
+    h = await dom(8846, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="harga"]|[data-act="x-harga"]|#poTabs [data-tab="po"]|[data-act="x-rekap"]'));
+    assert.match(text(h), /File Excel diunduh/, 'ekspor berjalan tanpa galat'); assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });

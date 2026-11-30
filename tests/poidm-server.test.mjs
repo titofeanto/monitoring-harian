@@ -235,3 +235,13 @@ test('barkos terbaru dipilih dari waktu unggah, bukan nomor minggu', () => {
   const g = get(ctx, { code: SRG, view: 'poidm' });
   assert.equal(g.barkos.minggu, 1); assert.deepEqual(g.barkos.rows.map(r => r.plu), ['20000002']);
 });
+
+test('konfirmasiKirimPo kosong: hanya PO lewat expired, semua PLU qty 0, terbaca sebagai mode kosong', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const aktif = post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'RHBQ90001', mode: 'kosong' });
+  assert.equal(aktif.error, 'bad_request'); assert.match(aktif.message, /belum lewat tanggal expired/);
+  assert.deepEqual(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'RHBQ90003', mode: 'kosong' }), { ok: true });
+  const g = get(ctx, { code: SRG, view: 'poidm' }).kirim.RHBQ90003;
+  assert.equal(g.mode, 'kosong'); assert.ok(Object.values(g.lines).length >= 1 && Object.values(g.lines).every(q => q === 0));
+  noCodes(tab(ds, 'PO_IDM_KIRIM'));
+});
