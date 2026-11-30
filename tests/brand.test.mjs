@@ -105,8 +105,8 @@ test('palet resmi (plan 032): token CSS, manifest, theme-color, lembar ikon', ()
   const css = read('assets/style.css');
   assert.match(css, /--logo-navy:#10365B; --logo-blue:#174C7E; --logo-amber:#F5A623; --logo-gold:#FDBB45; --logo-ivory:#F7F1E5; --logo-gray:#747D87;/);
   const m = JSON.parse(read('manifest.webmanifest'));
-  assert.equal(m.theme_color, '#10365B'); assert.equal(m.background_color, '#FFFFFF');
-  for (const f of HTML) assert.match(read(f), /<meta name="theme-color" content="#10365B">/, f);
+  assert.equal(m.theme_color, '#0F0F10'); assert.equal(m.background_color, '#FFFFFF');
+  for (const f of HTML) assert.match(read(f), /<meta name="theme-color" content="#0F0F10">/, f);
   assert.ok(fs.existsSync(path.join(root, 'assets/brand/ikon-lembar.png')));
   assert.ok(fs.existsSync(path.join(root, 'assets/brand/sumber/lembar-logo-v2.jpg')));
   assert.ok(!fs.existsSync(path.join(root, 'assets/brand/favicon.svg')), 'favicon.svg lama diarsipkan');

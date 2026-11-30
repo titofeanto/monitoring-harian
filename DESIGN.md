@@ -11,7 +11,21 @@ Acuan: aplikasi Stok Opname dan Radar Sonik (https://ulisonik.github.io/radar-so
 5. **Status selalu terlihat.** Layar tidak boleh kosong atau menggantung: tampilkan salinan terakhir, indikator memperbarui, atau pesan gagal beserta jalan keluarnya.
 6. **Tindakan merusak minta konfirmasi di tempat** (kotak merah inline), bukan dialog bawaan browser.
 
-## Token (assets/style.css)
+## Brand kit grafit 2026 (berlaku sejak 2026-12-01, menggantikan tema biru)
+
+Acuan visual: brand kit di kanvas mockup PO IDM (artboard "Brand kit Jendela Jasper"). Diterapkan lewat token di awal `assets/style.css` dan blok "Brand kit grafit 2026" di akhir berkas. Nama token lama (`--brand`, `--head-1`, `--tint-*`, `--lime`) tetap ada supaya template JS jalan, tapi nilainya kini grafit/netral. Tabel token biru di bawah adalah sejarah; nilai yang berlaku ada di `style.css`.
+
+- **60 : 30 : 10 menurut luas layar.** 60 kanvas terang (`--bg` #F5F5F7 panel isi, `--surface` #FFFFFF kartu, `--surface-2` #F4F4F5 tile dan isian, garis #E4E4E7). 30 grafit (`--shell` #0F0F10 bingkai, menu samping dan header; `--shell-2` #18181B kartu unggulan; `--shell-3` #27272A item aktif; teks utama #18181B). 10 amber merek (`--amb` #F5A623) paling banyak dua tempat per layar: ikon item menu aktif, bar kartu unggulan, tombol aksi utama `.btn.main`.
+- **Amber sebagai teks di atas putih wajib `--amb-ink` #B45309** (5,0:1); #F5A623 di atas putih hanya 2,0:1. Di atas grafit #F5A623 8,7:1.
+- **Teks:** utama #18181B (17,7:1), pendukung #52525B (7,7:1), redup #71717A (4,8:1). Di grafit: #EDEDED dan #A1A1AA.
+- **Status** tetap bermakna dan selalu dengan ikon: hijau #166534/#EAF6EE, amber tua #92400E/#FEF3DC, merah #B91C1C/#FDECEC. Tidak ada warna hiasan lain.
+- **Kerangka:** header dan menu samping grafit polos tanpa gradien atau bayangan. Item menu aktif = latar `--shell-3` + ikon amber, tanpa garis kiri. Di >= 900 px `main` menjadi panel terang radius 20 di dalam bingkai grafit (lebar isi maks 1440). Kepala kartu `.card-head` tidak lagi pita biru: latar kartu, teks gelap, garis bawah tipis. Satu kartu unggulan grafit per layar (`.hero`, `#heroCard` Skor Great Sales).
+- **Huruf** Geist, berat 400/500, 600 paling tinggi (tidak ada 700/800). Label tanpa huruf kapital renggang. Angka tabular.
+- **Radius:** tag 6, chip dan tombol kecil 8, tombol dan isian 10, kartu 16, panel 20. Tidak ada pil penuh (999).
+- **Gerak:** titik status statis (tanpa denyut/kedip); transisi warna 160 ms `cubic-bezier(.22,1,.36,1)`.
+- **Login:** bidang merek tetap navy logo (aturan logo), tombol Masuk amber dengan teks grafit. `theme-color` dan manifest #0F0F10.
+
+## Token lama tema biru (sejarah, digantikan bagian di atas)
 
 | Token | Terang | Gelap | Dipakai untuk |
 |---|---|---|---|

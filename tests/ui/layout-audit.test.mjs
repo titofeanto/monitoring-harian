@@ -47,7 +47,7 @@ test('Plan 027: HP 390 tanpa target sentuh < 44 px, teks < 12 px, kontras < 4,5 
       assert.equal(r.hscroll, false, `${r.page}: gulir mendatar`);
       assert.deepEqual(r.touch, [], `${r.page}: target sentuh < 44 px`);
       assert.deepEqual(r.small, [], `${r.page}: teks < 12 px`);
-      assert.deepEqual(r.contrast, [], `${r.page}: kontras < 4,5`);
+      assert.deepEqual(r.contrast, [], `${r.page}: kontras < 4,5 ` + JSON.stringify(r.contrast).slice(0,600));
       assert.ok(r.headFrac * r.h <= 110, `${r.page}: header ${Math.round(r.headFrac * r.h)} px > 110`);
     }
   } finally { srv.close(); }
