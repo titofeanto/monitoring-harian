@@ -1237,3 +1237,19 @@ details.how>summary{color:var(--ink);font-weight:500}
 .po-sum>.kpi,.po-sum>.kpi.good,.po-sum>.kpi.warn,.po-sum>.kpi.bad{background:var(--surface-2)}
 .po-sum>.kpi.good{--tc:var(--ok)}.po-sum>.kpi.warn{--tc:var(--warn-ink)}.po-sum>.kpi.bad{--tc:var(--minus)}
 .po-rk-big b.nol{color:var(--ink)}
+/* Laci navigasi tema gelap: shell #0B0B0C nyaris sama dengan kanvas #141415, jadi laci tenggelam.
+   Laci dinaikkan satu tingkat (#1C1C1E), diberi garis kanan, teks item lebih terang, scrim lebih pekat. */
+@media (prefers-color-scheme:dark){
+  .side,.side-foot{background:#1C1C1E}
+  .side{border-right:1px solid rgba(237,237,237,.12)}
+  .side-g,.side-foot{border-top-color:rgba(237,237,237,.12)}
+  .side-gt{color:#A1A1AA}
+  .side-i,.side-x{color:#E4E4E7}
+  .side-i svg.i{color:#C4C4C8}
+  .side-i:hover,.side-i[aria-current="page"],.side-out{background:#2C2C2E}
+  .side-out{color:#FCA5A5}
+  .nav-scrim{background:rgba(0,0,0,.7)}
+}
+/* Geser laci dengan jari: saat ditarik, laci mengikuti jari tanpa transisi */
+.side.drag{visibility:visible;transition:none}
+.nav-scrim.drag{transition:none}

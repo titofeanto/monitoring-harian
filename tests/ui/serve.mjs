@@ -17,10 +17,14 @@ const FX = '/tests/ui/fixtures/' + (new URLSearchParams(location.search).get('fx
 const of = window.fetch;
 window.fetch = (u, o) => String(u).includes('script.google.com') ? of(FX) : of(u, o);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
-// Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus.
+// Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');
 if (CLICK) { const steps = CLICK.split('|'); let i = 0, n = 0; const t = setInterval(() => {
   const st = steps[i]; if (st === undefined) { clearInterval(t); return; }
+  if (st.indexOf('swipe:') === 0) { const mb = document.getElementById('menuBtn'); if (!mb || !mb.getClientRects().length) { if (++n > 40) clearInterval(t); return; } const [a, b] = st.slice(6).split(',').map(Number), y = 400, tgt = document.elementFromPoint(a, y) || document.body;
+    const tc = x => new Touch({ identifier: 1, target: tgt, clientX: x, clientY: y });
+    const fire = (ty, x) => tgt.dispatchEvent(new TouchEvent(ty, { bubbles: true, cancelable: true, touches: ty === 'touchend' ? [] : [tc(x)], changedTouches: [tc(x)] }));
+    fire('touchstart', a); for (let k = 1; k <= 6; k++) fire('touchmove', a + (b - a) * k / 6); fire('touchend', b); i++; n = 0; return; }
   if (st.indexOf('key:') === 0) { const k = st.slice(4); (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); i++; n = 0; return; }
   const el = document.querySelector(st);
   if (el && el.getClientRects().length) { el.click(); i++; n = 0; } else if (++n > 40) clearInterval(t);

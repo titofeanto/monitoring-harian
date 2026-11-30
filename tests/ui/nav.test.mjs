@@ -55,6 +55,19 @@ test('HP (600 px): tombol menu membuka laci, item Banded membuka panel dan menut
   } finally { srv.close(); }
 });
 
+test('HP (600 px): geser dari tepi kiri membuka laci, geser ke kiri menutup, geser dari tengah tidak membuka', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(8786, 'light');
+  try {
+    const opened = await dom(8786, 'great-sales', 600, 'swipe:4,260');
+    assert.equal(navOpen(opened), true, 'geser dari tepi membuka');
+    assert.equal(attr(opened, 'menuBtn', 'aria-expanded'), 'true');
+    const closed = await dom(8786, 'great-sales', 600, 'swipe:4,260|swipe:250,20');
+    assert.equal(navOpen(closed), false, 'geser ke kiri menutup');
+    const mid = await dom(8786, 'great-sales', 600, 'swipe:200,500');
+    assert.equal(navOpen(mid), false, 'geser dari tengah layar tidak membuka');
+  } finally { srv.close(); }
+});
+
 test('desktop (1200 px): sidebar terlihat tanpa klik, tombol menu tersembunyi, tidak inert', { skip: !has && 'Chrome tidak ada' }, async () => {
   const srv = await startServer(8783, 'light');
   try {

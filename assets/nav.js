@@ -106,6 +106,42 @@
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     }
   });
+  // Layar sentuh: geser dari tepi kiri ke kanan membuka laci, geser ke kiri menutup.
+  // Laci mengikuti jari; dilepas lewat sepertiga lebar (atau sentakan cepat) maka buka/tutup.
+  const EDGE = 28;
+  let t = null;
+  const w = () => nav.getBoundingClientRect().width || 300;
+  const pos = x => { nav.style.transform = 'translateX(' + (x - w()) + 'px)'; scrim.style.opacity = String(Math.max(0, Math.min(1, x / w()))); };
+  document.addEventListener('touchstart', e => {
+    if (mq.matches || dlg.open || e.touches.length !== 1) return;
+    const p = e.touches[0];
+    if (!open && p.clientX > EDGE) return;
+    if (open && !nav.contains(e.target) && e.target !== scrim) return;
+    t = { x0: p.clientX, y0: p.clientY, t0: Date.now(), on: false, base: open ? w() : 0, x: open ? w() : 0 };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!t) return;
+    const p = e.touches[0], dx = p.clientX - t.x0, dy = p.clientY - t.y0;
+    if (!t.on) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx) || (open ? dx > 0 : dx < 0)) { t = null; return; }   // gulir vertikal: biarkan
+      t.on = true; nav.classList.add('drag'); scrim.classList.add('drag'); scrim.hidden = false;
+    }
+    if (e.cancelable) e.preventDefault();
+    t.x = Math.max(0, Math.min(w(), t.base + dx)); pos(t.x);
+  }, { passive: false });
+  const endDrag = () => {
+    if (!t) return;
+    const s = t; t = null;
+    if (!s.on) return;
+    const v = (s.x - s.base) / Math.max(1, Date.now() - s.t0);   // px/ms
+    const want = v > 0.5 ? true : v < -0.5 ? false : s.x > w() / 3 * (open ? 2 : 1);
+    nav.classList.remove('drag'); scrim.classList.remove('drag');
+    nav.style.transform = ''; scrim.style.opacity = '';
+    if (want === open) sync(); else setOpen(want, false);
+  };
+  document.addEventListener('touchend', endDrag);
+  document.addEventListener('touchcancel', endDrag);
   const onMq = () => { if (mq.matches && open) open = false; sync(); };
   if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
   sync();
