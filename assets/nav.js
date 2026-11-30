@@ -41,7 +41,7 @@
     return `<a class="side-i" href="${href}"${it[3] && it[0] === page ? ' aria-current="page"' : ''}>${inner}</a>`;
   };
   const APP = window.MH_APP_NAME || 'Jendela Jasper', TAG = window.MH_APP_TAGLINE || 'Monitoring Pencapaian Sales Harian';
-  const LOGO = '<img class="side-logo" src="assets/brand/ikon-monogram-56.png?v=33" srcset="assets/brand/ikon-monogram-56.png?v=33 1x, assets/brand/ikon-monogram-112.png?v=33 2x" width="28" height="28" alt="" aria-hidden="true">';
+  const LOGO = '<img class="side-logo" src="assets/brand/grafit-2026/jj-mark-amber.svg?v=1" width="21" height="28" alt="" aria-hidden="true">';
   nav.className = 'side';
   nav.setAttribute('aria-label', 'Navigasi utama');
   nav.innerHTML = `<div class="side-brand">${LOGO}<div class="side-bt"><b>${APP}</b><small>${TAG}</small></div>` +

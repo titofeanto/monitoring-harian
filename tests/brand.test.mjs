@@ -63,16 +63,16 @@ test('piksel ikon: sudut ikon any transparan, tengah monogram tidak transparan, 
     assert.equal(d.at(d.w >> 1, 2)[3], 255, f + ' tepi atas tengah buram');
   }
   const mk = decode('assets/brand/ikon-maskable-512.png');
-  for (const [x, y] of [[0, 0], [511, 0], [0, 511], [511, 511], [256, 3]]) assert.deepEqual(mk.at(x, y).slice(0, 3), [255, 255, 255], `maskable (${x},${y}) putih penuh`);
+  for (const [x, y] of [[0, 0], [511, 0], [0, 511], [511, 511], [256, 3]]) assert.deepEqual(mk.at(x, y).slice(0, 3), [15, 15, 16], `maskable (${x},${y}) grafit penuh`);
   assert.equal(mk.at(256, 256)[3], 255);
   // seluruh monogram (piksel berwarna) di dalam lingkaran zona aman 80% (jari-jari 204,8)
   let far = 0;
-  for (let y = 0; y < 512; y += 1) for (let x = 0; x < 512; x += 1) { const p = mk.at(x, y); if (Math.min(p[0], p[1], p[2]) < 200 && Math.hypot(x - 255.5, y - 255.5) > 204.8) far++; }
+  for (let y = 0; y < 512; y += 1) for (let x = 0; x < 512; x += 1) { const p = mk.at(x, y); if (p[0] > 200 && p[2] < 120 && Math.hypot(x - 255.5, y - 255.5) > 204.8) far++; }
   assert.equal(far, 0, 'monogram maskable keluar zona aman');
   const ap = decode('assets/brand/apple-touch-icon-180.png');
-  assert.equal(ap.at(0, 0)[3], 255, 'apple-touch tanpa transparansi'); assert.deepEqual(ap.at(0, 0).slice(0, 3), [255, 255, 255]);
+  assert.equal(ap.at(0, 0)[3], 255, 'apple-touch tanpa transparansi'); assert.deepEqual(ap.at(0, 0).slice(0, 3), [15, 15, 16]);
   const tile = decode('assets/brand/ikon-resmi-1024.png');
-  assert.deepEqual(tile.at(60, 512), [255, 255, 255, 255], 'latar ubin putih murni');
+  assert.deepEqual(tile.at(60, 512), [15, 15, 16, 255], 'latar ubin grafit #0F0F10');
 });
 
 for (const f of HTML) {
@@ -95,10 +95,10 @@ test('config: MH_APP_NAME dan MH_APP_TAGLINE terisi', () => {
   assert.equal(win.MH_APP_TAGLINE, 'Monitoring Pencapaian Sales Harian');
 });
 
-test('berkas logo ada dan layar login merujuk logo gelap', () => {
-  for (const f of ['logo-gelap.png', 'logo-horizontal.png', 'logo-emblem.png']) assert.ok(png('assets/brand/' + f).w >= 400, f);
-  const d = png('assets/brand/logo-gelap.png');
-  for (const f of HTML.slice(0, 5)) { const h = read(f); assert.match(h, new RegExp(`class="lg-logo" src="assets/brand/logo-gelap.png\\?v=2" width="${d.w}" height="${d.h}" alt="Jendela Jasper"`), f); }
+test('logo JJ (brand kit grafit 2026): berkas ada dan layar login merujuk lockup gelap', () => {
+  for (const f of ['jj-horizontal-gelap-transparan.svg', 'jj-horizontal-terang-transparan.svg', 'jj-mark-amber.svg']) assert.ok(fs.existsSync(path.join(root, 'assets/brand/grafit-2026/' + f)), f);
+  for (const f of HTML.slice(0, 5)) assert.match(read(f), /class="lg-logo" src="assets\/brand\/grafit-2026\/jj-horizontal-gelap-transparan\.svg\?v=1" width="1122" height="200" alt="Jendela Jasper"/, f);
+  assert.match(read('assets/nav.js'), /class="side-logo" src="assets\/brand\/grafit-2026\/jj-mark-amber\.svg/);
 });
 
 test('palet resmi (plan 032): token CSS, manifest, theme-color, lembar ikon', () => {

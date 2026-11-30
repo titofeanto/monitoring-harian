@@ -23,7 +23,8 @@ Acuan visual: brand kit di kanvas mockup PO IDM (artboard "Brand kit Jendela Jas
 - **Huruf** Geist, berat 400/500, 600 paling tinggi (tidak ada 700/800). Label tanpa huruf kapital renggang. Angka tabular.
 - **Radius:** tag 6, chip dan tombol kecil 8, tombol dan isian 10, kartu 16, panel 20. Tidak ada pil penuh (999).
 - **Gerak:** titik status statis (tanpa denyut/kedip); transisi warna 160 ms `cubic-bezier(.22,1,.36,1)`.
-- **Login:** bidang merek tetap navy logo (aturan logo), tombol Masuk amber dengan teks grafit. `theme-color` dan manifest #0F0F10.
+- **Logo JJ (2026-12-01, dari sesi AOB):** tanda "jendela + J" amber #F5A623 dan lockup horizontal Geist SemiBold di `assets/brand/grafit-2026/` (sumber `gen-logo.mjs`). Login memakai `jj-horizontal-gelap-transparan.svg` di atas `--shell` (menggantikan logo navy), menu samping memakai `jj-mark-amber.svg` 21x28. Ikon PWA, iOS, dan favicon dibuat ulang dari tanda yang sama di atas grafit #0F0F10 (ikon "any" bersudut membulat, maskable dan apple-touch persegi penuh, tanda di zona aman 80%). Logo lama (navy) tinggal sejarah di `assets/brand/`.
+- **Login (diperbarui logo JJ):** bidang merek grafit; sebelumnya navy logo (aturan logo), tombol Masuk amber dengan teks grafit. `theme-color` dan manifest #0F0F10.
 
 ## Token lama tema biru (sejarah, digantikan bagian di atas)
 
