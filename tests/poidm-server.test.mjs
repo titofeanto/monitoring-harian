@@ -227,7 +227,7 @@ test('simpanBarkos menimpa minggu yang sama, minggu lain tetap', () => {
 
 test('barkos terbaru dipilih dari waktu unggah, bukan nomor minggu', () => {
   const ds = buildDummy(), ctx = server(ds);
-  let t = 0; ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + (++t) * 60000); } };
+  let t = 0; ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + 2 * 86400000 + (++t) * 60000); } };
   const row = plu => ({ cab: 'SON', plu, desc: 'D', barcode: '8990000000099', stock_oh: 1, stock_it: 2, remarks_cf: '', lama: 1 });
   assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 52, rows: [row('20000001')] }).ok, true);
   assert.equal(get(ctx, { code: SRG, view: 'poidm' }).barkos.minggu, 52);
