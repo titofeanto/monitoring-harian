@@ -110,11 +110,12 @@ test('simpanPoIdm melewati no_po yang sudah ada', () => {
   assert.ok(!JSON.stringify(tab(ds, 'PO_IDM')).includes('dummy-'));
 });
 
-test('simpanPoIdm menerima no_po berawalan angka (format IDM baru, mis. 1HCQ02591)', () => {
-  const ctx = server(buildDummy());
-  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('1HCQ90001'), poRec('1hcq90002')] });
-  assert.equal(r.baru, 1);
-  assert.deepEqual(r.ditolak, ['1hcq90002']);
+test('simpanPoIdm menerima no_po apa adanya dari file (tanpa aturan format), hanya yang kosong ditolak', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('1HCQ90001'), poRec('hcq-2/x'), poRec(' TRIM90003 '), poRec('  ')] });
+  assert.equal(r.baru, 3); assert.deepEqual(r.ditolak, ['  ']);
+  assert.ok(tab(ds, 'PO_IDM').some(x => x[0] === 'TRIM90003'));
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'hcq-2/x', mode: 'lengkap' }).ok, true);
 });
 
 test('simpanPoIdm: pusat menulis ke DT pilihan dengan oleh pusat:', () => {
@@ -131,9 +132,9 @@ test('simpanPoIdm menolak no_po rusak dan angka negatif', () => {
   const nan = poRec('RHBQ90021'); nan.lines[0].hrg_sat = 'abc';
   const tgl = poRec('RHBQ90022', { tgl_expired: '2026-13-40' });
   const kosong = poRec('RHBQ90023', { lines: [] });
-  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('rhbq1'), neg, nan, tgl, kosong, poRec('RHBQ90024')] });
+  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec(''), neg, nan, tgl, kosong, poRec('RHBQ90024')] });
   assert.equal(r.baru, 1); assert.equal(r.sudahAda, 0);
-  assert.deepEqual(r.ditolak, ['rhbq1', 'RHBQ90020', 'RHBQ90021', 'RHBQ90022', 'RHBQ90023']);
+  assert.deepEqual(r.ditolak, ['', 'RHBQ90020', 'RHBQ90021', 'RHBQ90022', 'RHBQ90023']);
   assert.equal(tab(ds, 'PO_IDM').length, n0 + 1);
   assert.equal(post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [] }).error, 'bad_request');
   assert.equal(post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: Array.from({ length: 301 }, (_, i) => poRec('RHBQ' + String(10000 + i))) }).error, 'bad_request');
@@ -200,12 +201,12 @@ test('simpanPluMap dan simpanHargaIdm: dt forbidden, pusat mengganti total', () 
   assert.equal(post(ctx, { action: 'simpanPluMap', code: SRG, rows: map }).error, 'forbidden');
   assert.equal(post(ctx, { action: 'simpanHargaIdm', code: SRG, tanggal: '2026-11-27', rows: [['S', 'B', 12, '2026-11-01', 100]] }).error, 'forbidden');
   assert.equal(tab(ds, 'PLU_MAP').length, 6);
-  assert.deepEqual(post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: map }), { ok: true, rows: 1 });
+  assert.deepEqual(post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: map }), { ok: true, rows: 1, dariWeb: 0 });
   assert.equal(tab(ds, 'PLU_MAP').length, 2); assert.equal(tab(ds, 'PLU_MAP')[1][0], '20000009');
   assert.deepEqual(post(ctx, { action: 'simpanHargaIdm', code: PUSAT, tanggal: '2026-11-27', rows: [['S1', 'B1', 12, '2026-11-01', 123456.5], ['S2', 'B2', 24, '2026-11-01', 200]] }), { ok: true, rows: 2 });
   assert.equal(tab(ds, 'HARGA_IDM').length, 3); assert.equal(tab(ds, 'HARGA_IDM')[1][5], '2026-11-27');
   const g = get(ctx, { code: SRG, view: 'poidm' });
-  assert.deepEqual(g.pluMap, [['20000009', '8990000000099']]); assert.deepEqual(g.harga[0], ['S1', 'B1', 12, '2026-11-01', 123456.5]);
+  assert.deepEqual(g.pluMap, [['20000009', '8990000000099', 'uli']]); assert.deepEqual(g.harga[0], ['S1', 'B1', 12, '2026-11-01', 123456.5]);
   assert.equal(g.skuBc.S1, 'B1');
   // validasi
   assert.equal(post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: [] }).error, 'bad_request');
@@ -251,4 +252,29 @@ test('konfirmasiKirimPo kosong: hanya PO lewat expired, semua PLU qty 0, terbaca
   const g = get(ctx, { code: SRG, view: 'poidm' }).kirim.RHBQ90003;
   assert.equal(g.mode, 'kosong'); assert.ok(Object.values(g.lines).length >= 1 && Object.values(g.lines).every(q => q === 0));
   noCodes(tab(ds, 'PO_IDM_KIRIM'));
+});
+
+test('petakanPlu: DT memetakan PLU, menandai non ULI, membatalkan; unggah master menyimpan baris dari web', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const pm = (code, b) => post(ctx, Object.assign({ action: 'petakanPlu', code }, b));
+  assert.equal(pm(TMK, { plu: '30000001', jenis: 'non_uli' }).error, 'forbidden');
+  assert.equal(pm(SRG, { plu: '30000001', jenis: 'uli' }).error, 'bad_request', 'barcode wajib');
+  assert.equal(pm(SRG, { plu: '', jenis: 'non_uli' }).error, 'bad_request');
+  assert.equal(pm(SRG, { plu: '30000001', jenis: 'x' }).error, 'bad_request');
+  assert.deepEqual(pm(SRG, { plu: '30000001', jenis: 'uli', barcode: '8990000000301', sku: 'SKU301', nama: 'BARANG ULI BARU' }), { ok: true, plu: '30000001', jenis: 'uli' });
+  assert.deepEqual(pm(SRG, { plu: '30000002', jenis: 'non_uli', nama: 'ROTI LAIN' }), { ok: true, plu: '30000002', jenis: 'non_uli' });
+  let g = get(ctx, { code: SRG, view: 'poidm' });
+  assert.deepEqual(g.pluMap.filter(r => r[0] >= '3'), [['30000001', '8990000000301', 'uli'], ['30000002', '', 'non_uli', 'ROTI LAIN']]);
+  const row = tab(ds, 'PLU_MAP').find(r => r[0] === '30000001');
+  assert.deepEqual([row[2], row[3], row[5], row[6]], ['SKU301', 'BARANG ULI BARU', 'uli', 'dt:D02']);
+  // PLU yang sudah ULI tidak boleh ditandai non ULI; non ULI lalu dipetakan ULI menghapus tandanya
+  assert.equal(pm(SRG, { plu: '30000001', jenis: 'non_uli' }).error, 'bad_request');
+  // unggah master (pusat) yang tidak memuat PLU web: baris web tetap; PLU yang ada di file menang
+  const r = post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: [['20000009', '8990000000099', 'M1', 'Barang baru'], ['30000001', '8990000000999', 'M2', 'Dari file']] });
+  assert.deepEqual(r, { ok: true, rows: 2, dariWeb: 1 });
+  g = get(ctx, { code: SRG, view: 'poidm' });
+  assert.deepEqual(g.pluMap, [['20000009', '8990000000099', 'uli'], ['30000001', '8990000000999', 'uli'], ['30000002', '', 'non_uli', 'ROTI LAIN']]);
+  assert.deepEqual(pm(PUSAT, { dt: 'D02', plu: '30000002', jenis: 'batal' }), { ok: true, plu: '30000002', jenis: 'batal' });
+  assert.ok(!get(ctx, { code: SRG, view: 'poidm' }).pluMap.some(r => r[0] === '30000002'));
+  noCodes(tab(ds, 'PLU_MAP'));
 });

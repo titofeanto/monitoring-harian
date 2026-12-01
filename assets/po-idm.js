@@ -134,11 +134,11 @@
   }
   const STAT = {
     lengkap: ['ok', 'okc', 'Lengkap'], kurang: ['bad', 'neg', 'Kurang'], expired_belum: ['bad', 'neg', 'PO Mati'], mati_kosong: ['bad', 'neg', 'Tidak terpenuhi'],
-    stok_kosong_data: ['mid', 'amb', 'Stok belum ada'], belum_map: ['mid', 'amb', 'Belum dipetakan'], terkirim: ['ok', 'okc', 'Terkirim'],
+    stok_kosong_data: ['mid', 'amb', 'Stok belum ada'], belum_map: ['mid', 'amb', 'Belum dipetakan'], non_uli: ['mid', 'mid', 'Non ULI'], terkirim: ['ok', 'okc', 'Terkirim'],
   };
   const ctn = (pcs, isi) => isi > 0 ? Math.floor(pcs / isi) : 0;
   function lineHtml(p, l) {
-    const none = l.res.sumber === 'none', bcs = l.res.barcodes.length ? l.res.barcodes.join(', ') : (l.barcode_po || '–');
+    const nu = l.res.sumber === 'non_uli', none = l.res.sumber === 'none' || nu, bcs = l.res.barcodes.length ? l.res.barcodes.join(', ') : (l.barcode_po || '–');
     const src = l.res.sumber === 'po' ? '<span class="tag a">dari PO, belum ada di mapping</span>' : l.res.bedaPo ? '<span class="tag a">barcode mapping beda dengan PO (' + esc(l.barcode_po) + ')</span>' : '';
     let dapat = '–';
     if (!none && p.status === 'terkirim') {   // qty kirim tersimpan per PLU: isi baris pertama sampai penuh, sisanya ke baris berikut
@@ -147,7 +147,7 @@
       else dapat = (p.kirim.mode === 'lengkap' ? nf(l.qty_ctn) : '0') + ' ctn';
     }
     else if (!none && p.aktif && p.status !== 'stok_kosong_data') dapat = nf(ctn(l.dapatPcs, l.isi)) + ' ctn';
-    const h = l.harga, hs = none ? '<span class="tag r">Belum dipetakan</span> <span class="po-k">non-Unilever atau PLU belum ada di mapping; tidak ikut hitungan stok</span>'
+    const h = l.harga, hs = nu ? '<span class="tag">Non ULI</span> <span class="po-k">bukan barang Unilever; tidak ikut hitungan</span>' : none ? '<span class="tag r">Belum dipetakan</span> <span class="po-k">non-Unilever atau PLU belum ada di mapping; tidak ikut hitungan stok</span>'
       : h.status === 'sesuai' ? '<span class="tag g">Harga sesuai</span>' + (h.sku ? ' <span class="po-k">SKU ' + esc(h.sku) + '</span>' : '')
       : h.status === 'tidak_ada' ? '<span class="tag a">Harga beda</span> <span class="po-k">harga DT tidak ada</span>'
       : '<span class="tag ' + (h.status === 'po_rendah' ? 'r' : 'a') + '">Harga beda</span> <span class="po-k">' + (h.status === 'po_rendah' ? 'PO lebih rendah ' : 'PO lebih tinggi ') + rp(Math.abs(h.selisih)) + (h.sku ? ', SKU ' + esc(h.sku) : '') + '</span>';
@@ -184,7 +184,7 @@
   function cardHtml(p) {
     const st = STAT[p.status] || STAT.kurang, open = S.open.has(p.no_po), id = 'pd-' + esc(p.no_po);
     const none = p.lines.filter(l => l.res.sumber === 'none').length;
-    const slTxt = p.status === 'terkirim' ? 'SL aktual ' + pct(p.sl) : p.status === 'expired_belum' ? 'belum dijawab DT' : p.status === 'mati_kosong' ? 'stok kosong, dikonfirmasi' : p.status === 'stok_kosong_data' ? 'stok gudang kosong' : p.status === 'belum_map' ? 'tidak ada baris terpetakan' : 'SL ' + pct(p.sl);
+    const slTxt = p.status === 'terkirim' ? 'SL aktual ' + pct(p.sl) : p.status === 'expired_belum' ? 'belum dijawab DT' : p.status === 'mati_kosong' ? 'stok kosong, dikonfirmasi' : p.status === 'stok_kosong_data' ? 'stok gudang kosong' : p.status === 'belum_map' ? 'tidak ada baris terpetakan' : p.status === 'non_uli' ? 'tanpa barang Unilever' : 'SL ' + pct(p.sl);
     const ico = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'x' : 'clock', siCls = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'neg' : 'warn';
     return '<article class="rk po-card' + (open ? ' open' : '') + '" data-no="' + esc(p.no_po) + '">' +
       '<div class="rk-h"><span class="si ' + siCls + '" role="img" aria-label="' + st[2] + '">' + svg(ico) + '</span>' +
@@ -258,7 +258,7 @@
     XLSX.writeFile(wb, nama + '-' + (DATA.dt.kode || 'DT') + '-' + DATA.today + '.xlsx');
     toast('File Excel diunduh');
   }
-  const LBL = { lengkap: 'Aktif, stok lengkap', kurang: 'Aktif, stok kurang', stok_kosong_data: 'Aktif, stok belum ada', belum_map: 'Aktif, belum dipetakan', terkirim: 'Terkirim', mati_kosong: 'Tidak terpenuhi (stok kosong)', expired_belum: 'PO Mati belum dijawab' };
+  const LBL = { lengkap: 'Aktif, stok lengkap', kurang: 'Aktif, stok kurang', stok_kosong_data: 'Aktif, stok belum ada', belum_map: 'Aktif, belum dipetakan', non_uli: 'Non ULI', terkirim: 'Terkirim', mati_kosong: 'Tidak terpenuhi (stok kosong)', expired_belum: 'PO Mati belum dijawab' };
   function eksporHarga() {
     const jen = { po_rendah: 'PO lebih rendah (tagih)', po_tinggi: 'PO lebih tinggi', tidak_ada: 'Harga DT tidak ada' };
     unduh('PO-IDM-beda-harga', [['Beda harga', [['No PO', 'Tgl PO', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Isi', 'Qty karton', 'Harga PO (HRG SAT/ctn)', 'Harga seharusnya (DT)', 'Selisih per karton', 'Total selisih', 'Keterangan']]
@@ -312,11 +312,40 @@
   }
 
   /* ---------- tab Belum dipetakan ---------- */
+  // Mapping langsung dari web: Petakan = simpan PLU ke barcode (+ kode SKU, nama) di PLU_MAP; Non ULI = tandai bukan barang Unilever,
+  // ke depan otomatis dikeluarkan dari hitungan dan tidak muncul lagi di sini.
+  const nonUliRows = () => (DATA.pluMap || []).filter(r => r[2] === 'non_uli');
+  function umItem(x) {
+    const k = esc(x.plu), busy = S.busy === 'm:' + x.plu, dis = S.busy ? ' disabled' : '', m = S.msg['m:' + x.plu];
+    const info = '<div><b>' + esc(x.nama || '–') + '</b><span class="po-k">PLU ' + k + (x.bc ? ' · barcode PO ' + esc(x.bc) : '') + '</span><span class="po-k">' +
+      esc((x.po.length ? 'PO ' + x.po.join(', ') : '') + (x.po.length && x.bk ? ' · ' : '') + (x.bk ? 'Barkos' : '')) + '</span></div>';
+    const msg = m ? '<p class="po-msg' + (m.bad ? ' bad' : '') + '" role="' + (m.bad ? 'alert' : 'status') + '">' + esc(m.text) + '</p>' : '';
+    let act;
+    if (S.conf === 'm:' + x.plu) {
+      act = '<form class="po-mf" data-plu="' + k + '"><label>Kode SKU<input id="pmSku" autocomplete="off" maxlength="60" placeholder="mis. 67712345"></label>' +
+        '<label>Barcode<input id="pmBc" inputmode="numeric" autocomplete="off" maxlength="40" value="' + esc(x.bc || '') + '" required></label>' +
+        '<label class="w">Nama barang<input id="pmNm" autocomplete="off" maxlength="200" value="' + esc(x.nama || '') + '"></label>' +
+        '<div class="po-act"><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="submit" class="btn"' + dis + '>' + (busy ? 'Menyimpan…' : 'Simpan mapping') + '</button></div></form>';
+    } else if (S.conf === 'n:' + x.plu) {
+      act = '<div class="confirm"><span>Tandai PLU ' + k + ' bukan barang Unilever? Barang ini dikeluarkan dari hitungan dan tidak ditanyakan lagi saat PO berikutnya.</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="nonuli-ok" data-no="' + k + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, non ULI') + '</button></div>';
+    } else {
+      act = '<div class="po-act"><button type="button" class="btn" data-act="petakan" data-no="' + k + '"' + dis + '>Petakan</button><button type="button" class="btn plain" data-act="nonuli" data-no="' + k + '"' + dis + '>Non ULI</button></div>';
+    }
+    return '<li>' + info + act + msg + '</li>';
+  }
   function pMap() {
-    const xs = unmapped();
-    return '<section class="card">' + head('PLU belum dipetakan', xs.length + ' PLU') + '<p class="hint">Dari PO aktif dan report Barkos. Barang non-Unilever atau PLU yang belum ada di PLU mapping. Tidak ikut hitungan stok; pastikan ke pemilik lalu perbarui mapping.</p>' +
-      (xs.length ? '<ul class="po-ul po-um">' + xs.map(x => '<li><div><b>' + esc(x.nama || '–') + '</b><span class="po-k">PLU ' + esc(x.plu) + (x.bc ? ' · barcode PO ' + esc(x.bc) : '') + '</span></div><span class="po-k">' +
-        esc((x.po.length ? 'PO ' + x.po.join(', ') : '') + (x.po.length && x.bk ? ' · ' : '') + (x.bk ? 'Barkos' : '')) + '</span></li>').join('') + '</ul>' : '<p class="empty">Semua PLU di PO aktif dan Barkos sudah dipetakan.</p>') + '</section>';
+    const xs = unmapped(), nu = nonUliRows();
+    return '<section class="card">' + head('PLU belum dipetakan', xs.length + ' PLU') + '<p class="hint">Dari PO aktif dan report Barkos. Petakan barang Unilever ke barcode (kode SKU dan nama boleh dilengkapi), atau tandai Non ULI kalau bukan barang Unilever. Tersimpan ke PLU mapping dan langsung dipakai.</p>' +
+      (xs.length ? '<ul class="po-ul po-um">' + xs.map(umItem).join('') + '</ul>' : '<p class="empty">Semua PLU di PO aktif dan Barkos sudah dipetakan.</p>') + '</section>' +
+      (nu.length ? '<section class="card">' + head('Ditandai non ULI', nu.length + ' PLU') + '<p class="hint">Tidak ikut hitungan stok, harga, dan loss. Batalkan kalau ternyata barang Unilever.</p><ul class="po-ul po-um">' +
+        nu.map(r => { const k = esc(r[0]), m = S.msg['m:' + r[0]]; return '<li><div><b>' + esc(r[3] || '–') + '</b><span class="po-k">PLU ' + k + '</span></div><div class="po-act"><button type="button" class="btn plain" data-act="nonuli-batal" data-no="' + k + '"' + (S.busy ? ' disabled' : '') + '>' + (S.busy === 'm:' + r[0] ? 'Menyimpan…' : 'Batalkan non ULI') + '</button></div>' +
+          (m && m.bad ? '<p class="po-msg bad" role="alert">' + esc(m.text) + '</p>' : '') + '</li>'; }).join('') + '</ul></section>' : '');
+  }
+  async function petakan(plu, body, okText) {
+    S.busy = 'm:' + plu; S.msg['m:' + plu] = null; render();
+    try { await post('petakanPlu', Object.assign({ plu }, body)); S.conf = ''; toast(okText); await reload(); }
+    catch (e) { S.msg['m:' + plu] = { bad: true, text: 'Gagal menyimpan: ' + e.message }; }
+    finally { S.busy = ''; render(); }
   }
 
   /* ---------- tab Master (pusat) ---------- */
@@ -518,6 +547,10 @@
     'lengkap-ok': (no) => kirim(no, { mode: 'lengkap' }, 'PO ' + no + ' tercatat terkirim lengkap'),
     'batal-ok': (no) => kirim(no, { mode: 'batal' }, 'Konfirmasi PO ' + no + ' dibatalkan'),
     kosong: (no) => { S.conf = 'k:' + no; render(); },
+    petakan: (plu) => { S.conf = 'm:' + plu; render(); const i = $('pmSku'); if (i) i.focus(); },
+    nonuli: (plu) => { S.conf = 'n:' + plu; render(); },
+    'nonuli-ok': (plu) => { const x = unmapped().find(u => u.plu === plu); petakan(plu, { jenis: 'non_uli', nama: x ? x.nama : '' }, 'PLU ' + plu + ' ditandai non ULI'); },
+    'nonuli-batal': (plu) => petakan(plu, { jenis: 'batal' }, 'Tanda non ULI PLU ' + plu + ' dibatalkan'),
     'kosong-ok': (no) => kirim(no, { mode: 'kosong' }, 'PO ' + no + ' tercatat tidak terpenuhi'),
     buka: (no) => { S.tab = 'po'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
     'h3-prev': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: -t.clientWidth * 0.8, behavior: 'smooth' }); },
@@ -542,7 +575,18 @@
     const card = t.closest('.po-card'); if (card && !t.closest('.po-det')) { toggle(card); return; }
     $('syncPop').hidden = true;
   });
-  document.addEventListener('input', e => { if (e.target.id === 'poQ') { S.q = e.target.value; S.more = 60; renderList(); } });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'poQ') { S.q = e.target.value; S.more = 60; renderList(); }
+    else if (e.target.id === 'pmSku') { const bc = (DATA.skuBc || {})[e.target.value.trim()], b = $('pmBc'); if (bc && b && !b.dataset.typed) b.value = bc; }   // SKU dikenal: barcode terisi otomatis
+    else if (e.target.id === 'pmBc') e.target.dataset.typed = '1';
+  });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest && e.target.closest('.po-mf'); if (!f) return;
+    e.preventDefault();
+    const plu = f.dataset.plu, bc = $('pmBc').value.trim();
+    if (!bc) { S.msg['m:' + plu] = { bad: true, text: 'Isi barcode dulu.' }; render(); return; }
+    petakan(plu, { jenis: 'uli', barcode: bc, sku: $('pmSku').value.trim(), nama: $('pmNm').value.trim() }, 'PLU ' + plu + ' dipetakan ke ' + bc);
+  });
   document.addEventListener('change', e => {
     const id = e.target.id;
     if (id === 'poZip') onZip([...e.target.files]);

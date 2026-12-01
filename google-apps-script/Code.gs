@@ -38,7 +38,11 @@
  *   {action:'simpanPoIdm', code, dt?, kodeZip, po:[PoRecord]}      PO baru saja; no_po yang sudah ada dilewati
  *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'kosong'|'batal', lines?:[{plu,qty}]}   batal hanya pusat;
  *     kosong = PO Mati dikonfirmasi tidak terpenuhi (stok kosong), hanya untuk PO yang sudah lewat tgl_expired
- *   {action:'simpanPluMap', code, rows:[[plu,barcode,material,deskripsi]]}      pusat saja, ganti total
+ *   {action:'simpanPluMap', code, rows:[[plu,barcode,material,deskripsi]]}      pusat saja, ganti total; baris dari web (petakanPlu)
+ *     yang PLU-nya tidak ada di file tetap disimpan
+ *   {action:'petakanPlu', code, dt?, plu, jenis:'uli'|'non_uli'|'batal', barcode?, sku?, nama?}   DT berhak atau pusat;
+ *     uli = tambah/perbarui mapping PLU ke barcode; non_uli = tandai bukan barang Unilever (dikeluarkan dari hitungan);
+ *     batal = hapus tanda non_uli
  *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
  *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
  *   Skrip hanya menyimpan dan membaca; halaman yang menghitung. Kolom "oleh" berisi peran:dt_kode saja, tidak pernah kode akses.
@@ -378,6 +382,7 @@ function doPost(e) {
     if (body.action === 'simpanPoIdm') return jsonOut(simpanPoIdm_(body));
     if (body.action === 'konfirmasiKirimPo') return jsonOut(konfirmasiKirimPo_(body));
     if (body.action === 'simpanPluMap') return jsonOut(simpanPluMap_(body));
+    if (body.action === 'petakanPlu') return jsonOut(petakanPlu_(body));
     if (body.action === 'simpanHargaIdm') return jsonOut(simpanHargaIdm_(body));
     if (body.action === 'simpanBarkos') return jsonOut(simpanBarkos_(body));
     if (body.action !== 'simpanHasil') return jsonOut({ error: 'unknown_action' });
@@ -2332,7 +2337,7 @@ const PO_HEADERS = {
   PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
   PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
   PO_IDM_KIRIM: ['no_po', 'plu', 'qty_kirim_ctn', 'mode', 'oleh', 'pada'],
-  PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada'],
+  PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada', 'jenis', 'oleh'],
   HARGA_IDM: ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'],
   BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
 };
@@ -2419,7 +2424,8 @@ function respondPoIdm_(me, reg, dtWanted) {
   readObjs_(ss, 'HARGA_PL').forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
   hargaObjs.forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
   const harga = hargaObjs.map(r => [str_(r.sku), str_(r.barcode), poNum_(r.isi), iso(r.mulai), poNum_(r.harga)]);
-  const pluMap = readObjs_(ss, PO_TABS.map).map(r => [str_(r.plu), str_(r.barcode)]);
+  // pluMap: [plu, barcode, 'uli'] atau [plu, '', 'non_uli', nama] (nama untuk daftar non ULI di halaman)
+  const pluMap = readObjs_(ss, PO_TABS.map).map(r => str_(r.jenis) === 'non_uli' ? [str_(r.plu), '', 'non_uli', str_(r.deskripsi)] : [str_(r.plu), str_(r.barcode), 'uli']);
   const bk = readObjs_(ss, PO_TABS.barkos).filter(r => str_(r.dt_kode) === sc.dt_kode);
   // Barkos terbaru = unggahan terakhir (diunggah_pada), bukan nomor minggu terbesar: nomor minggu tidak punya tahun (W1 Januari harus menang atas W52 Desember)
   let minggu = 0, terbaru = '';
@@ -2431,9 +2437,11 @@ function respondPoIdm_(me, reg, dtWanted) {
     po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos };
 }
 
-/** Satu PoRecord valid? true bila no_po, tanggal, angka (finite >= 0), dan minimal satu baris benar. */
+/** Nomor PO apa adanya dari file IDM (tanpa aturan format), cukup tidak kosong dan wajar panjangnya. */
+const poNoOk_ = no => { const s = str_(no).trim(); return s !== '' && s.length <= 40; };
+/** Satu PoRecord terbaca utuh? true bila no_po ada, tanggal, angka (finite >= 0), dan minimal satu baris benar. */
 function poRecordOk_(p) {
-  if (!p || typeof p !== 'object' || !/^[A-Z0-9]{4}\d{5}$/.test(str_(p.no_po))) return false;
+  if (!p || typeof p !== 'object' || !poNoOk_(p.no_po)) return false;
   if (!validDay_(p.tgl_po) || !validDay_(p.tgl_expired)) return false;
   if (!poFin_(p.top) || !(p.total === null || p.total === undefined || p.total === '' || poFin_(p.total))) return false;
   if (!Array.isArray(p.lines) || !p.lines.length) return false;
@@ -2456,6 +2464,7 @@ function simpanPoIdm_(body) {
     let baru = 0, sudahAda = 0; const ditolak = [];
     po.forEach(p => {
       if (!poRecordOk_(p)) { ditolak.push(str_(p && p.no_po).slice(0, 20)); return; }
+      p.no_po = str_(p.no_po).trim();
       if (ada[p.no_po]) { sudahAda++; return; }
       ada[p.no_po] = true; baru++;
       poAll.push([p.no_po, dt, kodeZip, p.tgl_po, p.tgl_expired, poTxt_(p.div), +p.top, poTxt_(p.krm_ke), p.total === null || p.total === undefined || p.total === '' ? '' : +p.total, pada, oleh]);
@@ -2471,7 +2480,7 @@ function konfirmasiKirimPo_(body) {
   const no = str_(body.no_po).trim(), mode = str_(body.mode);
   if (['lengkap', 'sebagian', 'kosong', 'batal'].indexOf(mode) < 0) return { error: 'bad_request', message: 'mode harus lengkap, sebagian, kosong, atau batal.' };
   if (mode === 'batal' && a.me.peran !== 'pusat') return { error: 'forbidden', message: 'Hanya kode pusat yang boleh membatalkan konfirmasi.' };
-  if (!/^[A-Z0-9]{4}\d{5}$/.test(no)) return { error: 'bad_request', message: 'no_po tidak valid.' };
+  if (!poNoOk_(no)) return { error: 'bad_request', message: 'no_po kosong.' };
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -2528,8 +2537,44 @@ function simpanPluMap_(body) {
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
-  try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.map, PO_HEADERS.PLU_MAP, out); } finally { lock.releaseLock(); }
-  return { ok: true, rows: out.length };
+  let kept = 0;
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), diFile = Object.create(null);
+    out.forEach(r => { diFile[r[0]] = true; });
+    // Mapping dan tanda non ULI dari web (oleh terisi) untuk PLU yang tidak ada di file tetap disimpan
+    poRowsOf_(ss, PO_TABS.map).forEach(r => { if (str_(r[6]) && !diFile[str_(r[0])]) { out.push(r); kept++; } });
+    writeObjs_(ss, PO_TABS.map, PO_HEADERS.PLU_MAP, out);
+  } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length - kept, dariWeb: kept };
+}
+
+/** Mapping satu PLU dari halaman PO IDM (DT berhak atau pusat). Lihat dokumentasi action petakanPlu di atas. */
+function petakanPlu_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const plu = poTxt_(body.plu, 40).trim(), jenis = str_(body.jenis);
+  if (!plu) return { error: 'bad_request', message: 'PLU kosong.' };
+  if (['uli', 'non_uli', 'batal'].indexOf(jenis) < 0) return { error: 'bad_request', message: 'jenis harus uli, non_uli, atau batal.' };
+  const barcode = poTxt_(body.barcode, 40).trim(), sku = poTxt_(body.sku, 60).trim(), nama = poTxt_(body.nama).trim();
+  if (jenis === 'uli' && !barcode) return { error: 'bad_request', message: 'Barcode wajib diisi.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), rows = poRowsOf_(ss, PO_TABS.map), pada = poNow_(), oleh = poOleh_(a.me);
+    const isNon = r => str_(r[5]) === 'non_uli';
+    const mine = rows.filter(r => str_(r[0]) === plu), rest = rows.filter(r => str_(r[0]) !== plu);
+    let keep;
+    if (jenis === 'uli') {
+      keep = mine.filter(r => !isNon(r) && str_(r[1]) !== barcode);
+      keep.push([plu, barcode, sku, nama, pada, 'uli', oleh]);
+    } else if (jenis === 'non_uli') {
+      if (mine.some(r => !isNon(r))) return { error: 'bad_request', message: 'PLU ' + plu + ' sudah dipetakan ke barang Unilever.' };
+      keep = [[plu, '', sku, nama, pada, 'non_uli', oleh]];
+    } else {
+      keep = mine.filter(r => !isNon(r));
+    }
+    writeObjs_(ss, PO_TABS.map, PO_HEADERS.PLU_MAP, rest.concat(keep));
+  } finally { lock.releaseLock(); }
+  return { ok: true, plu: plu, jenis: jenis };
 }
 
 function simpanHargaIdm_(body) {

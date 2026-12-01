@@ -20,9 +20,11 @@
   }
 
   function buildMap(data) {
-    const pluBc = {}, stokBc = {}, hargaBc = {};
+    const pluBc = {}, stokBc = {}, hargaBc = {}, nonUli = {};
     (data.pluMap || []).forEach(r => {
       const plu = String(r[0]), bc = String(r[1]);
+      if (r[2] === 'non_uli') { nonUli[plu] = true; return; }   // PLU ditandai bukan barang Unilever: dikeluarkan dari semua hitungan
+      if (!bc) return;
       (pluBc[plu] = pluBc[plu] || []);
       if (pluBc[plu].indexOf(bc) < 0) pluBc[plu].push(bc);
     });
@@ -36,13 +38,16 @@
       const bc = String(r[1]);
       (hargaBc[bc] = hargaBc[bc] || []).push({ sku: r[0], isi: r[2], mulai: r[3], harga: +r[4] });
     });
-    return { pluBc, stokBc, hargaBc, adaStok: (data.stok || []).length > 0 };
+    return { pluBc, stokBc, hargaBc, nonUli, adaStok: (data.stok || []).length > 0 };
   }
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  /** Baris barang Unilever yang terpetakan (ikut hitungan stok, harga, dan loss). */
+  const uli = l => l.res.sumber === 'map' || l.res.sumber === 'po';
 
   function resolveLine(line, map) {
     const plu = String(line.plu), bp = line.barcode_po ? String(line.barcode_po) : '';
+    if (map.nonUli && has(map.nonUli, plu)) return { barcodes: [], sumber: 'non_uli', bedaPo: false };
     if (has(map.pluBc, plu) && map.pluBc[plu].length) {
       const bcs = map.pluBc[plu];
       return { barcodes: bcs.slice(), sumber: 'map', bedaPo: !!bp && bcs.indexOf(bp) < 0 };
@@ -82,18 +87,19 @@
       const flags = dateFlags(po, today);
       const kirim = (data.kirim || {})[po.no_po] || null;
       const terkirim = confirmed(data, po.no_po), kosong = modeOf(data, po.no_po) === 'kosong';
-      const aktif = !terkirim && !kosong && !flags.expired;
       const lines = (po.lines || []).map(l => {
         const res = resolveLine(l, map);
         const harga = priceCheck(l, res.barcodes, map, po.tgl_po);
         return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
       });
-      return { po, flags, kirim, terkirim, kosong, aktif, lines };
+      const nonUli = lines.length > 0 && lines.every(l => l.res.sumber === 'non_uli');   // PO tanpa barang Unilever: tidak aktif, tidak jadi PO Mati
+      const aktif = !nonUli && !terkirim && !kosong && !flags.expired;
+      return { po, flags, kirim, terkirim, kosong, nonUli, aktif, lines };
     });
 
     items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
       x.lines.forEach(l => {
-        if (l.res.sumber === 'none') return;
+        if (!uli(l)) return;
         let need = l.butuhPcs;
         l.res.barcodes.forEach(bc => {
           if (need <= 0) return;
@@ -105,10 +111,11 @@
     });
 
     const out = items.map(x => {
-      const mapped = x.lines.filter(l => l.res.sumber !== 'none');
+      const mapped = x.lines.filter(uli);
       let status, sl = null, nilaiHilang = 0, nilaiKirim = 0;
       const nilaiPo = mapped.reduce((s, l) => s + nilaiLn(l), 0);
-      if (x.terkirim) {
+      if (x.nonUli) status = 'non_uli';
+      else if (x.terkirim) {
         status = 'terkirim';
         let kirimQty = 0, poQty = 0;
         const perPlu = {};                          // server menyimpan qty kirim per PLU, jadi dihitung sekali per PLU
@@ -133,7 +140,7 @@
         sl = butuh > 0 ? dapat / butuh : null;
         nilaiHilang = mapped.reduce((s, l) => s + l.kurangCtn * (+l.hrg_sat || 0), 0);
       }
-      const hargaBeda = x.lines.filter(l => l.res.sumber !== 'none' && l.harga.status !== 'sesuai').length;
+      const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
       return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, lines: x.lines });
     });
     return { po: out, stokTanggal: data.stokTanggal };
@@ -146,6 +153,7 @@
     (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
     const rows = (data.barkos && data.barkos.rows) || [];
     return rows.map(row => {
+      if (has(map.nonUli, String(row.plu))) return Object.assign({}, row, { kategori: 'non_uli', po: [], stokCtn: 0 });
       let bcs = has(map.pluBc, String(row.plu)) ? map.pluBc[String(row.plu)] : null;
       if (!bcs && row.barcode && (has(map.stokBc, row.barcode) || has(map.hargaBc, row.barcode))) bcs = [String(row.barcode)];
       const po = [];
@@ -166,7 +174,7 @@
     const all = view.po;
     const akt = all.filter(p => p.aktif);
     let dapat = 0, butuh = 0;
-    akt.filter(p => p.status !== 'stok_kosong_data' && p.status !== 'belum_map').forEach(p => p.lines.forEach(l => { if (l.res.sumber !== 'none') { dapat += l.dapatPcs; butuh += l.butuhPcs; } }));
+    akt.filter(p => p.status !== 'stok_kosong_data' && p.status !== 'belum_map').forEach(p => p.lines.forEach(l => { if (uli(l)) { dapat += l.dapatPcs; butuh += l.butuhPcs; } }));
     return {
       aktif: akt.length,
       lengkap: akt.filter(p => p.status === 'lengkap').length,
@@ -192,6 +200,7 @@
   function rekap(view) {
     const g = () => ({ n: 0, nilai: 0 }), r = { upload: g(), terkirim: g(), lossSebagian: g(), lossMati: g(), berjalan: g(), matiBelum: g() };
     view.po.forEach(p => {
+      if (p.status === 'non_uli') return;           // PO tanpa barang Unilever tidak ikut rekap
       r.upload.n++; r.upload.nilai += p.nilaiPo;
       if (p.status === 'terkirim') {
         r.terkirim.n++; r.terkirim.nilai += p.nilaiKirim;
@@ -209,7 +218,7 @@
   function bedaHarga(view) {
     const out = [];
     view.po.forEach(p => p.lines.forEach(l => {
-      if (l.res.sumber === 'none' || l.harga.status === 'sesuai') return;
+      if (!uli(l) || l.harga.status === 'sesuai') return;
       const sel = l.harga.selisih;
       out.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: String(l.plu), nama: l.nama,
         barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', isi: +l.isi || 0, qty_ctn: +l.qty_ctn || 0,
@@ -218,5 +227,5 @@
     return out;
   }
 
-  window.MHPoCalc = { addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  window.MHPoCalc = { uli, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

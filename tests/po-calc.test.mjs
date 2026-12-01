@@ -214,3 +214,20 @@ test('konfirmasi batal setelah kosong: PO kembali jadi PO Mati belum dijawab', (
   const d = base({ po: [po('M', '2026-11-29', [line('1')])], kirim: { M: { mode: 'batal', lines: {} } } });
   assert.equal(byNo(C.allocate(d, d.today), 'M').status, 'expired_belum');
 });
+
+test('PLU non ULI: keluar dari hitungan stok, harga, rekap; PO yang semuanya non ULI tidak aktif dan tidak jadi PO Mati', () => {
+  const d = base({ pluMap: [['1', 'B1', 'uli'], ['7', '', 'non_uli', 'ROTI']],
+    po: [po('A', '2026-12-04', [line('1'), line('7', { hrg_sat: 99 })]), po('N', '2026-11-28', [line('7')]), po('M', '2026-12-04', [line('8', { barcode_po: 'ZZ' })])] });
+  const r = C.allocate(d, d.today);
+  const a = byNo(r, 'A'), n = byNo(r, 'N');
+  assert.equal(a.lines[1].res.sumber, 'non_uli'); assert.equal(a.status, 'lengkap'); assert.equal(a.nilaiPo, 2000); assert.equal(a.hargaBeda, 0);
+  assert.equal(n.status, 'non_uli'); assert.equal(n.aktif, false);
+  assert.equal(byNo(r, 'M').status, 'belum_map');
+  const s = plain(C.ringkas(r));
+  assert.equal(s.expiredBelum, 0); assert.equal(s.aktif, 2);
+  const k = plain(C.rekap(r));
+  assert.equal(k.upload.n, 2);
+  assert.equal(C.bedaHarga(r).filter(x => x.plu === '7').length, 0);
+  const bk = C.barkosMatch(base({ pluMap: [['7', '', 'non_uli']], barkos: { rows: [{ plu: '7', desc: 'ROTI', barcode: 'B7' }] } }), r);
+  assert.equal(bk[0].kategori, 'non_uli');
+});

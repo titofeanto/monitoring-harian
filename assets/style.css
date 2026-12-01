@@ -1253,3 +1253,12 @@ details.how>summary{color:var(--ink);font-weight:500}
 /* Geser laci dengan jari: saat ditarik, laci mengikuti jari tanpa transisi */
 .side.drag{visibility:visible;transition:none}
 .nav-scrim.drag{transition:none}
+/* Form mapping PLU di tab Belum dipetakan */
+.po-um li>.po-act,.po-um li>.po-mf,.po-um li>.confirm,.po-um li>.po-msg{flex-basis:100%}
+.po-um li>div:first-child .po-k{display:block}
+.po-mf{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:4px}
+.po-mf label{display:grid;gap:4px;font-size:12px;font-weight:500;color:var(--ink-2)}
+.po-mf label.w,.po-mf .po-act{grid-column:1/-1}
+.po-mf input{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.po-mf input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+@media (max-width:420px){.po-mf{grid-template-columns:1fr}}
