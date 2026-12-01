@@ -227,5 +227,36 @@
     return out;
   }
 
-  window.MHPoCalc = { uli, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  /** Loss per SKU (per PLU) dari PO yang sudah final: terkirim sebagian (karton kurang) dan PO Mati stok kosong (semua karton).
+      detail = satu baris per PO per PLU yang loss; rekap = per PLU: berapa kali loss (jumlah PO), total karton, total nilai. */
+  function lossSku(view) {
+    const detail = [];
+    view.po.forEach(p => {
+      if (p.status !== 'terkirim' && p.status !== 'mati_kosong') return;
+      const per = {};
+      p.lines.filter(uli).forEach(l => {
+        const x = per[l.plu] || (per[l.plu] = { plu: String(l.plu), nama: l.nama, barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', ctn: 0, nilai: 0 });
+        x.ctn += +l.qty_ctn || 0; x.nilai += nilaiLn(l);
+      });
+      Object.keys(per).forEach(plu => {
+        const x = per[plu];
+        let kirim = 0;
+        if (p.status === 'terkirim') { const q = p.kirim.lines && p.kirim.lines[plu]; kirim = Math.min(x.ctn, q != null ? +q : (p.kirim.mode === 'lengkap' ? x.ctn : 0)); }
+        const loss = x.ctn - kirim;
+        if (loss <= 0) return;
+        const hrg = x.ctn > 0 ? x.nilai / x.ctn : 0;
+        detail.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: x.plu, nama: x.nama, barcode: x.barcode, sku: x.sku,
+          qty_po: x.ctn, qty_kirim: kirim, qty_loss: loss, hrg: hrg, nilai: loss * hrg });
+      });
+    });
+    const m = new Map();
+    detail.forEach(d => {
+      const r = m.get(d.plu) || { plu: d.plu, nama: d.nama, barcode: d.barcode, sku: d.sku, kali: 0, qty_loss: 0, nilai: 0, po: [] };
+      r.kali++; r.qty_loss += d.qty_loss; r.nilai += d.nilai; r.po.push(d.no_po); m.set(d.plu, r);
+    });
+    const rekap = [...m.values()].sort((a, b) => b.kali - a.kali || b.nilai - a.nilai);
+    return { detail, rekap };
+  }
+
+  window.MHPoCalc = { uli, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

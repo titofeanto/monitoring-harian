@@ -231,3 +231,15 @@ test('PLU non ULI: keluar dari hitungan stok, harga, rekap; PO yang semuanya non
   const bk = C.barkosMatch(base({ pluMap: [['7', '', 'non_uli']], barkos: { rows: [{ plu: '7', desc: 'ROTI', barcode: 'B7' }] } }), r);
   assert.equal(bk[0].kategori, 'non_uli');
 });
+
+test('lossSku: loss per PO per PLU dari kirim sebagian dan PO Mati; rekap menghitung berapa kali PLU loss', () => {
+  const d = base({
+    po: [po('A', '2026-11-29', [line('1', { qty_ctn: 5 })]), po('B', '2026-11-29', [line('1', { qty_ctn: 4 }), line('2', { barcode_po: 'B1', qty_ctn: 3 })]),
+      po('C', '2026-11-29', [line('1', { qty_ctn: 2 })]), po('D', '2026-11-29', [line('1', { qty_ctn: 9 })])],
+    kirim: { A: { mode: 'sebagian', lines: { 1: 3 } }, B: { mode: 'kosong', lines: {} }, C: { mode: 'lengkap', lines: {} } },
+  });
+  const r = C.allocate(d, d.today), ls = plain(C.lossSku(r));
+  assert.deepEqual(ls.detail.map(x => [x.no_po, x.plu, x.qty_po, x.qty_kirim, x.qty_loss, x.nilai]), [['A', '1', 5, 3, 2, 2000], ['B', '1', 4, 0, 4, 4000], ['B', '2', 3, 0, 3, 3000]]);
+  assert.deepEqual(ls.rekap.map(x => [x.plu, x.kali, x.qty_loss, x.nilai, x.po]), [['1', 2, 6, 6000, ['A', 'B']], ['2', 1, 3, 3000, ['B']]]);
+  assert.equal(ls.detail.reduce((s, x) => s + x.nilai, 0), C.rekap(r).totalLoss, 'jumlah detail = total loss rekap');
+});

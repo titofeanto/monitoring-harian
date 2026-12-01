@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   const S = { tab: 'po', f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false }, slq: { tg: '', po: '' }, um: new Set() };
-  let DATA = null, VIEW = null, SUM = null, BK = [], CODE = '', HAMPIR = [], REKAP = null, BEDA = [];
+  let DATA = null, VIEW = null, SUM = null, BK = [], CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] };
 
   /* ---------- format ---------- */
   const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -80,7 +80,7 @@
   const RANK = { terkirim: 2, mati_kosong: 2, expired_belum: 1 };
   function compute() {
     VIEW = C.allocate(DATA, DATA.today); SUM = C.ringkas(VIEW);
-    HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW);
+    HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW);
     BK = DATA.barkos ? C.barkosMatch(DATA, VIEW) : [];
     VIEW.po.sort((a, b) => (RANK[a.status] || 0) - (RANK[b.status] || 0) || (a.aktif ? (a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1 : a.tgl_po < b.tgl_po ? -1 : 1) : (a.tgl_expired > b.tgl_expired ? -1 : 1)));
   }
@@ -251,6 +251,7 @@
       '<div class="po-rk-big"><small>Total loss</small><b' + (r.totalLoss > 0 ? '' : ' class="nol"') + '>' + rp(r.totalLoss) + '</b><span class="po-k">' + (r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '% dari nilai PO diunggah') + '</span></div>' +
       '<div class="po-stack" role="img" aria-label="' + seg.map(x => x[2] + ' ' + pc(x[1]) + ' persen').join(', ') + '">' + seg.filter(x => x[1] > 0).map(x => '<i class="' + x[0] + '" style="width:' + pc(x[1]) + '%"></i>').join('') + '</div>' +
       '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati (stok kosong)', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
+      (LS.rekap.length ? '<p class="po-k">' + LS.rekap.length + ' SKU pernah loss. Paling sering: ' + LS.rekap.slice(0, 3).map(x => esc(x.nama) + ' (' + x.kali + 'x)').join(', ') + '. Rincian per SKU ada di Ekspor Excel.</p>' : '') +
       '<p class="hint">Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN. PO Mati yang belum dijawab DT belum dihitung loss.</p>', false, 'po-rekap');
   }
   function pHarga() {
@@ -294,6 +295,10 @@
       ['Rekap', [['Kategori', 'Jumlah PO', 'Nilai (Rp)'], g('PO diunggah', r.upload), g('Terkirim (nilai dikirim)', r.terkirim), g('Loss kirim sebagian', r.lossSebagian), g('Loss PO Mati (stok kosong)', r.lossMati), g('PO Mati belum dijawab', r.matiBelum), g('Masih berjalan', r.berjalan), ['Total loss', r.lossSebagian.n + r.lossMati.n, Math.round(r.totalLoss)], ['Loss / nilai diunggah', '', r.pctLoss == null ? '' : Math.round(r.pctLoss * 10000) / 100 + '%'], [], ['Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN.']], [30, 12, 16]],
       ['Per PO', [['No PO', 'Tgl PO', 'Berlaku s.d.', 'Status', 'Nilai PO', 'Nilai dikirim', 'Loss', 'Service level']]
         .concat(VIEW.po.map(p => [p.no_po, p.tgl_po, p.tgl_expired, LBL[p.status] || p.status, Math.round(p.nilaiPo), Math.round(p.nilaiKirim || 0), Math.round(p.nilaiHilang || 0), p.sl == null ? '' : Math.round(p.sl * 1000) / 10 + '%'])), [12, 11, 11, 28, 14, 14, 14, 12]],
+      ['Rekap SKU', [['PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Berapa kali loss (PO)', 'Total karton loss', 'Total nilai loss (Rp)', 'No PO yang loss']]
+        .concat(LS.rekap.map(x => [x.plu, x.nama, x.barcode, x.sku, x.kali, x.qty_loss, Math.round(x.nilai), x.po.join(', ')])), [10, 40, 16, 12, 12, 12, 16, 40]],
+      ['Detail SKU', [['No PO', 'Tgl terbit', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Qty PO (ctn)', 'Qty dikirim (ctn)', 'Qty loss (ctn)', 'HRG SAT per ctn', 'Nilai loss (Rp)']]
+        .concat(LS.detail.map(d => [d.no_po, d.tgl_po, d.tgl_expired, LBL[d.statusPo] || d.statusPo, d.plu, d.nama, d.barcode, d.sku, d.qty_po, d.qty_kirim, d.qty_loss, Math.round(d.hrg), Math.round(d.nilai)])), [12, 11, 11, 26, 10, 40, 16, 12, 10, 12, 10, 14, 14]],
     ]);
   }
 
