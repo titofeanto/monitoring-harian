@@ -315,8 +315,10 @@ test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () =>
   const k = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 0, 0, 29, 10]], jualMgg: { S1: 10 }, itemAktif: [['20000001', 'X', 'Y', '', '', 'B1']] })));
   assert.equal(k[0].kat, 'kritis'); assert.equal(k[0].wc, 2.9);
   assert.deepEqual(plain(C.stokAktif(base())), []);
-  const nb = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 1, 0, 0, 10]], jualMgg: { S1: 5 }, jualBaru: ['S1'], itemAktif: [['20000001', 'X', 'Y', '', '', 'B1']] })));
-  assert.equal(nb[0].baru, true); assert.equal(nb[0].wc, 2);
+  const h = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 1, 0, 0, 10]], jualMgg: { S1: 5 }, hierList: [['FOODS', 'SAUS', 'BANGO']], hierSku: { S1: 0 },
+    itemAktif: [['20000001', 'X', 'Y', '', '', 'B1'], ['20000002', 'Y', 'Y', '', '', 'BX']] })));
+  assert.deepEqual([h[0].bu, h[0].cat, h[0].brand], ['FOODS', 'SAUS', 'BANGO']);
+  assert.equal(h[1].bu, 'Tanpa kategori');
 });
 
 test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas target', () => {
@@ -330,4 +332,21 @@ test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas 
   assert.equal(t.ulang['20000001'], 11); assert.equal(t.ulang['20000002'], 2); assert.equal(t.ulang['29999999'], undefined);
   assert.equal(t.target, 5); assert.equal(t.batasUlang, 3);
   assert.deepEqual(plain(C.barkosTren(base())).minggu, []);
+});
+
+test('stokRingkas: BU > kategori > brand, jumlah kondisi, omzet dan kontribusi', () => {
+  const r = (bu, cat, brand, kat) => ({ bu, cat, brand, kat });
+  const rows = [r('FOODS', 'SAUS', 'Bango', 'kritis'), r('Foods', 'Saus', 'BANGO', 'aman'), r('FOODS', 'SUP', 'ROYCO', 'kosong'), r('HOME CARE', 'FABRIC', 'RINSO', 'waspada'), r('Tanpa kategori', 'Tanpa kategori', 'Tanpa kategori', 'cek')];
+  const omzet = [['FOODS', 'SAUS', 'BANGO', 600], ['FOODS', 'SUP', 'ROYCO', 100], ['FOODS', 'SUP', 'SARIWANGI', 100], ['HOME CARE', 'FABRIC', 'RINSO', 200]];
+  const t = plain(C.stokRingkas(rows, omzet));
+  assert.equal(t.total, 1000);
+  assert.deepEqual(t.tree.map(x => x.nama), ['FOODS', 'HOME CARE', 'TANPA KATEGORI']);
+  const f = t.tree[0];
+  assert.equal(f.n, 3); assert.equal(f.omzet, 800, 'BU: semua brand termasuk SARIWANGI'); assert.equal(f.kontribusi, 0.8);
+  assert.deepEqual([f.kat.kritis, f.kat.aman, f.kat.kosong], [1, 1, 1]);
+  assert.deepEqual(f.anak.map(x => [x.nama, x.omzet]), [['SAUS', 600], ['SUP', 200]]);
+  assert.deepEqual(f.anak[1].anak.map(x => x.nama), ['ROYCO'], 'brand tanpa PLU aktif tidak jadi baris');
+  assert.equal(f.anak[0].anak[0].n, 2, 'huruf besar/kecil disatukan');
+  assert.equal(t.tree[2].kontribusi, 0);
+  assert.equal(plain(C.stokRingkas(rows, [])).tree[0].kontribusi, null);
 });

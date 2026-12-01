@@ -358,7 +358,32 @@ test('simpanItemAktif: hanya pusat, ganti total; view=poidm mengirim itemAktif d
   const skus = Object.keys(r.jualMgg);
   assert.ok(skus.length > 0, 'jualMgg terisi');
   assert.ok(skus.every(k => typeof r.jualMgg[k] === 'number' && r.jualMgg[k] > 0));
-  assert.equal(r.jualTahun, +r.today.slice(0, 4) - 1);
-  assert.ok(Array.isArray(r.jualBaru) && r.jualBaru.every(k => k in r.jualMgg), 'jualBaru: SKU dengan rata-rata 3 bulan');
+  // Januari tahun berjalan s.d. bulan tertutup terakhir (bulan sebelum today), dipotong ke bulan terakhir JUAL_SKU dummy (2026-10)
+  const y = +r.today.slice(0, 4), m = +r.today.slice(5, 7), tutup = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  assert.equal(r.jualPeriode.tutup, tutup); assert.equal(r.jualPeriode.dari, tutup.slice(0, 4) + '-01');
+  assert.ok(r.jualPeriode.sampai <= tutup && r.jualPeriode.sampai <= '2026-10');
+  assert.ok(!('hierList' in r), 'hierarki hanya untuk halaman stok');
+  const st = get(ctx, { code: SRG, view: 'poidm', hal: 'stok' });
+  assert.ok(Array.isArray(st.hierList) && typeof st.hierSku === 'object', 'hal=stok: hierarki');
+  assert.ok(!st.ringkasError, st.ringkasError);
+  if (st.idmOmzet) { assert.ok(Array.isArray(st.idmOmzet.rows)); assert.equal(st.idmOmzet.tutup, tutup); }
+  noCodes(st);
   noCodes(r);
+});
+
+test('hal=stok: omzet toko IDM per brand Januari s.d. bulan penuh terakhir, hierarki dari GS_KAT_PRODUK', () => {
+  const ds = buildDummy(), P = ds.pusat;
+  P.GS_TOKO.push(['2026-11-01', 'D02', 'Dummy Sorong', '9990001', 'DC IDM DUMMY', 'LOCAL MINIS', '', '', 'aktif']);
+  P.GS_KAT_BULAN.push(['2026-01', 'D02', '9990001', 'FOODS', 'SAUS', 'MEREK A', 1000], ['2026-02', 'D02', '9990001', 'FOODS', 'SAUS', 'MEREK A', 500],
+    ['2026-02', 'D02', '9990001', 'HOME CARE', 'FABRIC', 'MEREK B', 500], ['2025-12', 'D02', '9990001', 'FOODS', 'SAUS', 'MEREK A', 9999]);
+  P.GS_KAT_PRODUK.push(['SKUX1', 'SAUS', 'MEREK A', 'FOODS']);
+  const ctx = server(ds);
+  assert.equal(post(ctx, { action: 'simpanItemAktif', code: PUSAT, rows: [{ plu: '20000001', deskripsi: 'X', status: 'Y', frac: '', supplier: '', barcode: '' }] }).ok, true);
+  const r = get(ctx, { code: SRG, view: 'poidm', hal: 'stok' });
+  assert.ok(!r.ringkasError, r.ringkasError);
+  assert.deepEqual(r.hierList[r.hierSku.SKUX1], ['FOODS', 'SAUS', 'MEREK A']);
+  const o = r.idmOmzet;
+  assert.deepEqual(o.toko, ['DC IDM DUMMY']); assert.equal(o.dari.slice(5), '01');
+  const a = o.rows.find(x => x[2] === 'MEREK A'), b = o.rows.find(x => x[2] === 'MEREK B');
+  assert.equal(a[3], 1500, 'Des tahun lalu tidak dihitung'); assert.equal(b[3], 500);
 });

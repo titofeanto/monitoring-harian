@@ -220,12 +220,19 @@ test('Stock SKU aktif: kondisi WC, status Y bawaan, filter N, saring Kritis', { 
     const rows = () => [...h.matchAll(/<li class="st-row k-(\w+)">/g)].map(m => m[1]);
     assert.deepEqual(rows(), ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'], 'status Y bawaan, urut terburuk dulu');
     assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Barcode tidak cocok ke SKU DT/);
-    assert.match(text(h), /sepanjang 2025/); assert.equal((h.match(/<small>3 bulan terakhir<\/small>/g) || []).length, 1, 'SKU baru ditandai');
+    assert.match(text(h), /Januari – September 2026/); assert.match(text(h), /Data penjualan baru sampai September 2026\. Belum closing Oktober – November 2026/);
+    assert.match(text(h), /Ringkasan per BU/); assert.match(text(h), /Data omzet IDM baru sampai Oktober 2026\. Belum closing November 2026/);
+    const bu = [...h.matchAll(/<button type="button" class="rk-n l0"[^>]*>[\s\S]*?<span class="rk-nm">([^<]+)<\/span><span class="rk-pc">([^<]+)</g)].map(m => m[1] + ' ' + m[2]);
+    assert.deepEqual(bu, ['FOODS 80%', 'HOME CARE 20%', 'TANPA KATEGORI 0%']);
     assert.match(text(h), /Status Y \(6\)/); assert.match(text(h), /Status N \(1\)/);
     h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-st="N"]'));
     assert.deepEqual(rows(), ['aman']); assert.match(text(h), /NONAKTIF/);
     h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-sk="kritis"]'));
     assert.deepEqual(rows(), ['kritis']);
+    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-rk="FOODS"]'));
+    assert.match(h, /data-rk="FOODS" aria-expanded="true"/); assert.match(text(h), /SAUS/); assert.match(text(h), /SUP/);
+    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]|[data-rkb]'));
+    assert.deepEqual(rows(), ['kritis', 'waspada'], 'brand MEREK SAUS: dua PLU'); assert.match(text(h), /Hapus filter/);
   } finally { srv.close(); }
 });
 

@@ -1406,3 +1406,50 @@ details.how>summary{color:var(--ink);font-weight:500}
 .bt-x span{font-size:11px;color:var(--ink-2);text-align:center;font-variant-numeric:tabular-nums;overflow:hidden}
 .bk-ul{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:var(--minus-bg);color:var(--minus)}
 .bk-seg .card-head .btn{margin-left:auto}
+
+/* Laci HP gaya aplikasi Claude (assets/nav.js): --navp 0..1 menggeser panel #appScreen ke kanan, mengecilkan dan
+   membulatkan sudutnya; menu diam di bawah dengan sedikit paralaks. Kurva pegas iOS. Laptop (>= 900 px) tidak terpengaruh. */
+@property --navp{syntax:'<number>';inherits:true;initial-value:0}
+.nav-hap{position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9px;top:0}
+@media (max-width:899px){
+  html{--navw:min(300px,86vw)}
+  html.nav-anim{transition:--navp .44s cubic-bezier(.32,.72,0,1)}
+  html.nav-on body{background:var(--shell)}
+  html.nav-on #appScreen{position:relative;z-index:2;background:var(--bg);transform-origin:0 calc(var(--navsy,0px) + 50vh);
+    transform:translateX(calc(var(--navp) * var(--navw))) scale(calc(1 - .06 * var(--navp)));
+    clip-path:inset(var(--navsy,0px) 0 var(--navsb,0px) 0 round calc(var(--navp) * 28px));will-change:transform}
+  .side,.side.open{z-index:1;width:var(--navw);transform:translateX(calc((var(--navp) - 1) * 30%));box-shadow:none;border-right:0;transition:none}
+  .side{visibility:hidden}
+  html.nav-on .side{visibility:visible}
+  .nav-scrim,.nav-scrim.drag{z-index:3;background:#000;opacity:calc(.3 * var(--navp));transform-origin:0 50%;transition:none;
+    transform:translateX(calc(var(--navp) * var(--navw))) scale(calc(1 - .06 * var(--navp)));border-radius:calc(var(--navp) * 28px)}
+}
+@media (max-width:899px) and (prefers-reduced-motion:reduce){
+  html.nav-anim{transition-duration:.12s}
+  html.nav-on #appScreen,.nav-scrim,.nav-scrim.drag{transform:translateX(calc(var(--navp) * var(--navw)))}
+}
+
+/* Stock SKU Aktif: pengingat periode data, slicer BU/kategori/brand, ringkasan bertingkat */
+.st-ingat{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;line-height:1.4}
+.st-ingat svg{width:16px;height:16px;flex:none;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.st-sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0 0;align-items:end}
+.st-sl .po-f{margin:0}
+.st-sl select{width:100%;min-height:44px}
+.st-sl .btn{min-height:44px}
+.rk-tree,.rk-tree ul{list-style:none;margin:0;padding:0}
+.rk-tree ul{margin-left:12px;padding-left:12px;border-left:1px solid var(--line)}
+.rk-n{position:relative;display:grid;gap:4px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;padding:12px 32px 12px 0;cursor:pointer;min-height:44px}
+.rk-n.l2{padding-right:0}
+.rk-n:hover{background:var(--surface-2)}
+.rk-t{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.rk-nm{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.rk-n.l1 .rk-nm,.rk-n.l2 .rk-nm{font-weight:500}
+.rk-pc{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rk-bar{display:block;height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.rk-bar i{display:block;height:100%;background:var(--ink-3);border-radius:4px}
+.rk-n.l0 .rk-bar i{background:var(--brand)}
+.rk-m{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.rk-m b{font-weight:600}
+.rk-m .wr{color:var(--warn-ink)}
+.rk-ch{position:absolute;right:4px;top:14px;width:18px;height:18px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.rk-n[aria-expanded="true"] .rk-ch{transform:rotate(90deg)}

@@ -7,7 +7,7 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false }, slq: { tg: '', po: '', jn: '', bl: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
+  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, fbu: '', fcat: '', fbr: '', rk: new Set(), f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false }, slq: { tg: '', po: '', jn: '', bl: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
   let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], TREN = null, CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
@@ -42,7 +42,7 @@
   /* ---------- jaringan ---------- */
   const base = () => (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
   async function fetchView(code, dt) {
-    const b = base(), url = b + (b.includes('?') ? '&' : '?') + 'view=poidm&code=' + encodeURIComponent(code) + (dt ? '&dt=' + encodeURIComponent(dt) : '');
+    const b = base(), url = b + (b.includes('?') ? '&' : '?') + 'view=poidm&code=' + encodeURIComponent(code) + (dt ? '&dt=' + encodeURIComponent(dt) : '') + (HAL === 'stok' ? '&hal=stok' : '');
     let last;
     for (let i = 0; i < 4; i++) {   // Apps Script kadang membalas 404 sesaat
       try { const res = await fetch(url); if (res.ok) return await res.json(); last = new Error('http_' + res.status); } catch (err) { last = err; }
@@ -507,14 +507,55 @@
   const KAT_ST = { kosong: 'Tidak ada stok', kritis: 'Kritis', waspada: 'Waspada', aman: 'Aman', lebih: 'Kelebihan', cek: 'Cek data' };
   const KAT_SUB = { kosong: 'stok 0, ada penjualan', kritis: 'cukup < 3 minggu', waspada: '3 sampai 5 minggu', aman: '5 sampai 13 minggu', lebih: '> 13 minggu', cek: 'barcode atau data jual' };
   const f1 = v => v == null || !isFinite(v) ? '–' : (+v).toLocaleString('id-ID', { maximumFractionDigits: 1 });
-  const stBase = () => STK.filter(r => S.st === 'semua' || (S.st === 'Y' ? r.status === 'Y' : r.status !== 'Y'));
+  const UP = v => String(v || '').toUpperCase();
+  const stStatus = () => STK.filter(r => S.st === 'semua' || (S.st === 'Y' ? r.status === 'Y' : r.status !== 'Y'));
+  const hierOk = r => (!S.fbu || UP(r.bu) === S.fbu) && (!S.fcat || UP(r.cat) === S.fcat) && (!S.fbr || UP(r.brand) === S.fbr);
+  const stBase = () => stStatus().filter(hierOk);
+  /* Periode data: bulan "YYYY-MM" -> "September 2026"; pengingat bila data belum sampai closing bulan lalu. */
+  const BLN_L = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const blnL = ym => { const m = /^(\d{4})-(\d{2})/.exec(ym || ''); return m ? BLN_L[+m[2]] + ' ' + m[1] : '–'; };
+  const rentang = p => !p || !p.sampai ? 'belum ada data' : p.dari === p.sampai ? blnL(p.sampai) : blnL(p.dari).replace(/ \d{4}$/, p.dari.slice(0, 4) === p.sampai.slice(0, 4) ? '' : '$&') + ' – ' + blnL(p.sampai);
+  function ingat(p, apa) {
+    if (!p || !p.tutup || (p.sampai && p.sampai >= p.tutup)) return '';
+    const next = ym => { const y = +ym.slice(0, 4), m = +ym.slice(5, 7); return m === 12 ? (y + 1) + '-01' : y + '-' + (m < 9 ? '0' : '') + (m + 1); };
+    const a = p.sampai ? next(p.sampai) : p.dari, b = p.tutup;
+    return '<p class="st-ingat" role="note">' + svg('clock') + '<span>Data ' + apa + ' baru sampai ' + (p.sampai ? blnL(p.sampai) : '–') + '. Belum closing ' + (a === b ? blnL(b) : blnL(a).replace(/ \d{4}$/, a.slice(0, 4) === b.slice(0, 4) ? '' : '$&') + ' – ' + blnL(b)) + '.</span></p>';
+  }
+  const rpS = v => { const a = Math.abs(+v || 0); return a >= 1e9 ? 'Rp ' + f1(v / 1e9) + ' M' : a >= 1e6 ? 'Rp ' + f1(v / 1e6) + ' jt' : 'Rp ' + nf(v); };
+  /* Ringkasan per BU > kategori > brand. Ketuk BU/kategori untuk membuka; ketuk brand untuk menyaring daftar PLU ke brand itu. */
+  function rkNode(x, path) {
+    const key = path.concat(x.nama).join(' / '), o = S.rk.has(key), brand = x.lvl === 2;
+    const pc = x.kontribusi == null ? '–' : (x.kontribusi * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+    const meta = [x.omzet ? rpS(x.omzet) : 'Omzet IDM 0', x.n + ' PLU'].concat(x.kat.kosong ? ['<b class="neg">' + x.kat.kosong + ' tidak ada stok</b>'] : [], x.kat.kritis ? ['<b class="neg">' + x.kat.kritis + ' kritis</b>'] : [], x.kat.waspada ? ['<b class="wr">' + x.kat.waspada + ' waspada</b>'] : []).join(' · ');
+    const btn = '<button type="button" class="rk-n l' + x.lvl + '" ' + (brand ? 'data-rkb="' + esc(path.concat(x.nama).join('\u0001')) + '"' : 'data-rk="' + esc(key) + '" aria-expanded="' + o + '"') + '>' +
+      '<span class="rk-t"><span class="rk-nm">' + esc(x.nama) + '</span><span class="rk-pc">' + pc + '</span></span>' +
+      '<span class="rk-bar" aria-hidden="true"><i style="width:' + Math.min(100, (x.kontribusi || 0) * 100) + '%"></i></span><span class="rk-m">' + meta + '</span>' +
+      (brand ? '' : '<svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>') + '</button>';
+    return '<li>' + btn + (!brand && o && x.anak.length ? '<ul>' + x.anak.map(c => rkNode(c, path.concat(x.nama))).join('') + '</ul>' : '') + '</li>';
+  }
+  function ringkasHtml() {
+    const om = DATA.idmOmzet, t = C.stokRingkas(stBase(), om ? om.rows : []);
+    if (!t.tree.length) return '';
+    const sub = om ? 'Kontribusi omzet ' + esc((om.toko || []).join(', ') || 'toko IDM') + ', ' + rentang(om) : 'Omzet IDM belum tersedia';
+    return '<section class="card st-rk">' + head('Ringkasan per BU', sub) + ingat(om, 'omzet IDM') +
+      '<p class="hint">Ketuk BU untuk melihat kategori, ketuk kategori untuk melihat brand. Ketuk brand untuk menyaring daftar PLU di bawah.' + (om && t.total ? ' Total omzet IDM ' + rpS(t.total) + '.' : '') + '</p>' +
+      '<ul class="rk-tree">' + t.tree.map(x => rkNode(x, [])).join('') + '</ul></section>';
+  }
+  function slicerHtml() {
+    const rows = stStatus(), uniq = a => [...new Set(a)].sort();
+    const bus = uniq(rows.map(r => UP(r.bu))), cats = uniq(rows.filter(r => !S.fbu || UP(r.bu) === S.fbu).map(r => UP(r.cat)));
+    const brs = uniq(rows.filter(r => (!S.fbu || UP(r.bu) === S.fbu) && (!S.fcat || UP(r.cat) === S.fcat)).map(r => UP(r.brand)));
+    const sel = (id, lbl, all, list, v) => '<label class="po-f st-f" for="' + id + '"><span>' + lbl + '</span><select id="' + id + '"><option value="">' + all + '</option>' + list.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+    return '<div class="st-sl">' + sel('stBu', 'BU', 'Semua BU', bus, S.fbu) + sel('stCat', 'Kategori', 'Semua kategori', cats, S.fcat) + sel('stBr', 'Brand', 'Semua brand', brs, S.fbr) +
+      (S.fbu || S.fcat || S.fbr ? '<button type="button" class="btn plain sm" data-act="st-reset">Hapus filter</button>' : '') + '</div>';
+  }
   const stRows = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => (!S.sk || r.kat === S.sk) && (!q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier).toLowerCase().indexOf(q) >= 0)); };
   function stRow(r) {
     const ctn = v => v == null ? '–' : f1(v) + ' ctn';
     return '<li class="st-row k-' + r.kat + '"><div class="st-i"><b>' + esc(r.deskripsi || '–') + '</b><span class="po-k">PLU ' + esc(r.plu) + (r.barcode ? ' · ' + esc(r.barcode) : '') + (r.status !== 'Y' ? ' · status ' + esc(r.status || 'kosong') : '') + '</span>' +
       (r.supplier ? '<span class="po-k">' + esc(r.supplier) + '</span>' : '') + '</div>' +
       '<dl class="st-n"><div><dt>Stok DT</dt><dd>' + (r.kat === 'cek' && !r.skus.length ? '–' : !r.isi ? nf(r.stokPcs) + ' pcs' : f1(r.stokPcs / r.isi) + ' ctn') + '</dd></div>' +
-      '<div><dt>Jual / minggu</dt><dd>' + (r.jualMgg > 0 ? (r.jualCtnMgg == null ? f1(r.jualMgg) + ' pcs' : ctn(r.jualCtnMgg)) + (r.baru ? '<small>3 bulan terakhir</small>' : '') : '–') + '</dd></div>' +
+      '<div><dt>Jual / minggu</dt><dd>' + (r.jualMgg > 0 ? (r.jualCtnMgg == null ? f1(r.jualMgg) + ' pcs' : ctn(r.jualCtnMgg)) : '–') + '</dd></div>' +
       '<div><dt>Cukup</dt><dd>' + (r.wc == null ? '–' : f1(r.wc) + ' mgg') + '</dd></div></dl>' +
       '<span class="st-k">' + KAT_ST[r.kat] + (r.alasan ? '<small>' + esc(r.alasan) + '</small>' : '') + '</span></li>';
   }
@@ -536,16 +577,16 @@
     const base = stBase(), cnt = k => base.filter(r => r.kat === k).length, nY = STK.filter(r => r.status === 'Y').length;
     const st = [['Y', 'Status Y (' + nY + ')'], ['N', 'Status N (' + (STK.length - nY) + ')'], ['semua', 'Semua (' + STK.length + ')']];
     const h = '<section class="card">' + head('Stock SKU aktif IDM', STK.length + ' PLU · stok per ' + (DATA.stokTanggal ? tgl(DATA.stokTanggal, 1) : '–'), '<button type="button" class="btn sm ic" data-act="st-x">' + svg('down') + 'Ekspor Excel</button>') +
-      '<p class="hint">Stok DT cukup berapa minggu = stok DT dibagi rata-rata jual DT per minggu sepanjang ' + (DATA.jualTahun || 'tahun lalu') + ' (semua toko). SKU yang belum ada penjualan ' + (DATA.jualTahun || 'tahun lalu') + ' memakai rata-rata 3 bulan terakhir. Kritis di bawah 3 minggu.</p>' +
-      '<div class="chips" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<p class="hint">Stok DT cukup berapa minggu = stok DT dibagi rata-rata jual DT per minggu, ' + rentang(DATA.jualPeriode) + ' (semua toko). Kritis di bawah 3 minggu.</p>' + ingat(DATA.jualPeriode, 'penjualan') +
+      '<div class="chips" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' + slicerHtml() +
       '<div class="st-sum" role="group" aria-label="Saring menurut kondisi stok">' + C.KAT_STOK.map(k => '<button type="button" class="k-' + k + '" data-sk="' + k + '" aria-pressed="' + (S.sk === k) + '"><b>' + cnt(k) + '</b><span>' + KAT_ST[k] + '</span><small>' + KAT_SUB[k] + '</small></button>').join('') + '</div>' +
       '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="stQ" type="search" autocomplete="off" placeholder="Cari PLU, barang, barcode, supplier" aria-label="Cari PLU" value="' + esc(S.sq) + '"></div></section>';
-    return h + '<section class="card st-card" aria-label="Daftar PLU"><div id="stList">' + stListHtml() + '</div></section>' + (pusat ? itemCard() : '');
+    return h + ringkasHtml() + '<section class="card st-card" id="stCard" aria-label="Daftar PLU"><div id="stList">' + stListHtml() + '</div></section>' + (pusat ? itemCard() : '');
   }
   function eksporStok() {
     const rows = stRows();
-    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Dasar jual', 'Cukup (minggu)', 'Kondisi', 'Catatan']]
-      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.jualMgg, r.jualCtnMgg, r.jualMgg > 0 ? (r.baru ? '3 bulan terakhir' : 'Rata-rata ' + (DATA.jualTahun || 'tahun lalu')) : '', r.wc, KAT_ST[r.kat], r.alasan])), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 11, 11, 16, 10, 14, 26]]]);
+    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Cukup (minggu)', 'Kondisi', 'Catatan']]
+      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.wc, KAT_ST[r.kat], r.alasan])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 10, 14, 26]]]);
   }
   async function onItem(file) {
     S.msg.item = null; S.item = null;
@@ -851,6 +892,7 @@
     'item-x': () => { S.item = null; render(); },
     'item-ok': () => { const m = S.item; save('item', () => post('simpanItemAktif', { rows: m.rows }), 'Daftar item aktif disimpan (' + m.rows.length + ' PLU)'); },
     'st-x': () => eksporStok(),
+    'st-reset': () => { S.fbu = S.fcat = S.fbr = ''; render(); },
     'bk-salin': () => salin(bkFuTxt()),
     'hrg-ok': () => { const m = S.hrg; save('hrg', () => post('simpanHargaIdm', { tanggal: m.tanggal, rows: m.rows }), 'Harga DT disimpan (' + m.rows.length + ' baris)'); },
   };
@@ -860,6 +902,8 @@
     const pk = t.closest('button[id]'); if (pk && PICK[pk.id]) { const i = $(PICK[pk.id]); i.value = ''; i.click(); return; }
     const a = t.closest('[data-act]'); if (a) { if (!a.disabled) ACT[a.dataset.act](a.dataset.no, a); return; }
     const tab = t.closest('#poTabs [data-tab]'); if (tab) { S.tab = tab.dataset.tab; S.conf = ''; render(); $('po-t-' + S.tab).focus(); return; }
+    const rk = t.closest('[data-rk]'); if (rk) { const k = rk.dataset.rk; S.rk.has(k) ? S.rk.delete(k) : S.rk.add(k); render(); const n = document.querySelector('[data-rk="' + CSS.escape(k) + '"]'); if (n) n.focus(); return; }
+    const rb = t.closest('[data-rkb]'); if (rb) { const p = rb.dataset.rkb.split('\u0001'); S.fbu = p[0]; S.fcat = p[1]; S.fbr = p[2]; S.sk = ''; render(); const c = $('stCard'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast('Daftar PLU: brand ' + p[2]); return; }
     const sc = t.closest('[data-st]'); if (sc) { S.st = sc.dataset.st; render(); const n = document.querySelector('[data-st="' + S.st + '"]'); if (n) n.focus(); return; }
     const kc = t.closest('[data-sk]'); if (kc) { S.sk = S.sk === kc.dataset.sk ? '' : kc.dataset.sk; render(); const n = document.querySelector('[data-sk="' + kc.dataset.sk + '"]'); if (n) n.focus(); return; }
     const fc = t.closest('#poFilter [data-f]'); if (fc) { S.f = fc.dataset.f; S.more = 60; render(); const n = document.querySelector('#poFilter [data-f="' + S.f + '"]'); if (n) n.focus(); return; }
@@ -896,6 +940,11 @@
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);
     else if (id === 'poHrgF' && e.target.files[0]) onMaster('hrg', e.target.files[0]);
     else if (id === 'poItemF' && e.target.files[0]) onItem(e.target.files[0]);
+    else if (id === 'stBu' || id === 'stCat' || id === 'stBr') {
+      const v = e.target.value;
+      if (id === 'stBu') { S.fbu = v; S.fcat = ''; S.fbr = ''; } else if (id === 'stCat') { S.fcat = v; S.fbr = ''; } else S.fbr = v;
+      render(); const n = $(id); if (n) n.focus();
+    }
     else if (id === 'poItemSel') { itemParse(e.target.value); render(); const n = $('poItemSel'); if (n) n.focus(); }
     else if (id === 'umAll') { const xs = unmapped(); if (e.target.checked) xs.forEach(x => S.um.add(x.plu)); else S.um.clear(); render(); const n = $('umAll'); if (n) n.focus(); }
     else if (e.target.classList && e.target.classList.contains('um-ck')) {

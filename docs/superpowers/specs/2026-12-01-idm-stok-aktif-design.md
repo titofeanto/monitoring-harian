@@ -116,3 +116,13 @@ Tambahan:
 - Nama file dan menu (final): grup menu "IDM" berisi PO Monitoring (`po-idm.html`), Stock SKU Aktif (`idm-stok.html`), Barkos (`idm-barkos.html`). Ketiganya `<body data-hal="po|stok|barkos">` dan berbagi `assets/po-idm.js` serta salinan data `mh_po_cache`.
 - Tata letak tabel dan kartu mengikuti brand kit grafit 2026 dan dicek dengan unslop.
 - Tampilan HP: daftar kartu. Laptop: tabel.
+
+## Tambahan 2026-12-01 (malam): periode jual, ringkasan per BU, laci gaya aplikasi Claude
+
+Permintaan pemilik:
+
+- Jual per minggu memakai **Januari tahun berjalan sampai bulan tertutup terakhir** (bulan sebelum bulan ini), bukan 3 bulan terakhir atau tahun lalu. Bila data belum sampai closing bulan lalu, halaman menampilkan pengingat (mis. "Data penjualan baru sampai September 2026. Belum closing Oktober – November 2026.").
+- **Ringkasan per BU** dengan drill down ke kategori lalu brand (tidak sampai SKU), seperti Dashboard Performa. Slicer BU, Kategori, Brand.
+- **Kontribusi omzet** dari toko IDM DT (DC IDM PRISMATAMA) per brand, periode sama, dari data Dashboard Performa (GS_KAT_BULAN/MINGGU lewat respondKategori_). Kontribusi = omzet simpul / total omzet IDM. BU dan kategori menjumlah semua brandnya; baris brand hanya untuk brand yang punya PLU aktif (keputusan Claude).
+- Mapping product hierarchy: `GS_KAT_PRODUK` (ekspor ID Product Hierarchy). SKU yang belum ada di sana memakai brand HARGA_PL yang dicocokkan ke daftar brand Dashboard Performa (keputusan Claude). MASTER_PRODUK di Sheet DT hanya punya BU lama dan basepack, jadi tidak dipakai.
+- Laci menu HP meniru aplikasi Claude: halaman bergeser ke kanan, mengecil sedikit, sudut membulat dan meredup; menu diam di bawah dengan paralaks; kurva pegas iOS; getar saat geseran melewati setengah dan saat menu dibuka/ditutup (Android: vibrate; iPhone Safari 18+: saklar tersembunyi).

@@ -294,7 +294,7 @@
     Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
     const stokSku = {}, isiSku = {};
     (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
-    const baruSet = {}; (data.jualBaru || []).forEach(k => { baruSet[String(k)] = true; });   // SKU tanpa jual tahun lalu: rata-rata 3 bulan terakhir
+    const hl = data.hierList || [], hs = data.hierSku || {};
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
       // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT
@@ -303,12 +303,13 @@
       const skus = [];
       bcs.forEach(bc => (bcSku[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
       let stokPcs = 0, jualMgg = 0, isi = 0;
-      const baru = skus.some(k => baruSet[k]);
+      const hk = skus.find(k => has(hs, k)), hier = hk ? hl[hs[hk]] : null;
       skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; });
       if (!isi) bcs.forEach(bc => (map.hargaBc[bc] || []).forEach(h => { if (!isi && +h.isi > 0) isi = +h.isi; }));
       const bcCocok = bcs.find(bc => bcSku[bc]) || bcs[0] || '';
       const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
-        jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '', baru };
+        jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '',
+        bu: hier ? hier[0] : TANPA, cat: hier ? hier[1] : TANPA, brand: hier ? hier[2] : TANPA };
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
       else if (!(jualMgg > 0)) r.alasan = stokPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
@@ -318,6 +319,31 @@
     });
     const ki = k => KAT_STOK.indexOf(k);
     return out.sort((a, b) => ki(a.kat) - ki(b.kat) || (a.wc == null ? 0 : a.wc) - (b.wc == null ? 0 : b.wc) || (a.plu < b.plu ? -1 : a.plu > b.plu ? 1 : 0));
+  }
+
+  /* ---- Ringkasan Stock SKU Aktif per BU > kategori > brand (seperti Dashboard Performa).
+     Jumlah PLU per kondisi dari baris stokAktif; omzet IDM per brand dari data.idmOmzet.rows [division, category, brand, gsv].
+     Kontribusi = omzet simpul / total omzet IDM semua brand (bukan hanya yang tersaring). */
+  const TANPA = 'Tanpa kategori';
+  function stokRingkas(rows, omzet) {
+    const nodes = {}, top = [], tot = (omzet || []).reduce((t, r) => t + (+r[3] || 0), 0);
+    const node = (path, lvl) => {
+      const key = path.join('\u0001');
+      if (!nodes[key]) {
+        nodes[key] = { nama: path[path.length - 1], lvl, key, n: 0, kat: { kosong: 0, kritis: 0, waspada: 0, aman: 0, lebih: 0, cek: 0 }, omzet: 0, anak: [] };
+        if (lvl === 0) top.push(nodes[key]); else node(path.slice(0, -1), lvl - 1).anak.push(nodes[key]);
+      }
+      return nodes[key];
+    };
+    const up = v => v == null ? '' : String(v).trim().toUpperCase();
+    rows.forEach(r => { const p = [up(r.bu) || TANPA.toUpperCase(), up(r.cat) || TANPA.toUpperCase(), up(r.brand) || TANPA.toUpperCase()];
+      [0, 1, 2].forEach(l => { const x = node(p.slice(0, l + 1), l); x.n++; x.kat[r.kat]++; }); });
+    (omzet || []).forEach(o => { const p = [up(o[0]), up(o[1]), up(o[2])], v = +o[3] || 0;
+      // BU dan kategori: omzet semua brandnya; baris brand hanya untuk brand yang punya PLU aktif
+      [0, 1, 2].forEach(l => { const k = p.slice(0, l + 1).join('\u0001'); if (l < 2) node(p.slice(0, l + 1), l).omzet += v; else if (nodes[k]) nodes[k].omzet += v; }); });
+    const fin = list => { list.forEach(x => { x.kontribusi = tot > 0 ? x.omzet / tot : null; fin(x.anak); }); list.sort((a, b) => b.omzet - a.omzet || (b.kat.kosong + b.kat.kritis) - (a.kat.kosong + a.kat.kritis) || (a.nama < b.nama ? -1 : 1)); };
+    fin(top);
+    return { tree: top, total: tot };
   }
 
   /* ---- Tren Barkos: jumlah barkos ULI per minggu (riwayat server, urut unggah, maks 12) dan berapa minggu tiap PLU muncul.
@@ -334,5 +360,5 @@
     return { minggu, ulang, target: BARKOS_TARGET, batasUlang: BARKOS_ULANG };
   }
 
-  window.MHPoCalc = { WC_BATAS, KAT_STOK, stokAktif, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  window.MHPoCalc = { WC_BATAS, KAT_STOK, stokAktif, stokRingkas, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

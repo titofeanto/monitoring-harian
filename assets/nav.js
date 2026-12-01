@@ -73,18 +73,57 @@
   dlg.addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });
 
   const menuBtn = document.getElementById('menuBtn');
+  const app = document.getElementById('appScreen') || nav.parentNode;
   const scrim = document.createElement('div');
   scrim.className = 'nav-scrim'; scrim.id = 'navScrim'; scrim.hidden = true;
   nav.parentNode.insertBefore(scrim, nav.nextSibling);
   const mq = window.matchMedia('(min-width:900px)');
   let open = false;
+  const root = document.documentElement;
+
+  /* Laci HP meniru aplikasi Claude: menu diam di bawah, halaman (panel #appScreen) bergeser ke kanan, sedikit mengecil,
+     sudutnya membulat dan meredup. Satu angka --navp (0 tertutup .. 1 terbuka) menggerakkan semuanya; transisinya
+     memakai kurva pegas iOS. Di HP menu dipindah keluar dari #appScreen supaya tidak ikut bergeser; di >= 900 px kembali ke grid. */
+  function place() {
+    if (mq.matches) { if (nav.parentNode !== app) { app.insertBefore(nav, app.firstChild); app.insertBefore(scrim, nav.nextSibling); } }
+    else if (nav.parentNode === app) { app.parentNode.insertBefore(nav, app); app.parentNode.insertBefore(scrim, app.nextSibling); }
+  }
+  let offT = 0;
+  const setP = (p, anim) => { root.classList.toggle('nav-anim', !!anim); root.style.setProperty('--navp', String(p)); };
+  function show() {   // panel siap digeser: potong ke bagian yang terlihat di layar supaya sudut bulat tampak
+    clearTimeout(offT);
+    if (root.classList.contains('nav-on')) return;
+    const r = app.getBoundingClientRect();
+    root.style.setProperty('--navsy', Math.max(0, -r.top) + 'px');
+    root.style.setProperty('--navsb', Math.max(0, r.bottom - window.innerHeight) + 'px');
+    setP(0, false); root.classList.add('nav-on'); scrim.hidden = false;
+    void getComputedStyle(app).transform;   // mulai dari 0 sebelum transisi
+  }
+  function hideLater() {
+    clearTimeout(offT);
+    offT = setTimeout(() => { if (open || t) return; root.classList.remove('nav-on', 'nav-anim'); scrim.hidden = true; ['--navp', '--navsy', '--navsb'].forEach(k => root.style.removeProperty(k)); }, 460);
+  }
+  /* Getar ringan. Android: navigator.vibrate. iPhone (Safari 18+): tidak punya vibrate, tapi menekan saklar
+     <input type=checkbox switch> memberi haptic sistem, jadi saklar tersembunyi ditekan lewat labelnya. */
+  let hapL = null;
+  function haptic() {
+    try { if (navigator.vibrate && navigator.vibrate(8)) return; } catch (e) { /* tidak didukung */ }
+    try {
+      if (!hapL) {
+        hapL = document.createElement('label'); hapL.setAttribute('aria-hidden', 'true'); hapL.className = 'nav-hap';
+        const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; hapL.appendChild(i); document.body.appendChild(hapL);
+      }
+      hapL.click();
+    } catch (e) { /* tanpa getar */ }
+  }
   // Layar lebar: tombol menu menyembunyikan/menampilkan sidebar (isi halaman jadi penuh). Disimpan di perangkat ini.
   const MINI_KEY = 'mh_nav_min';
   let mini = false; try { mini = localStorage.getItem(MINI_KEY) === '1'; } catch (e) { /* mode privat */ }
 
   function sync() {
     nav.classList.toggle('open', open);
-    scrim.hidden = !open;
+    if (!mq.matches) { if (open) { show(); setP(1, true); } else if (root.classList.contains('nav-on')) { setP(0, true); hideLater(); } }
+    else { root.classList.remove('nav-on', 'nav-anim'); scrim.hidden = true; }
     document.documentElement.classList.toggle('nav-lock', open);
     document.documentElement.classList.toggle('nav-min', mq.matches && mini);
     const shown = mq.matches ? !mini : open;
@@ -93,7 +132,7 @@
   }
   function setOpen(o, focus) {
     if (o === open) return;
-    open = o; sync();
+    open = o; sync(); if (!mq.matches) haptic();
     if (!focus) return;
     if (o) { const f = nav.querySelector('.side-i:not([hidden])'); if (f) f.focus(); }
     else if (menuBtn && !mq.matches) menuBtn.focus();
@@ -103,7 +142,7 @@
     mini = !mini; try { localStorage.setItem(MINI_KEY, mini ? '1' : '0'); } catch (e) { /* mode privat */ }
     sync();
   });
-  scrim.addEventListener('click', () => setOpen(false, true));
+  scrim.addEventListener('click', () => setOpen(false, true));   // scrim menutupi panel halaman yang tergeser
   document.getElementById('navClose').addEventListener('click', () => setOpen(false, true));
   nav.addEventListener('click', e => { if (e.target.closest('.side-i')) setOpen(false, true); });
   document.addEventListener('keydown', e => {
@@ -121,9 +160,9 @@
   const EDGE = 28;
   let t = null;
   const w = () => nav.getBoundingClientRect().width || 300;
-  const pos = x => { nav.style.transform = 'translateX(' + (x - w()) + 'px)'; scrim.style.opacity = String(Math.max(0, Math.min(1, x / w()))); };
+  const pos = x => setP(Math.max(0, Math.min(1, x / w())), false);
   document.addEventListener('touchstart', e => {
-    if (mq.matches || dlg.open || e.touches.length !== 1) return;
+    if (mq.matches || dlg.open || app.hidden || e.touches.length !== 1) return;
     const p = e.touches[0];
     if (!open && p.clientX > EDGE) return;
     if (open && !nav.contains(e.target) && e.target !== scrim) return;
@@ -135,10 +174,12 @@
     if (!t.on) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dy) > Math.abs(dx) || (open ? dx > 0 : dx < 0)) { t = null; return; }   // gulir vertikal: biarkan
-      t.on = true; nav.classList.add('drag'); scrim.classList.add('drag'); scrim.hidden = false;
+      t.on = true; nav.classList.add('drag'); scrim.classList.add('drag'); show(); if (open) setP(1, false);
+      t.past = open;
     }
     if (e.cancelable) e.preventDefault();
     t.x = Math.max(0, Math.min(w(), t.base + dx)); pos(t.x);
+    const past = t.x > w() / 2; if (past !== t.past) { t.past = past; haptic(); }   // lewat setengah: getar seperti aplikasi Claude
   }, { passive: false });
   const endDrag = () => {
     if (!t) return;
@@ -147,12 +188,12 @@
     const v = (s.x - s.base) / Math.max(1, Date.now() - s.t0);   // px/ms
     const want = v > 0.5 ? true : v < -0.5 ? false : s.x > w() / 3 * (open ? 2 : 1);
     nav.classList.remove('drag'); scrim.classList.remove('drag');
-    nav.style.transform = ''; scrim.style.opacity = '';
-    if (want === open) sync(); else setOpen(want, false);
+    if (want === open) sync(); else { open = want; sync(); }   // getar sudah terjadi saat melewati setengah
   };
   document.addEventListener('touchend', endDrag);
   document.addEventListener('touchcancel', endDrag);
-  const onMq = () => { if (mq.matches && open) open = false; sync(); };
+  const onMq = () => { if (mq.matches && open) open = false; place(); sync(); };
   if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
+  place();
   sync();
 })();
