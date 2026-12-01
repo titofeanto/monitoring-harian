@@ -24,6 +24,16 @@
     ok: '<path d="M5 12l5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   };
   const svg = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg>';
+  /* Bagian lipat: judul + ringkasan satu baris selalu tampil; isi dibuka/tutup. Status buka disimpan di perangkat ini. */
+  const FOLD_KEY = 'mh_po_fold';
+  let FOLD = {}; try { FOLD = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { FOLD = {}; }
+  const isOpen = (k, def) => k in FOLD ? !!FOLD[k] : !!def;
+  function fold(k, title, sub, body, def, cls) {
+    const o = isOpen(k, def), id = 'fd-' + k;
+    return '<section class="card po-fold' + (cls ? ' ' + cls : '') + '"><button type="button" class="po-fh" data-fold="' + esc(k) + '" aria-expanded="' + o + '" aria-controls="' + id + '">' +
+      '<span class="ch-t"><span class="po-fh-t">' + title + '</span>' + (sub ? '<span class="ch-s">' + sub + '</span>' : '') + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+      '<div class="po-fb" id="' + id + '"' + (o ? '' : ' hidden') + '>' + body + '</div></section>';
+  }
   const head = (t, sub, right) => '<div class="card-head"><span class="ci">' + svg('box') + '</span><div class="ch-t"><h2>' + t + '</h2>' + (sub ? '<p class="ch-s">' + sub + '</p>' : '') + '</div>' + (right || '') + '</div>';
   const msgHtml = k => { const m = S.msg[k]; return m ? '<p class="po-msg' + (m.bad ? ' bad' : '') + '" role="' + (m.bad ? 'alert' : 'status') + '">' + esc(m.text) + '</p>' : ''; };
 
@@ -110,9 +120,7 @@
         (u.unmapped.length ? '<details class="how po-how"><summary>PLU belum dipetakan (' + u.unmapped.length + ')</summary><ul class="po-ul">' + u.unmapped.map(x => '<li><b>' + esc(x.plu) + '</b> ' + esc(x.nama) + '</li>').join('') + '</ul></details>' : '') +
         (u.warnings.length ? '<details class="how po-how"><summary>Peringatan pembacaan (' + u.warnings.length + ')</summary><ul class="po-ul">' + u.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '') + '</div>';
     }
-    return head(esc(d.dt.nama || d.dt.kode), esc(sub)) +
-      '<div class="po-up"><button type="button" class="btn ic" id="poZipBtn"' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Membaca dan menyimpan…' : 'Unggah zip PO') + '</button>' +
-      '<p class="hint">Zip dari web PO IDM. Boleh pilih beberapa zip sekaligus. PO yang sudah ada dilewati.</p></div>' + res;
+    return head(esc(d.dt.nama || d.dt.kode), esc(sub), '<button type="button" class="btn sm ic" id="poZipBtn" title="Zip dari web PO IDM. Boleh beberapa zip sekaligus; PO yang sudah ada dilewati."' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Menyimpan…' : 'Unggah zip') + '</button>') + res;
   }
 
   /* ---------- tab PO ---------- */
@@ -232,11 +240,12 @@
     const seg = [['terkirim', r.terkirim.nilai, 'Terkirim'], ['sebagian', r.lossSebagian.nilai, 'Loss kirim sebagian'], ['mati', r.lossMati.nilai, 'Loss PO Mati'], ['belum', r.matiBelum.nilai, 'PO Mati belum dijawab'], ['jalan', r.berjalan.nilai, 'Masih berjalan']];
     const tot = r.upload.nilai || 1, pc = v => Math.round(v / tot * 1000) / 10;
     const row = (k, l, g, loss) => '<li><span class="po-dot ' + k + '" aria-hidden="true"></span><span>' + l + ' <span class="po-k">' + g.n + ' PO</span></span><b class="' + (loss && g.nilai > 0 ? 'neg' : '') + '">' + rp(g.nilai) + '</b></li>';
-    return '<section class="card po-rekap">' + head('Rekap loss', 'Dari ' + r.upload.n + ' PO diunggah, nilai ' + rp(r.upload.nilai), '<button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button>') +
+    const pcTxt = r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '%';
+    return fold('rekap', 'Rekap loss', 'Total loss <b' + (r.totalLoss > 0 ? ' class="neg"' : '') + '>' + rp(r.totalLoss) + '</b>' + (pcTxt ? ' · ' + pcTxt : '') + ' dari ' + r.upload.n + ' PO', '<div class="po-fa"><span class="po-k">Nilai PO diunggah ' + rp(r.upload.nilai) + '</span><button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button></div>' +
       '<div class="po-rk-big"><small>Total loss</small><b' + (r.totalLoss > 0 ? '' : ' class="nol"') + '>' + rp(r.totalLoss) + '</b><span class="po-k">' + (r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '% dari nilai PO diunggah') + '</span></div>' +
       '<div class="po-stack" role="img" aria-label="' + seg.map(x => x[2] + ' ' + pc(x[1]) + ' persen').join(', ') + '">' + seg.filter(x => x[1] > 0).map(x => '<i class="' + x[0] + '" style="width:' + pc(x[1]) + '%"></i>').join('') + '</div>' +
       '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati (stok kosong)', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
-      '<p class="hint">Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN. PO Mati yang belum dijawab DT belum dihitung loss.</p></section>';
+      '<p class="hint">Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN. PO Mati yang belum dijawab DT belum dihitung loss.</p>', false, 'po-rekap');
   }
   function pHarga() {
     const rows = BEDA, lo = rows.filter(x => x.jenis === 'po_rendah'), sum = lo.reduce((s, x) => s + (x.total || 0), 0);
@@ -300,11 +309,14 @@
   }
 
   function pPo() {
-    const nostok = DATA.stokTanggal ? '' : '<p class="notice">Stok gudang DT belum ada. Kelengkapan PO belum bisa dihitung sampai stok harian diunggah di aplikasi SBA.</p>';
-    return h3Html() + '<section class="card po-top">' + head('Ringkasan PO', esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '')) + nostok + sumHtml() +
-      '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>' +
-      chipsHtml() + '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari NO PO, PLU, atau nama barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' + pickBarHtml() + '</section>' +
-      rekapHtml() + '<div id="poList" class="sec">' + listHtml() + '</div>';
+    const s = SUM, nostok = DATA.stokTanggal ? '' : '<p class="notice">Stok gudang DT belum ada. Kelengkapan PO belum bisa dihitung sampai stok harian diunggah di aplikasi SBA.</p>';
+    const ringkas = [s.aktif + ' aktif', s.lengkap + ' lengkap', s.kurang ? '<b class="neg">' + s.kurang + ' kurang</b>' : '0 kurang', s.expiredBelum ? '<b class="neg">' + s.expiredBelum + ' PO Mati</b>' : ''].filter(Boolean).join(' · ');
+    return h3Html() + nostok +
+      fold('sum', 'Ringkasan PO', ringkas, '<p class="po-k">' + esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '') + '</p>' + sumHtml() +
+        '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
+      rekapHtml() +
+      '<section class="card po-top">' + chipsHtml() + '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari NO PO, PLU, atau nama barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' + pickBarHtml() + '</section>' +
+      '<div id="poList" class="sec">' + listHtml() + '</div>';
   }
 
   /* ---------- tab Barkos ---------- */
@@ -327,11 +339,11 @@
     if (!bk || !BK.length) return h + '<div class="card"><p class="empty">Belum ada report Barkos. Unggah file xlsx Feedback Barkos.</p></div>';
     BK_CAT.forEach(([k, t, hint]) => {
       const rows = BK.filter(r => r.kategori === k);
-      h += '<section class="card po-bk">' + head(t, rows.length + ' barang') + '<p class="hint">' + hint + '</p>' + (rows.length ? '<div class="scroll" tabindex="0" role="region" aria-label="' + t + ', tabel dapat digeser"><table class="po-tb"><thead><tr><th scope="col">Barang</th><th scope="col" class="n">Stok DT</th><th scope="col">PO terkait</th><th scope="col">Remarks CF</th>' + (lama ? '<th scope="col" class="n">Lama tidak kirim</th>' : '') + '</tr></thead><tbody>' +
+      h += fold('bk-' + k, t, rows.length + ' barang', '<p class="hint">' + hint + '</p>' + (rows.length ? '<div class="scroll" tabindex="0" role="region" aria-label="' + t + ', tabel dapat digeser"><table class="po-tb"><thead><tr><th scope="col">Barang</th><th scope="col" class="n">Stok DT</th><th scope="col">PO terkait</th><th scope="col">Remarks CF</th>' + (lama ? '<th scope="col" class="n">Lama tidak kirim</th>' : '') + '</tr></thead><tbody>' +
         rows.map(r => '<tr><td class="wrap-cell"><b>' + esc(r.desc) + '</b><small>PLU ' + esc(r.plu) + (r.barcode ? ' · ' + esc(r.barcode) : '') + '</small></td>' + '<td class="n">' + (k === 'belum_map' ? '–' : nf(r.stokCtn) + ' ctn') + '</td><td class="wrap-cell">' +
           (r.po.length ? r.po.map(x => '<span class="po-pt"><b>' + esc(x.no_po) + '</b> ' + (x.sisa <= 0 ? 'hari terakhir' : 'sisa ' + x.sisa + ' hari') + ' · <span class="' + (x.cukup ? 'ok' : 'neg') + '">' + (x.cukup ? 'stok cukup' : 'stok kurang') + '</span></span>').join('') : '<span class="muted">–</span>') + '</td>' +
           '<td class="wrap-cell">' + esc(r.remarks_cf || '–') + '</td>' + (lama ? '<td class="n">' + (r.lama == null ? '–' : nf(r.lama) + ' hari') + '</td>' : '') + '</tr>').join('') +
-        '</tbody></table></div>' : '<p class="empty">Tidak ada.</p>') + '</section>';
+        '</tbody></table></div>' : '<p class="empty">Tidak ada.</p>'), k === 'po_aktif' && rows.length > 0, 'po-bk');
     });
     return h;
   }
@@ -601,6 +613,8 @@
     const dt = t.closest('#poDt [data-dt]'); if (dt && DATA && dt.dataset.dt !== DATA.dt.kode) { S.dt = dt.dataset.dt; S.open.clear(); S.up = null; window.MHFresh.set({ fetch: 'wait', text: 'Memuat DT…' }); reload(); return; }
     if (t.id === 'poMore') { S.more += 60; renderList(); return; }
     if (t.closest('#poPick')) return;
+    const fh = t.closest('.po-fh'); if (fh) { const k = fh.dataset.fold, o = fh.getAttribute('aria-expanded') !== 'true'; FOLD[k] = o; try { localStorage.setItem(FOLD_KEY, JSON.stringify(FOLD)); } catch (e) { /* mode privat */ }
+      fh.setAttribute('aria-expanded', String(o)); const b = $(fh.getAttribute('aria-controls')); if (b) b.hidden = !o; return; }
     const card = t.closest('.po-card'); if (card && !t.closest('.po-det')) { toggle(card); return; }
     $('syncPop').hidden = true;
   });
