@@ -282,7 +282,7 @@
   }
 
   /* ---- Stock SKU aktif IDM: weeks cover (WC) per PLU = stok DT (pcs) / rata-rata jual DT per minggu (pcs, 3 bulan terakhir).
-     PLU -> barcode (kolom BARCODE item aktif, cadangan PLU_MAP) -> SKU DT (skuBc). Satu barcode bisa beberapa SKU: dijumlah.
+     PLU -> barcode (PLU_MAP, cadangan kolom BARCODE item aktif) -> SKU DT (skuBc). Satu barcode bisa beberapa SKU: dijumlah.
      Ambang = target WC Papua (Power BI): kritis < 3, waspada 3 s.d. < 5, aman 5 s.d. 13, kelebihan > 13 minggu. */
   const WC_BATAS = { kritis: 3, aman: 5, lebih: 13 };
   const KAT_STOK = ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'];
@@ -295,13 +295,16 @@
     (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
-      const bcs = barcode ? [barcode] : (has(map.pluBc, plu) ? map.pluBc[plu] : []);
+      // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT
+      const mapBc = has(map.pluBc, plu) ? map.pluBc[plu] : [];
+      const bcs = mapBc.some(bc => bcSku[bc]) ? mapBc : (barcode ? [barcode] : []).concat(mapBc.filter(x => x !== barcode));
       const skus = [];
       bcs.forEach(bc => (bcSku[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
       let stokPcs = 0, jualMgg = 0, isi = 0;
       skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; });
       if (!isi) bcs.forEach(bc => (map.hargaBc[bc] || []).forEach(h => { if (!isi && +h.isi > 0) isi = +h.isi; }));
-      const r = { plu, deskripsi, status, frac, supplier, barcode: bcs[0] || '', skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
+      const bcCocok = bcs.find(bc => bcSku[bc]) || bcs[0] || '';
+      const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
         jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '' };
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';

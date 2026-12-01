@@ -288,13 +288,13 @@ test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () =>
     skuBc: { S1: 'B1', S2: 'B1', S3: 'B3', S4: 'B4', S5: 'B5', S6: 'B6', S7: 'B7', S8: 'B8' },
     stok: [['S1', 2, 0, 0, 10], ['S2', 1, 0, 0, 10], ['S3', 0, 0, 0, 10], ['S4', 3, 0, 0, 10], ['S5', 5, 0, 0, 10], ['S6', 0, 0, 131, 10], ['S8', 4, 0, 0, 10]],
     jualMgg: { S1: 5, S2: 5, S3: 5, S4: 10, S5: 10, S6: 10, S7: 0, S8: 0 },
-    harga: [], pluMap: [['20000009', 'B4']],
+    harga: [], pluMap: [['20000009', 'B4'], ['20000005', 'B5'], ['20000006', 'BXX']],
     itemAktif: [
       ['20000001', 'DUA SKU', 'Y', '10', '', 'B1'],     // 30 pcs / 10 = 3,0 waspada
       ['20000003', 'KOSONG', 'Y', '10', '', 'B3'],      // 0 stok, jual 5 -> kosong
       ['20000004', 'KRITIS', 'Y', '10', '', ''],        // barcode dari PLU_MAP? tidak: PLU beda -> Barcode kosong
       ['20000009', 'DARI MAP', 'N', '10', '', ''],      // PLU_MAP -> B4: 30/10 = 3,0 waspada
-      ['20000005', 'AMAN', 'Y', '10', 'SUP', 'B5'],     // 50/10 = 5 aman
+      ['20000005', 'AMAN', 'Y', '10', 'SUP', 'B1'],     // barcode file (B1) diabaikan, PLU_MAP -> B5: 50/10 = 5 aman
       ['20000006', 'LEBIH', 'Y', '10', '', 'B6'],       // 131/10 = 13,1 lebih
       ['20000007', 'TANPA JUAL', 'Y', '10', '', 'B7'],  // jual 0, stok 0
       ['20000008', 'STOK TANPA JUAL', 'Y', '10', '', 'B8'],
@@ -307,7 +307,8 @@ test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () =>
   assert.equal(by('20000003').kat, 'kosong'); assert.equal(by('20000003').wc, 0);
   assert.equal(by('20000004').kat, 'cek'); assert.equal(by('20000004').alasan, 'Barcode kosong');
   assert.equal(by('20000009').kat, 'waspada'); assert.equal(by('20000009').barcode, 'B4');
-  assert.equal(by('20000005').kat, 'aman'); assert.equal(by('20000006').kat, 'lebih');
+  assert.equal(by('20000005').kat, 'aman'); assert.equal(by('20000005').barcode, 'B5'); assert.deepEqual(by('20000005').skus, ['S5']);
+  assert.equal(by('20000006').kat, 'lebih'); assert.equal(by('20000006').barcode, 'B6', 'mapping tidak cocok: barcode file jadi cadangan');
   assert.equal(by('20000007').kat, 'cek'); assert.equal(by('20000008').alasan, 'Belum ada data jual');
   assert.equal(by('20000010').alasan, 'Barcode tidak cocok ke SKU DT');
   assert.deepEqual(r.map(x => x.kat), ['kosong', 'waspada', 'waspada', 'aman', 'lebih', 'cek', 'cek', 'cek', 'cek']);
