@@ -1262,3 +1262,23 @@ details.how>summary{color:var(--ink);font-weight:500}
 .po-mf input{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
 .po-mf input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 @media (max-width:420px){.po-mf{grid-template-columns:1fr}}
+/* Daftar PO: filter tanggal unggah dan pilihan NO PO */
+.po-fbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;margin-top:12px;align-items:start}
+.po-fl{display:grid;gap:4px;font-size:12px;font-weight:500;color:var(--ink-2)}
+.po-fl select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500}
+.po-pick{border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);align-self:end}
+.po-pick>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 12px;cursor:pointer;list-style:none;font-size:13px;color:var(--ink-2)}
+.po-pick>summary::-webkit-details-marker{display:none}
+.po-pick>summary b{font-weight:600;color:var(--ink);font-size:14px}
+.po-pick>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--ink-2);border-bottom:2px solid var(--ink-2);transform:rotate(45deg) translateY(-2px);flex:none}
+.po-pick[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+.po-pick-b{border-top:1px solid var(--line);padding:8px}
+.po-pick-a{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.po-pick-l{list-style:none;margin:0;padding:0;max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+.po-pick-l label{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 4px;border-radius:var(--r-s);cursor:pointer}
+.po-pick-l label:hover{background:var(--surface-2)}
+.po-pick-l input{width:20px;height:20px;flex:none;accent-color:var(--amb)}
+.po-pick-l span{display:grid;min-width:0}
+.po-pick-l b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.po-pick-l small{font-size:12px;color:var(--ink-2)}
+@media (max-width:560px){.po-fbar{grid-template-columns:1fr}}

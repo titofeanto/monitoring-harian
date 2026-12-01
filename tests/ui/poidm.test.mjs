@@ -124,3 +124,19 @@ test('tab Belum dipetakan: tombol Petakan membuka form (barcode PO terisi), Non 
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });
+
+test('filter tanggal unggah dan centang NO PO menyaring daftar', { skip }, async () => {
+  const srv = await startServer(8848, 'light');
+  try {
+    let h = await dom(8848, '/po-idm.html?fx=dummy-poidm');
+    assert.match(h, /<select id="poTgl">/); assert.match(text(h), /16 Nov 2026 \(terbaru\) · 1 PO/);
+    assert.equal((h.match(/class="po-pk"/g) || []).length, 3, '3 NO PO bisa dicentang');
+    h = await dom(8848, '/po-idm.html?fx=dummy-poidm&set=' + encodeURIComponent('poTgl=2026-11-16'));
+    let cards = [...h.matchAll(/<article class="[^"]*po-card[^"]*" data-no="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(cards, ['RHBQ90002']);
+    h = await dom(8848, '/po-idm.html?fx=dummy-poidm' + click('#poPick summary|.po-pk[value="RHBQ90003"]'));
+    cards = [...h.matchAll(/<article class="[^"]*po-card[^"]*" data-no="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(cards, ['RHBQ90003']); assert.match(text(h), /1 NO PO dicentang/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
