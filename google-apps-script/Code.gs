@@ -1249,8 +1249,8 @@ function r2gParseNgdms_(aoa) {
  *  - SS: jumlah GSV baris DMS_EXTRACT yang BU-nya dikenal / jumlah target_ss_bw+pc+hc+fo periode aktif (tab TARGET)
  *  - E2E, E2S: achieved / target dari NGDMS_ASRT (cocok ke DSR lewat nama dulu, kode sebagai cadangan)
  *  - Pasti Laku (Everbilled + Redlines) dan Pasti Untung (Width + NPD): norms SKU tercapai / total (NORMS_SKU, qty DMS >= Target SOQ)
- * in_ = { tabs: {DSR, TARGET, DMS_EXTRACT, MASTER_PRODUK, OUTLET_MASTER, NORMS_SKU, NGDMS_ASRT}, config: {dt_kode, periode} }
- * -> { periode, dsr: { '<kode>': { kode, nama, ss:{target,aktual,pct}, e2e:{t,a,pct}, e2s:{t,a,pct}, pastiUntung:{tot,ach,pct}, pastiLaku:{tot,ach,pct}, pct, nKomp } } }
+ * in_ = { tabs: {DSR, TARGET, DMS_EXTRACT, MASTER_PRODUK, OUTLET_MASTER, NORMS_SKU, SKU_FOKUS, NGDMS_ASRT}, config: {dt_kode, periode} }
+ * -> { periode, dsr: { '<kode>': { kode, nama, ss:{target,aktual,pct}, e2e:{t,a,pct}, e2s:{t,a,pct}, pastiUntung:{tot,ach,pct}, pastiLaku:{tot,ach,pct}, fokus:{tot,ach,pct} (di luar pct R2G), pct, nKomp } } }
  * pct komponen = capaian apa adanya (null kalau tanpa target); pct R2G = rata-rata sederhana komponen yang punya target, tiap komponen dibatasi 1.
  */
 function computeDsrR2g_(in_) {
@@ -1285,19 +1285,19 @@ function computeDsrR2g_(in_) {
   });
 
   // OUTLET_MASTER -> pjp[kodeToko] = daftar pemilik
-  const tO = r2gTable_(T.OUTLET_MASTER), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman');
+  const tO = r2gTable_(T.OUTLET_MASTER), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
   const pjp = Object.create(null);
   tO.rows.forEach(r => {
     const full = r2gStr_(r2gAt_(r, oC)); if (!full) return;
     const suffix = dtKode && full.indexOf(dtKode) === 0 && full.length > dtKode.length ? full.slice(dtKode.length) : full;
-    const rec = { kode: suffix, nama: r2gStr_(r2gAt_(r, oN)), sm: r2gStr_(r2gAt_(r, oS)) };
+    const rec = { kode: suffix, nama: r2gStr_(r2gAt_(r, oN)), sm: r2gStr_(r2gAt_(r, oS)), ch: r2gStr_(r2gAt_(r, oT)), sub: r2gStr_(r2gAt_(r, oU)) };
     pjp[suffix] = pjp[suffix] || [];
     if (!pjp[suffix].some(x => x.sm === rec.sm)) pjp[suffix].push(rec);
   });
 
   // DMS_EXTRACT: SS aktual (hanya baris ber-BU dikenal), pemilik per BU (baris terakhir menang), qty per basepack per toko
   const tE = r2gTable_(T.DMS_EXTRACT);
-  const cK = tE.col('Salesman', 'DSR Code (Hygiene)'), cBu = tE.col('Sub_division', 'Category'), cG = tE.col('GSV'), cO = tE.col('Outlet', 'Kode Outlet Bersih'), cON = tE.col('Outlet Name', 'OutletName'), cSku = tE.col('SKUCode', 'SKU Code'), cQty = tE.col('TotalQuantity(PCS)', 'TotalQuantity (PCS)');
+  const cK = tE.col('Salesman', 'DSR Code (Hygiene)'), cBu = tE.col('Sub_division', 'Category'), cG = tE.col('GSV'), cO = tE.col('Outlet', 'Kode Outlet Bersih'), cON = tE.col('Outlet Name', 'OutletName'), cSku = tE.col('SKUCode', 'SKU Code'), cQty = tE.col('TotalQuantity(PCS)', 'TotalQuantity (PCS)'), cCh = tE.col('SubChannel', 'Sub Channel');
   const ssAct = Object.create(null), ownerByBu = Object.create(null), qtyBy = Object.create(null), outlets = Object.create(null);
   if (cK >= 0 && cG >= 0) tE.rows.forEach(r => {
     const kode = r2gKode_(r[cK]); if (!kode) return;
@@ -1307,7 +1307,7 @@ function computeDsrR2g_(in_) {
     const ok = r2gStr_(r2gAt_(r, cO));
     if (ok) {
       const key = ok + '||' + kode;
-      outlets[key] = outlets[key] || { kode: ok, nama: r2gStr_(r2gAt_(r, cON)), sm: d.nama };
+      outlets[key] = outlets[key] || { kode: ok, nama: r2gStr_(r2gAt_(r, cON)), sm: d.nama, ch: r2gStr_(r2gAt_(r, cCh)) };
       if (b) (ownerByBu[ok] = ownerByBu[ok] || {})[b] = kode;
     }
     if (cSku >= 0 && cQty >= 0 && ok) {
@@ -1319,7 +1319,7 @@ function computeDsrR2g_(in_) {
   Object.keys(outlets).forEach(key => {
     const o = outlets[key];
     pjp[o.kode] = pjp[o.kode] || [];
-    if (!pjp[o.kode].some(x => x.sm === o.sm)) pjp[o.kode].push({ kode: o.kode, nama: o.nama, sm: o.sm });
+    if (!pjp[o.kode].some(x => x.sm === o.sm)) pjp[o.kode].push({ kode: o.kode, nama: o.nama, sm: o.sm, ch: o.ch, sub: '' });
   });
   function ownerFor(suffix, bu) {
     if (bu && ownerByBu[suffix] && ownerByBu[suffix][bu]) return ownerByBu[suffix][bu];
@@ -1337,7 +1337,7 @@ function computeDsrR2g_(in_) {
   });
 
   // NORMS_SKU: Pasti Laku = Everbilled + Redlines; Pasti Untung = Width + NPD
-  const iq = Object.create(null); active.forEach(d => { iq[d.kode] = { pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 } }; });
+  const iq = Object.create(null); active.forEach(d => { iq[d.kode] = { pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 }, fokus: { tot: 0, ach: 0 } }; });
   const tN = r2gTable_(T.NORMS_SKU), nPt = tN.col('PACKTYPE'), nOut = tN.col('OutletCode'), nSku = tN.col('LEVEL-9'), nSub = tN.col('SUB DIVISION2'), nSoq = tN.col('Target SOQ (in pcs)', 'Target SOQ', 'SOQ');
   if (!(tN.rows.length && (nPt < 0 || nOut < 0 || nSoq < 0))) tN.rows.forEach(r => {
     const suffix = r2gStr_(r[nOut]).replace(/^B/i, ''); if (!suffix) return;
@@ -1349,6 +1349,18 @@ function computeDsrR2g_(in_) {
     else if (pt === 'Width' || pt === 'NPD') { b.pastiUntung.tot++; if (ach) b.pastiUntung.ach++; }
   });
 
+  // SKU_FOKUS (Jasper, tidak ikut pct R2G): daftar per channel atau sub channel toko; hanya basepack yang pernah terbeli di toko itu yang dihitung
+  const tF = r2gTable_(T.SKU_FOKUS), fC = tF.col('channel'), fB = tF.col('LEVEL-9'), fokusBy = Object.create(null);
+  tF.rows.forEach(r => { const ch = r2gStr_(r2gAt_(r, fC)), bp = r2gStr_(r2gAt_(r, fB)); if (ch && bp) (fokusBy[ch] = fokusBy[ch] || []).push(bp); });
+  Object.keys(pjp).forEach(suffix => {
+    const lists = []; pjp[suffix].forEach(p => [p.ch, p.sub].forEach(c => { if (c && fokusBy[c] && lists.indexOf(c) < 0) lists.push(c); }));
+    lists.forEach(ch => fokusBy[ch].forEach(bp => {
+      const qty = qtyBy[suffix] && qtyBy[suffix][bp]; if (qty === undefined) return;
+      const kode = ownerFor(suffix, base2bu[bp]); if (!kode || !iq[kode]) return;
+      iq[kode].fokus.tot++; if (qty > 0) iq[kode].fokus.ach++;
+    }));
+  });
+
   active.forEach(d => {
     const k = d.kode, t = tgtSs(k), a = ssAct[k] || { bw: 0, pc: 0, hc: 0, fo: 0 }, as = asrt[k], q = iq[k];
     const sum = o => o.bw + o.pc + o.hc + o.fo;
@@ -1358,8 +1370,9 @@ function computeDsrR2g_(in_) {
     const e2s = { t: as ? as.e2sT : 0, a: as ? as.e2sA : 0 }; e2s.pct = ratio(e2s.a, e2s.t);
     const pu = { tot: q.pastiUntung.tot, ach: q.pastiUntung.ach }; pu.pct = ratio(pu.ach, pu.tot);
     const pl = { tot: q.pastiLaku.tot, ach: q.pastiLaku.ach }; pl.pct = ratio(pl.ach, pl.tot);
+    const fk = { tot: q.fokus.tot, ach: q.fokus.ach }; fk.pct = ratio(fk.ach, fk.tot);
     const ada = [ss.pct, e2e.pct, e2s.pct, pu.pct, pl.pct].filter(v => v !== null);
-    out.dsr[k] = { kode: k, nama: d.nama, ss: ss, e2e: e2e, e2s: e2s, pastiUntung: pu, pastiLaku: pl, nKomp: ada.length,
+    out.dsr[k] = { kode: k, nama: d.nama, ss: ss, e2e: e2e, e2s: e2s, pastiUntung: pu, pastiLaku: pl, fokus: fk, nKomp: ada.length,
       pct: ada.length ? ada.reduce((s, v) => s + Math.min(v, 1), 0) / ada.length : null };
   });
   return out;
@@ -1369,7 +1382,7 @@ function computeDsrR2g_(in_) {
 function r2gForDt_(r) {
   try {
     const payload = getPayload_(r.sheet_id);
-    const key = 'r2g_v1_' + r.sheet_id + '_' + payload.builtAt;
+    const key = 'r2g_v2_' + r.sheet_id + '_' + payload.builtAt;
     const hit = cacheGet_(key);
     if (hit) return hit;
     const res = computeDsrR2g_({ tabs: payload.tabs, config: payload.config });
@@ -1445,7 +1458,7 @@ function computeDsrTotals_(in_) {
       const rr = r2gAll[sm];
       const rV = rr && rr.pct !== null && rr.pct !== undefined ? rr.pct : null;
       mkKpi('r2g', rV, rV, rr ? rr.nKomp : 0, { komponen: rr ? { ss: { pct: rr.ss.pct }, e2e: { pct: rr.e2e.pct, a: rr.e2e.a, t: rr.e2e.t }, e2s: { pct: rr.e2s.pct, a: rr.e2s.a, t: rr.e2s.t },
-        pastiUntung: { pct: rr.pastiUntung.pct, a: rr.pastiUntung.ach, t: rr.pastiUntung.tot }, pastiLaku: { pct: rr.pastiLaku.pct, a: rr.pastiLaku.ach, t: rr.pastiLaku.tot } } : null });
+        pastiUntung: { pct: rr.pastiUntung.pct, a: rr.pastiUntung.ach, t: rr.pastiUntung.tot }, pastiLaku: { pct: rr.pastiLaku.pct, a: rr.pastiLaku.ach, t: rr.pastiLaku.tot }, fokus: rr.fokus ? { pct: rr.fokus.pct, a: rr.fokus.ach, t: rr.fokus.tot } : null } : null });
       // skor total: bobot dinormalisasi atas KPI yang punya data
       let sw = 0, sp = 0, ada = 0;
       RANK_KPI.forEach(k => { const x = kpi[k]; if (x.tanpaData) return; ada++; sw += x.bobot; sp += x.bobot * Math.min(x.capaian, 1); });
@@ -1498,6 +1511,7 @@ function rankKpiPublic_(kpi) {
       const c = d.komponen;
       e.komponen = c ? { ss: { pct: c.ss.pct }, e2e: { pct: c.e2e.pct, a: c.e2e.a, t: c.e2e.t }, e2s: { pct: c.e2s.pct, a: c.e2s.a, t: c.e2s.t },
         pastiUntung: { pct: c.pastiUntung.pct, a: c.pastiUntung.a, t: c.pastiUntung.t }, pastiLaku: { pct: c.pastiLaku.pct, a: c.pastiLaku.a, t: c.pastiLaku.t } } : null;
+      if (c && c.fokus) e.komponen.fokus = { pct: c.fokus.pct, a: c.fokus.a, t: c.fokus.t };
     }
     o[k] = e;
   });
@@ -1526,7 +1540,7 @@ function rankPublicRow_(r) {
 /** Ranking bersama semua DT untuk akun mana pun (sudah lolos kode akses di doGet). Tanpa filter cakupan, tapi hanya bidang aman. */
 function respondRank_(me, reg) {
   const mine = me.peran === 'dt' ? me.dt_kode : '';
-  const hit = cacheGet_('respondrank_v2');
+  const hit = cacheGet_('respondrank_v3');
   if (hit) return Object.assign({ mode: 'rank', peran: me.peran, me: { dt_kode: mine } }, hit);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const toko = readObjs_(ss, 'GS_TOKO');
@@ -1545,7 +1559,7 @@ function respondRank_(me, reg) {
   const body = { tanggalData: rk.tanggalData, bulan: rk.bulan, minToko: rk.minToko,
     dts: rankRes.map(d => ({ kode: d.dist_kode, nama: d.dist_nama, status: d.error ? 'error' : d.bulan ? 'ok' : 'tanpa_data' })), bu: bu,
     total: rankTotalForRes_(ss, dts, rankRes, cfg) };
-  if (!rankRes.some(d => d.error)) cachePut_('respondrank_v2', body);   // hasil dengan DT galat tidak disimpan, supaya pulih begitu DT itu normal
+  if (!rankRes.some(d => d.error)) cachePut_('respondrank_v3', body);   // hasil dengan DT galat tidak disimpan, supaya pulih begitu DT itu normal
   return Object.assign({ mode: 'rank', peran: me.peran, me: { dt_kode: mine } }, body);
 }
 

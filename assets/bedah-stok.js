@@ -4,7 +4,7 @@
   const root = $('bedah');
   const M = () => window.MHStok;
   const st = { on: false, chan: 'all', win: '13', brand: '', q: '', only: true, g: 'brand', drill: null, sort: 'butuh', dir: -1 };
-  const COL = { habis: '#C0392B', kritis: '#E4684F', menipis: '#F2B705', aman: '#14804F', slow: '#9AAAC6' };
+  const COL = { habis: 'var(--minus)', kritis: 'color-mix(in srgb,var(--minus) 60%,var(--surface))', menipis: 'var(--amb)', aman: 'var(--ink-3)', slow: 'var(--line)' };
   const NAMA = { habis: 'Habis', kritis: 'Kritis', menipis: 'Menipis', aman: 'Aman', slow: 'Tanpa penjualan' };
   const f1 = n => (Math.round(n * 10) / 10).toLocaleString('id-ID');
   const f0 = n => Math.round(n).toLocaleString('id-ID');
@@ -48,11 +48,10 @@
     const cnt = { habis: 0, kritis: 0, menipis: 0, aman: 0, slow: 0 };
     let ke = 0, butuh = 0;
     view.forEach(i => { if (cnt[i.ana] != null) cnt[i.ana]++; ke += i.ke; butuh += i.butuh || 0; });
-    const kpi = (cls, b, t) => '<div class="k ' + cls + '"><b>' + b + '</b><span>' + t + '</span></div>';
-    let h = '<div class="kpis">' +
-      kpi('w', f0(view.length), 'SKU di laporan') + kpi('', f0(ke), 'Stok (karton)') +
-      kpi('r', f0(cnt.habis + cnt.kritis), 'Habis + kritis (&lt;1 mgg)') + kpi('y', f0(cnt.menipis), 'Menipis (&lt;2 mgg)') +
-      kpi('g', f0(cnt.aman), 'Aman') + kpi('w', f0(butuh), 'Kurang untuk 2 minggu (karton)') + '</div>';
+    const buruk = cnt.habis + cnt.kritis, dl = (t, v) => '<div><dt>' + t + '</dt><dd>' + v + '</dd></div>';
+    let h = '<div class="panel st-top"><p class="st-big"><b>' + f0(buruk) + '</b><span>SKU habis atau kritis<small>dari ' + f0(view.length) + ' SKU di laporan, kritis = kurang dari 1 minggu</small></span></p>' +
+      '<div class="st-bar" aria-hidden="true">' + Object.keys(NAMA).filter(k => cnt[k]).map(k => '<i style="flex-grow:' + cnt[k] + ';background:' + COL[k] + '"></i>').join('') + '</div>' +
+      '<dl class="hd-dl">' + dl('Menipis, kurang dari 2 minggu', f0(cnt.menipis)) + dl('Aman', f0(cnt.aman)) + dl('Stok', f0(ke) + ' karton') + dl('Kurang untuk 2 minggu', f0(butuh) + ' karton') + '</dl></div>';
     if (!meta.hasJual) h += '<div class="panel note">Trend penjualan DT ini belum diupload, jadi status hanya dari jumlah stok dan cover tidak bisa dihitung.</div>';
 
     h += '<div class="grid2"><div class="panel"><h2>Status per brand <small>jumlah SKU, 12 brand teratas</small></h2><div class="lg">' +
@@ -74,34 +73,17 @@
     const by = agg(view, i => i.brand).sort((a, b) => b.n - a.n).slice(0, 12);
     if (!by.length) return '<p class="note">Tidak ada data.</p>';
     const per = {}; view.forEach(i => { const o = per[i.brand] = per[i.brand] || {}; o[i.ana] = (o[i.ana] || 0) + 1; });
-    const mx = Math.max(...by.map(x => x.n)), W = 440, L = 96, rh = 22, H = by.length * rh + 6;
-    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Status stok per brand">';
-    by.forEach((x, r) => {
-      let cx = L; const y = r * rh + 3;
-      s += '<text x="' + (L - 6) + '" y="' + (y + 12) + '" text-anchor="end" font-size="11">' + M().esc(x.k.length > 14 ? x.k.slice(0, 13) + '…' : x.k) + '</text>';
-      ['habis', 'kritis', 'menipis', 'aman', 'slow'].forEach(k => {
-        const n = (per[x.k] || {})[k] || 0; if (!n) return;
-        const w = n / mx * (W - L - 28);
-        s += '<rect x="' + cx + '" y="' + y + '" width="' + w + '" height="16" rx="3" fill="' + COL[k] + '"><title>' + M().esc(x.k) + ' · ' + NAMA[k] + ': ' + n + '</title></rect>'; cx += w;
-      });
-      s += '<text x="' + (cx + 5) + '" y="' + (y + 12) + '" font-size="11">' + x.n + '</text>';
-    });
-    return s + '</svg>';
+    const mx = Math.max(...by.map(x => x.n)), urut = ['habis', 'kritis', 'menipis', 'aman', 'slow'];
+    return '<ul class="bd-bars">' + by.map(x => '<li><span>' + M().esc(x.k) + '</span><b>' + x.n + '</b><div class="st-bar" style="width:' + (x.n / mx * 100).toFixed(1) + '%" aria-hidden="true">' +
+      urut.filter(k => (per[x.k] || {})[k]).map(k => '<i style="flex-grow:' + per[x.k][k] + ';background:' + COL[k] + '" title="' + NAMA[k] + ': ' + per[x.k][k] + '"></i>').join('') + '</div></li>').join('') + '</ul>';
   }
   function dist() {
     const B = [['< 1', 0, 1], ['1–2', 1, 2], ['2–4', 2, 4], ['4–8', 4, 8], ['> 8', 8, 1e9]], n = B.map(() => 0);
     let tanpa = 0, habis = 0;
     view.forEach(i => { if (i.ana === 'habis') habis++; else if (i.cover == null) tanpa++; else B.forEach((b, k) => { if (i.cover >= b[1] && i.cover < b[2]) n[k]++; }); });
     const items = [['Habis', habis, COL.habis]].concat(B.map((b, k) => [b[0] + ' mgg', n[k], k === 0 ? COL.kritis : k === 1 ? COL.menipis : COL.aman])).concat([['Tanpa jual', tanpa, COL.slow]]);
-    const mx = Math.max(1, ...items.map(x => x[1])), W = 440, H = 190, bw = 44, gap = (W - items.length * bw) / (items.length + 1), base = H - 34;
-    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Sebaran cover stok">';
-    items.forEach((x, k) => {
-      const h = x[1] / mx * (base - 18), px = gap + k * (bw + gap);
-      s += '<rect x="' + px + '" y="' + (base - h) + '" width="' + bw + '" height="' + h + '" rx="5" fill="' + x[2] + '"><title>' + x[0] + ': ' + x[1] + ' SKU</title></rect>' +
-        '<text x="' + (px + bw / 2) + '" y="' + (base - h - 5) + '" text-anchor="middle" font-size="12" font-weight="700">' + x[1] + '</text>' +
-        '<text x="' + (px + bw / 2) + '" y="' + (base + 15) + '" text-anchor="middle" font-size="10.5">' + x[0] + '</text>';
-    });
-    return s + '</svg>';
+    const mx = Math.max(1, ...items.map(x => x[1]));
+    return '<ul class="bd-bars">' + items.map(x => '<li><span>' + x[0] + '</span><b>' + x[1] + '</b><div class="st-bar" style="width:' + (x[1] / mx * 100).toFixed(1) + '%" aria-hidden="true">' + (x[1] ? '<i style="flex-grow:1;background:' + x[2] + '"></i>' : '') + '</div></li>').join('') + '</ul>';
   }
 
   /* ---- tabel ---- */

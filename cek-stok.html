@@ -19,10 +19,10 @@
 <meta name="apple-mobile-web-app-title" content="Jendela Jasper">
 <title>Cek Stok &amp; Harga Naik · Jendela Jasper</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=202612030400">
+<link rel="stylesheet" href="assets/style.css?v=202612041000">
 <script src="assets/boot.js?v=202611031000"></script>
 </head>
-<body data-page="stok">
+<body data-page="stok" class="jj">
 
 <div class="boot" id="bootBox" role="status">
   <div>
@@ -76,17 +76,17 @@
   <main>
     <div class="sec" id="dtSec" hidden><div class="chips" id="dtChips" role="group" aria-label="Pilih DT"></div></div>
 
-    <div class="chips" id="csView" role="group" aria-label="Tampilan" style="margin-bottom:10px">
+    <div class="st-seg two" id="csView" role="group" aria-label="Tampilan">
       <button type="button" data-v="daftar" aria-pressed="true">Daftar</button>
       <button type="button" data-v="bedah" aria-pressed="false">Bedah stok</button>
     </div>
     <div id="bedah" class="bd" hidden></div>
 
     <div class="card" id="csCard">
-      <div class="card-head"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span><div class="ch-t"><h2>Daftar stok</h2><p class="ch-s" id="csHeadSub"></p></div></div>
-      <div class="chips" id="csMode" role="group" aria-label="Jenis analisa" style="margin-bottom:10px">
-        <button type="button" data-m="harga" aria-pressed="true">Harga &amp; stok</button>
-        <button type="button" data-m="SAT" aria-pressed="false">SAT (Alfamart)</button>
+      <div class="card-head"><div class="ch-t"><h2>Daftar stok</h2><p class="ch-s" id="csHeadSub"></p></div></div>
+      <div class="st-seg cs-m" id="csMode" role="group" aria-label="Jenis analisa">
+        <button type="button" data-m="harga" aria-pressed="true">Harga</button>
+        <button type="button" data-m="SAT" aria-pressed="false">SAT</button>
         <button type="button" data-m="IDM" aria-pressed="false">IDM</button>
         <button type="button" data-m="HM" aria-pressed="false">Hypermart</button>
       </div>
@@ -106,7 +106,7 @@
         <div class="chips" id="csAna" role="group" aria-label="Filter status stok" style="margin-top:10px"></div>
         <div class="chips" id="csWin" role="group" aria-label="Rentang rata-rata jual" style="margin-top:8px"><button type="button" data-w="13" aria-pressed="true">13 minggu</button><button type="button" data-w="5" aria-pressed="false">5 minggu (1 bulan)</button></div>
         <div class="chips" id="csDem" role="group" aria-label="Dasar penjualan" style="margin-top:8px"><button type="button" data-d="total" aria-pressed="true">Semua channel</button><button type="button" id="csDemC" data-d="chan" aria-pressed="false">Khusus SAT</button></div>
-        <p class="hint" id="csAnaNote" style="margin:10px 0 0"></p>
+        <details class="how"><summary>Cara baca</summary><p class="hint" id="csAnaNote"></p></details>
       </div>
       <div id="csWc" class="notice" style="margin-top:10px" hidden></div>
       <div class="cs-filters">
@@ -127,12 +127,12 @@
 
 <script src="assets/config.js?v=202611200100"></script>
 <script src="assets/pwa.js?v=1"></script>
-<script src="assets/util.js?v=202611200200"></script>
+<script src="assets/util.js?v=202612041000"></script>
 <script src="assets/status-banner.js?v=3"></script>
 <script src="assets/fresh.js?v=202611191600"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/nav.js?v=202612030100"></script>
-<script src="assets/stok.js?v=202611192300"></script>
-<script src="assets/bedah-stok.js?v=202611182000"></script>
+<script src="assets/nav.js?v=202612041000"></script>
+<script src="assets/stok.js?v=202612041000"></script>
+<script src="assets/bedah-stok.js?v=202612041000"></script>
 </body>
 </html>

@@ -26,7 +26,7 @@
   const GROUPS = [
     { t: 'Umum', items: [['rank', 'Ranking', 'trophy', 'ranking.html'], ['kategori', 'Dashboard Performa', 'grid', 'kategori.html']] },   // terlihat di semua halaman, terbuka untuk akun mana pun
     { t: 'Great Sales', p: 'gs', file: 'great-sales.html', items: [['skor', 'Skor', 'gauge'], ['fop', 'Weekly FOP', 'cal'], ['banded', 'Banded', 'box'], ['asrt', 'Assortment', 'layers'], ['ps', 'Perfect Store', 'store'], ['toko', 'Toko', 'pin']] },
-    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['sim', 'Simulator', 'sim'], ['fruit', 'Low Hanging Fruit', 'target']] },
+    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['sim', 'Simulator', 'sim'], ['fruit', 'Low Hanging Fruit', 'target']] },
     { t: 'IDM', items: [['poidm', 'PO Monitoring', 'box', 'po-idm.html'], ['idmstok', 'Stock SKU Aktif', 'layers', 'idm-stok.html'], ['idmbk', 'Barkos', 'target', 'idm-barkos.html']] },   // terlihat untuk semua akun; halaman menolak DT yang belum berhak
     { t: 'Alat', items: [['stok', 'Cek Stok', 'box', 'cek-stok.html'], ['hadir', 'Kehadiran', 'user', 'kehadiran.html']] },
   ];

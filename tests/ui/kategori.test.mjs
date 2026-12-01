@@ -31,7 +31,7 @@ test('halaman termuat: kepala, kolom pivot urut PBI, tanpa galat, menu aktif', {
   const srv = await startServer(8831, 'light');
   try {
     const h = await dom(8831, '/kategori.html?fx=dummy-kategori');
-    assert.match(h, /Radar Weekly Report/); assert.match(h, /NOV 2026 - WEEK 46/); assert.match(h, /Periode hitung s\/d 15 Nov 2026/);
+    assert.match(h, /dibanding periode sama tahun lalu/); assert.match(h, /sampai 15 Nov 2026/);
     assert.deepEqual(heads(h).slice(1), ['SOH (CS)', 'RR in CS', 'W.C', 'ABS FY LY', 'ABS YTD LY', 'ABS YTD TY', 'Contr LY', 'Contr TY', 'Growth SP', 'Growth A2A', 'AVG FY LY', 'AVG SP LY', 'AVG YTD TY', 'RR 13', 'RR 5', 'L3W', 'L2W', 'LW']);
     assert.match(h, /aria-current="page"[^>]*>\s*<svg[^>]*>.*?<\/svg><span class="side-l">Dashboard Performa/s);
     assert.ok(!/id="__errs"/.test(h));
@@ -50,7 +50,7 @@ test('buka-tutup baris mengubah jumlah baris; Weekly/Monthly mengganti header L3
     const opened = bodyRows(await dom(8832, '/kategori.html?fx=dummy-kategori' + click('.kt-ex[data-k^="c:FOODS"][data-k$="Minuman"]')));
     assert.equal(opened, base + 2);   // Minuman punya dua brand
     const m = await dom(8832, '/kategori.html?fx=dummy-kategori' + click('[data-basis="monthly"]'));
-    assert.match(m, /Radar Monthly Report/); assert.deepEqual(heads(m).slice(-3), ['L3M', 'L2M', 'LM']);
+    assert.match(m, /Rata-rata per bulan/); assert.deepEqual(heads(m).slice(-3), ['L3M', 'L2M', 'LM']);
   } finally { srv.close(); }
 });
 
@@ -58,9 +58,9 @@ test('filter Category mempersempit By Outlet', { skip }, async () => {
   const srv = await startServer(8833, 'light');
   try {
     const all = bodyRows(await dom(8833, '/kategori.html?fx=dummy-kategori#byout'));
-    const one = bodyRows(await dom(8833, '/kategori.html?fx=dummy-kategori&set=ktCat%3DPerawatan%20Mulut#byout'));
+    const one = bodyRows(await dom(8833, '/kategori.html?fx=dummy-kategori&click=' + encodeURIComponent('.po-slc[data-slc="cat"][value="Perawatan Mulut"]') + '#byout'));
     assert.ok(one > 0 && one < all, `${one} < ${all}`);
-    const h = await dom(8833, '/kategori.html?fx=dummy-kategori&set=ktCat%3DPerawatan%20Mulut#byout');
+    const h = await dom(8833, '/kategori.html?fx=dummy-kategori&click=' + encodeURIComponent('.po-slc[data-slc="cat"][value="Perawatan Mulut"]') + '#byout');
     assert.match(h, /Salesman \/ Outlet/);
   } finally { srv.close(); }
 });
@@ -96,7 +96,7 @@ test('akun DT: hanya DT sendiri, tanpa filter distributor', { skip }, async () =
   const srv = await startServer(8836, 'light');
   try {
     const h = await dom(8836, '/kategori.html?fx=dummy-kategori-tmk');
-    assert.ok(!/id="ktDt"/.test(h)); assert.ok(!/Sorong/.test(h)); assert.match(h, /Dummy Timika/);
+    assert.ok(!/id="sl-dt"/.test(h)); assert.ok(!/Sorong/.test(h)); assert.match(h, /Dummy Timika/);
   } finally { srv.close(); }
 });
 

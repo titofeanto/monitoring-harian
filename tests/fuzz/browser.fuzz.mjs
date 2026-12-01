@@ -11,7 +11,7 @@ export const PAGES = [
   { id: 'index', file: 'index.html', code: CODES.tmk, tabs: ['#tab-ring', '#tab-sim', '#tab-fruit'] },
   { id: 'index-pusat', file: 'index.html', code: CODES.pusat, tabs: ['#tab-ring', '#tab-sim', '#tab-fruit'] },
   { id: 'great-sales', file: 'great-sales.html', code: CODES.pusat, tabs: ['skor', 'fop', 'banded', 'toko', 'asrt', 'ps'].map(t => `[data-tab="${t}"]`) },
-  { id: 'ranking', file: 'ranking.html', code: CODES.pusat, tabs: ['[data-mode="kpi"]', '[data-mode="total"]'] },
+  { id: 'ranking', file: 'ranking.html', code: CODES.pusat, tabs: ['[data-grup="jasper"]', '[data-grup="non"]', '[data-grup="total"]'] },
   { id: 'cek-stok', file: 'cek-stok.html', code: CODES.pusat, tabs: [] },
   { id: 'kehadiran', file: 'kehadiran.html', code: CODES.pusat, tabs: [] },
 ];

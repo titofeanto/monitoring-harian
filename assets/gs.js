@@ -171,8 +171,8 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   };
   const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-  /* Header kartu biru (.card-head): ikon bulat, judul, subjudul kecil (hanya fakta yang sudah tampil), pil status di kanan. */
-  const ciTitle = (icon, title, extra, sub) => `<div class="card-head"><span class="ci">${svg(icon)}</span><div class="ch-t"><h2>${title}</h2>${sub ? `<p class="ch-s">${sub}</p>` : ''}</div>${extra || ''}</div>`;
+  /* Kepala kartu: judul dan subjudul kecil. Parameter ikon dibiarkan untuk pemanggil lama; ikon tidak digambar. */
+  const ciTitle = (icon, title, extra, sub) => `<div class="card-head"><div class="ch-t"><h2>${title}</h2>${sub ? `<p class="ch-s">${sub}</p>` : ''}</div>${extra || ''}</div>`;
   const U = window.MHUtil;
   /* Ikon status .st pada sel yang SUDAH punya klasifikasi okc/amb/neg dari data; sel tanpa kelas tidak diberi ikon. */
   function decorate(el) {
@@ -197,7 +197,6 @@
     if (!cfg.sorts.some(x => x[0] === st.s)) st.s = '';
     if (!cfg.chips.some(c => c[0] === st.f)) st.f = cfg.defaultF;
     return `<div class="tb" id="tb-${id}"><label class="sbox">${svg('search')}<input type="search" data-q="${id}" placeholder="${esc(cfg.ph || 'Cari nama toko atau distributor')}" autocomplete="off" value="${esc(st.q)}"><button type="button" class="clr" data-clr="${id}" aria-label="Hapus pencarian" ${st.q ? '' : 'hidden'}>${svg('x')}</button></label>` +
-      (cfg.st ? U.stLegend() : '') +
       `<div class="chips" id="ch-${id}" role="group" aria-label="Filter"></div><div class="tb-meta"><span id="mt-${id}"></span><label class="sortsel">Urut: <select data-sort="${id}" aria-label="Urutkan daftar">${cfg.sorts.map(x => `<option value="${esc(x[0])}"${x[0] === st.s ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select></label></div></div><div id="ls-${id}"></div>`;
   }
   function fillList(id) {
@@ -250,15 +249,11 @@
 
     const kp = live.kpis;
     const gain = kp.reduce((s, k) => s + k.hilang, 0);
-    const delta = prevRank == null || rank == null ? 'belum ada pembanding' : rank < prevRank ? `<span class="delta-up">▲ naik ${prevRank - rank} dari ${prevRank}</span>` : rank > prevRank ? `<span class="delta-down">▼ turun ${rank - prevRank} dari ${prevRank}</span>` : 'tetap';
+    const delta = prevRank == null || rank == null ? 'belum ada pembanding' : rank < prevRank ? `<span class="delta-up">naik ${prevRank - rank} dari ${prevRank}</span>` : rank > prevRank ? `<span class="delta-down">turun ${rank - prevRank} dari ${prevRank}</span>` : 'tetap';
     const pctScore = scoreShown == null ? 0 : Math.max(0, Math.min(100, scoreShown));
-    const hc = $('heroCard'); hc.className = 'soft-card';
-    hc.innerHTML = `<div><div class="nm" style="font-size:16px;font-weight:500">Skor Great Sales</div><div class="muted" style="font-size:13px">Data ${tgl(live.tanggal)}</div></div>` +
-      `<div class="sc-score"><b>${scoreShown == null ? '-' : scoreShown.toFixed(2).replace('.', ',')}</b><span>dari 100 ${wkTag}</span></div>` +
-      `<div class="sc-units"><div><b>${rank == null ? '-' : rank}</b>Rank nasional</div><div><b>${gain.toFixed(1).replace('.', ',')}</b>Poin dikejar</div></div>` +
-      `<div>${U.barThin(pctScore / 100, '')}<div class="bar-meta" style="margin-top:0"><span>${delta}</span><span>${live.recalculated ? (live.summary.mon ? 'PS, Assortment, FOP, Banded, %DR dihitung ulang' : 'PS dan Assortment dihitung ulang') : 'dari 100'}</span></div></div>`;
-
-    if ($('tLegend')) $('tLegend').innerHTML = U.stLegend();
+    $('heroCard').innerHTML = `<p class="st-big"><b>${scoreShown == null ? '-' : scoreShown.toFixed(2).replace('.', ',')}</b><span>skor Great Sales dari 100<small>Rank nasional ${rank == null ? '-' : rank}, ${delta}. Poin dikejar ${gain.toFixed(1).replace('.', ',')}.</small></span></p>` +
+      `<div class="tg-bar" aria-hidden="true"><i style="width:${pctScore.toFixed(0)}%"></i></div>` +
+      `<p class="tg-l">Skor dan rank update mingguan${live.recalculated ? (live.summary.mon ? '; PS, Assortment, FOP, Banded, %DR dihitung ulang' : '; PS dan Assortment dihitung ulang') : ''}</p>`;
     $('tKpi').className = 'kpi-list';
     $('tKpi').innerHTML = kp.map(kpiRowOf).join('');
 
@@ -356,10 +351,7 @@
     return '<div class="wks" role="group" aria-label="Minggu order bulan ini">' + cells.map(c => {
       const d1 = +c.from.slice(8), d2 = +c.to.slice(8), rng = d1 === d2 ? String(d1) : d1 + '-' + d2;
       const aria = `Minggu ${c.w}, ${d1 === d2 ? d1 : d1 + ' sampai ' + d2} ${BULAN[+c.from.slice(5, 7)]}: ${WK_TXT[c.kind]}`;
-      const inner = c.kind === 'ok' ? `${svg('check')}<b>Mg ${c.w}</b><small>${rng}</small>`
-        : c.kind === 'now' ? `<b>Mg ${c.w}</b><small>minggu ini</small>`
-        : c.kind === 'miss' ? `${svg('x')}<b>Mg ${c.w}</b>`
-        : c.kind === 'next' ? `<b>Mg ${c.w}</b>` : '<b>-</b>';
+      const inner = c.kind === 'off' ? '<b>-</b>' : `<b>${c.w}</b>`;
       return `<span class="wk ${c.kind}" role="img" aria-label="${aria}">${inner}</span>`;
     }).join('') + '</div>';
   }
@@ -380,17 +372,16 @@
       `<div class="rk-s two"><div class="${o.orders >= fopNeed() ? 'okc' : o.orders >= fopNeed() - 1 ? 'amb' : 'neg'}"><small>Minggu order bulan ini</small><b>${o.orders} / ${fopNeed()}</b></div><div><small>Order terakhir</small><b>${o.lastWeek === '' ? '-' : 'mg ' + esc(o.lastWeek)}</b></div></div>${detailBtn(o.outlet_kode, o.g)}</div>`;
   }
   function rowRisk(o) {
-    const ic = o.risk === 'AMAN' ? ['ok', 'check'] : o.risk === 'BIASA' ? ['warn', 'warn'] : o.risk === 'KRITIS' ? ['neg', 'warn'] : ['neg', 'down'];
-    return `<div class="rk"><div class="rk-h"><span class="si ${ic[0]}">${svg(ic[1])}</span>` +
-      `<div class="it-i"><div class="nm">${esc(o.outlet_nama)}</div><div class="sk">${esc(o.dist_nama)} · ${esc(o.remark)} · ${esc(o.status || '-')}</div></div><span class="tag ${o.weekNow ? 'g' : 'r'}">${o.weekNow ? 'order mg ini' : 'belum mg ini'}</span></div>` +
-      `<div class="rk-s two"><div class="${riskTone(o.risk)}"><small>Order bulan ini</small><b>${o.orders}/${fopNeed()}</b><em>${esc(o.status || '-')}</em></div><div class="${o.weekNow ? 'okc' : 'neg'}"><small>Minggu ini</small><b>${o.weekNow ? 'Sudah' : 'Belum'}</b><em>order</em></div></div>` +
-      weekStrip(o) + weekNote(o) + detailBtn(o.outlet_kode, o.g) + '</div>';
+    const ic = o.risk === 'AMAN' ? 'ok' : o.risk === 'BIASA' ? 'warn' : 'neg', tap = o.g && o.outlet_kode;
+    return `<div class="rk${tap ? ' tap' : ''}"${tap ? ` role="button" tabindex="0" data-store="${esc(o.outlet_kode)}" data-g="${esc(o.g)}" aria-label="Detail toko ${esc(o.outlet_nama)}"` : ''}><div class="rk-h"><span class="si ${ic}" aria-hidden="true"></span>` +
+      `<div class="it-i"><div class="nm">${esc(o.outlet_nama)}</div><div class="sk">${esc(o.dist_nama)} · ${o.weekNow ? 'minggu ini sudah order' : 'minggu ini belum order'}</div></div><b class="rk-n1">${o.orders}/${fopNeed()}</b></div>` +
+      weekStrip(o) + weekNote(o) + '</div>';
   }
   /** Ringkasan wajib di atas daftar: jumlah toko per risiko dan target sebulan. */
   function wajibBox(rows, isSpm) {
     const n = f => rows.filter(f).length, need = fopNeed(), r = monRemain();
     const cell = (cls, v, lbl) => `<div class="${cls}"><b>${nf(v)}</b><span>${lbl}</span></div>`;
-    return `<div class="wajib"><div class="hero-units">${cell('k-ok', n(o => o.risk === 'AMAN'), 'Aman')}${cell('k-neg', n(o => o.risk === 'KRITIS'), 'Kritis')}${cell('k-neg', n(o => o.risk === 'GAGAL'), 'Tidak bisa')}${cell('k-amb', n(o => o.risk !== 'AMAN' && !o.weekNow), 'Belum order mg ini')}</div>` +
+    return `<div class="wajib"><div class="hero-units four">${cell('k-ok', n(o => o.risk === 'AMAN'), 'Aman')}${cell('k-neg', n(o => o.risk === 'KRITIS'), 'Kritis')}${cell('k-neg', n(o => o.risk === 'GAGAL'), 'Tidak bisa')}${cell('k-amb', n(o => o.risk !== 'AMAN' && !o.weekNow), 'Belum order mg ini')}</div>` +
       `<p class="wajib-t">${isSpm ? `SPM <b>wajib ${need}x sebulan</b>.` + (r ? ` Minggu ke-${r.week}, tersisa ${r.sisa} minggu kerja.` : '') : `Target ${need}x sebulan.`}</p></div>`;
   }
   /** Peringatan di halaman Skor: ada toko SPM kritis yang belum order minggu ini. Server lama (tanpa risk): disembunyikan. */
@@ -430,6 +421,16 @@
       });
   }
 
+  /** AVA: Availability, Visibility, Activity dari komponen Perfect Store. Pilar lengkap = semua komponennya yang terisi bernilai 1. */
+  const AVA = [['Availability', 'COTC dan NPD', ['cotc', 'npd']], ['Visibility', 'SOS dan SSTD', ['sos', 'sstd']], ['Activity', 'Banded', ['banded']]];
+  function avaCard(st) {
+    const rows = AVA.map(a => {
+      const ada = st.filter(o => a[2].some(k => String(o[k]) === '0' || String(o[k]) === '1')), ok = ada.filter(o => a[2].every(k => String(o[k]) !== '0')).length;
+      return ada.length ? `<li><div class="js-r"><span class="js-n"><b>${a[0]}</b><small>${a[1]}</small></span><span class="js-p">${ok} dari ${ada.length} toko</span><div class="tg-bar js-bar" aria-hidden="true"><i style="width:${(ok / ada.length * 100).toFixed(0)}%"></i></div></div></li>` : '';
+    }).join('');
+    return rows ? `<div class="card st-top"><div class="st-h"><h2>AVA</h2><p>Tiga syarat Perfect Store, toko yang lengkap</p></div><ul class="js-list">${rows}</ul></div>` : '';
+  }
+
   function renderPs(k) {
     const sm = DATA.live.summary.ps, st = psStores();
     if (!sm) { $('secPs').innerHTML = `<div class="card">${ciTitle('store', 'Perfect Stores')}<div class="empty">Belum ada data. Upload sheet Perfect Stores di tool upload (seminggu sekali).</div></div>`; return; }
@@ -453,7 +454,7 @@
       `<div class="soft-card"><div class="bar-item"><div class="bi-h"><b>Perfect Store <span class="bi-p">(${sm.perfect}/${sm.target})</span></b><span class="bi-s">${need ? 'Sisa ' + need + ' Toko' : 'Target tercapai'}</span></div>` +
       `<div class="bar-thin" data-tone="${v >= 1 ? 'ok' : 'bad'}" aria-hidden="true"><i style="width:${Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100).toFixed(0)}%"></i><i class="alt" style="width:${Math.max(0, Math.min(100 - Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100), (sm.target ? sm.lite / sm.target : 0) * 100)).toFixed(0)}%"></i></div>` +
       `<div class="bi-lg"><span>Full ${sm.full}</span><span class="alt">Lite ${sm.lite}</span></div></div></div>` +
-      `<p class="hint" style="margin-top:10px">Belum perfect paling sering kurang: ${esc(missTxt || '-')}.</p></div>` +
+      `<p class="hint" style="margin-top:10px">Belum perfect paling sering kurang: ${esc(missTxt || '-')}.</p></div>` + avaCard(st) +
       (dtRows ? `<div class="card">${ciTitle('store', 'Per DT')}<div class="rk-list">${dtRows}</div></div>` : '') +
       `<div class="card">${ciTitle('store', 'Daftar toko')}` + mountList('ps', {
         more: [['miss', 'Paling banyak kurang', (a, b) => b.miss.length - a.miss.length || String(a.outlet_nama).localeCompare(b.outlet_nama)]],

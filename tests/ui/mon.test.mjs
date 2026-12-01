@@ -1,0 +1,49 @@
+// Monitoring Harian: menu Simulator dan Low Hanging Fruit tetap ada di tampilan Semua DT (kode pusat); Great Sales memakai baris rata.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { startServer } from './serve.mjs';
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const skip = !fs.existsSync(CHROME) && 'Chrome tidak ada';
+async function dom(port, url) {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'mon-prof-'));
+  try { return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=1200,900', '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}${url}`], { timeout: 90000, maxBuffer: 30e6 })).stdout; }
+  finally { fs.rmSync(prof, { recursive: true, force: true }); }
+}
+const tagOf = (h, id) => (new RegExp('<[^>]*\\sid="' + id + '"[^>]*>').exec(h) || [''])[0];
+const hid = (h, id) => / hidden(=|>|\s)/.test(tagOf(h, id));
+const click = s => '&click=' + encodeURIComponent(s);
+
+test('Semua DT: Simulator dan Peluang tetap di menu, minta pilih DT, lalu terbuka', { skip }, async () => {
+  const srv = await startServer(8865, 'light');
+  try {
+    const U = '/index.html?fx=dummy-mh&mhpusat=1';
+    let h = await dom(8865, U);
+    assert.ok(!hid(h, 'tab-sim') && !hid(h, 'tab-fruit'), 'menu tidak hilang'); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
+    h = await dom(8865, U + click('#tab-sim')); assert.ok(!hid(h, 'pilihDt') && hid(h, 'p-sim') && hid(h, 'p-ring')); assert.match(h, /data-pd="0"/); assert.match(tagOf(h, 'tab-sim'), /aria-current="page"/);
+    h = await dom(8865, U + click('#tab-sim|[data-pd="0"]')); assert.ok(hid(h, 'pilihDt') && !hid(h, 'p-sim')); assert.match(h, /perkiraan insentif/);
+    h = await dom(8865, U + '#fruit'); assert.ok(!hid(h, 'pilihDt'), 'tautan dari halaman lain'); assert.ok(!hid(h, 'tab-sim'));
+    h = await dom(8865, U + click('#tab-fruit|#tab-ring')); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
+  } finally { srv.close(); }
+});
+
+test('melipat kelompok menu tidak menyembunyikan isi halaman atau kelompok lain', { skip }, async () => {
+  const srv = await startServer(8867, 'light');
+  try {
+    let h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg3')); assert.ok(!hid(h, 'p-ring')); assert.ok(!hid(h, 'sgl2') && !hid(h, 'sgl3') && !hid(h, 'sgl0'));
+    h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg2')); assert.ok(!hid(h, 'p-ring') && hid(h, 'sgl2'));
+    h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg2|#sg2|#tab-sim')); assert.ok(!hid(h, 'p-sim') && hid(h, 'p-ring') && !hid(h, 'sgl2'));
+  } finally { srv.close(); }
+});
+
+test('satu DT: Ringkasan, Simulator, Peluang tanpa galat; rincian lipat', { skip }, async () => {
+  const srv = await startServer(8866, 'light');
+  try {
+    for (const t of ['ring', 'sim', 'fruit']) { const h = await dom(8866, '/index.html?fx=dummy-mh#' + t); assert.ok(!hid(h, 'p-' + t), t); assert.ok(!/id="__errs"/.test(h)); if (t === 'ring') { assert.match(h, /capaian SS/); assert.match(h, /<details class="card lipat" data-lk="Omset Harian" open/); } }
+  } finally { srv.close(); }
+});

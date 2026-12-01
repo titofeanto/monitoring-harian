@@ -233,7 +233,7 @@
 
   function cardAna(i) {
     const a = ANA[i.ana];
-    const badge = (i.status === 'naik' ? '<span class="tag r">HARGA NAIK ' + pct(i.pct) + '</span> ' : '') + (i.fl.IDM === 'Pareto' && S.mode === 'IDM' ? '<span class="tag b">Pareto</span> ' : '');
+    const badge = (i.status === 'naik' ? '<span class="tag r">Harga naik ' + pct(i.pct) + '</span> ' : '') + (i.fl.IDM === 'Pareto' && S.mode === 'IDM' ? '<span class="tag b">Pareto</span> ' : '');
     let cov = '';
     if (HASJUAL && i.ada) {
       const wl = S.win === '5' ? '1 bulan terakhir' : '13 minggu', sg = n => (n >= 0 ? '+' : '-') + Math.round(Math.abs(n) * 100) + '%';
@@ -247,7 +247,7 @@
   }
 
   function card(i) {
-    const badge = i.status === 'naik' ? '<span class="tag r">NAIK ' + pct(i.pct) + '</span> ' : i.status === 'turun' ? '<span class="tag g">TURUN ' + pct(i.pct) + '</span> ' : i.status === 'baru' ? '<span class="tag b">BARU</span> ' : '';
+    const badge = i.status === 'naik' ? '<span class="tag r">Naik ' + pct(i.pct) + '</span> ' : i.status === 'turun' ? '<span class="tag g">Turun ' + pct(i.pct) + '</span> ' : i.status === 'baru' ? '<span class="tag b">Baru</span> ' : '';
     let harga = '';
     if (i.hNew != null) {
       if (i.status === 'naik' || i.status === 'turun') {
@@ -267,11 +267,8 @@
     const el = $('csWc'), w = DATA && DATA.wcWarn, list = w && w.perDt && w.perDt[DT];
     if (!Array.isArray(list) || !list.length) { el.hidden = true; el.innerHTML = ''; return; }
     const n = list.length, int = v => Math.round(v).toLocaleString('id-ID');
-    el.innerHTML = '<b>' + n + ' parent SKU stoknya sangat besar (≥ ' + esc(w.ambang) + ' minggu).</b> Periksa apakah angka stok benar. Angkanya perkiraan dari penjualan 3 bulan terakhir.' +
-      '<details class="box" style="margin-top:8px"><summary>Lihat daftar</summary>' +
-      list.slice(0, 20).map(g => '<div style="margin-top:8px;font-size:13px"><div><b>' + esc(g.parent) + '</b> · ' + esc((g.skus || []).length) + ' SKU</div>' +
-        '<div>Stok ' + int(g.stokPcs) + ' pcs · jual rata-rata ' + int(g.ratePcsMgg) + ' pcs/minggu · <b>WC ' + int(g.wc) + '</b></div></div>').join('') +
-      '</details>';
+    el.innerHTML = '<details><summary>' + n + ' parent SKU stoknya sangat besar (≥ ' + esc(w.ambang) + ' minggu)</summary><p class="hint">Periksa apakah angka stok benar. Perkiraan dari penjualan 3 bulan terakhir.</p><ul class="bk-list">' +
+      list.slice(0, 20).map(g => '<li class="bk-row"><div><span class="bk-i"><b>' + esc(g.parent) + '</b><small>' + esc((g.skus || []).length) + ' SKU, stok ' + int(g.stokPcs) + ' pcs, jual ' + int(g.ratePcsMgg) + ' pcs per minggu</small></span><span class="bk-s">' + int(g.wc) + ' mgg</span></div></li>').join('') + '</ul></details>';
     el.hidden = false;
   }
 

@@ -19,10 +19,10 @@
 <meta name="apple-mobile-web-app-title" content="Jendela Jasper">
 <title>KPI Great Sales · Jendela Jasper</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=202612030400">
+<link rel="stylesheet" href="assets/style.css?v=202612041000">
 <script src="assets/boot.js?v=202611031000"></script>
 </head>
-<body data-page="gs">
+<body data-page="gs" class="jj">
 
 <div class="boot" id="bootBox" role="status">
   <div>
@@ -82,11 +82,11 @@
 
     <!-- SKOR -->
     <section class="tab" id="tab-skor">
-      <div class="hero" id="heroCard"></div>
-      <div class="banner bad" id="wajibBanner" role="status" hidden></div>
+      <section class="card st-top" id="heroCard" aria-label="Skor Great Sales"></section>
+      <div class="gs-wajib" id="wajibBanner" role="status" hidden></div>
       <div class="card">
-        <div class="card-head"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><div class="ch-t"><h2>Prioritas poin</h2><p class="ch-s">Urut dari poin yang paling banyak hilang</p></div></div>
-        <details class="how"><summary>Cara baca</summary><p class="hint">Skor = jumlah (bobot × pencapaian ÷ target, maksimal 100%). Urut dari poin yang paling banyak hilang. Cincin = capaian dibanding target; ketuk panah untuk poin dan catatan.</p><div id="tLegend"></div></details>
+        <div class="card-head"><div class="ch-t"><h2>Prioritas poin</h2><p class="ch-s">Urut dari poin yang paling banyak hilang</p></div></div>
+        <details class="how"><summary>Cara baca</summary><p class="hint">Skor = jumlah (bobot × pencapaian ÷ target, maksimal 100%). Urut dari poin yang paling banyak hilang. Persen dan garis = capaian dibanding target; ketuk baris untuk poin dan catatan.</p></details>
         <div class="rk-list" id="tKpi"></div>
       </div>
       <div class="card" id="secRecap"></div>
@@ -104,23 +104,27 @@
 
     <!-- FOP -->
     <section class="tab" id="tab-fop" hidden>
+      <div class="jl" data-jalur="fop"></div>
       <div class="card" id="secFopSpm"></div>
       <div class="card" id="secFopMinis"></div>
     </section>
 
     <!-- ASSORTMENT -->
     <section class="tab" id="tab-asrt" hidden>
+      <div class="jl" data-jalur="asrt"></div>
       <div id="secUnmapped"></div>
       <div class="tab" id="secAsrt"></div>
     </section>
 
     <!-- PERFECT STORE -->
     <section class="tab" id="tab-ps" hidden>
+      <div class="jl" data-jalur="ps"></div>
       <div class="tab" id="secPs"></div>
     </section>
 
     <!-- BANDED -->
     <section class="tab" id="tab-banded" hidden>
+      <div class="jl" data-jalur="banded"></div>
       <div class="card" id="secBanded"></div>
     </section>
 
@@ -146,10 +150,10 @@
 
 <script src="assets/config.js?v=202611200100"></script>
 <script src="assets/pwa.js?v=1"></script>
-<script src="assets/util.js?v=202611200200"></script>
+<script src="assets/util.js?v=202612041000"></script>
 <script src="assets/status-banner.js?v=3"></script>
 <script src="assets/fresh.js?v=202611191600"></script>
-<script src="assets/nav.js?v=202612030100"></script>
-<script src="assets/gs.js?v=202612010100"></script>
+<script src="assets/nav.js?v=202612041000"></script>
+<script src="assets/gs.js?v=202612041000"></script>
 </body>
 </html>

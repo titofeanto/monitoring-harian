@@ -21,8 +21,8 @@ async function dom(port, url) {
 }
 // [nama, nomor peringkat yang tampil] dari tiap baris daftar utama
 const rows = html => { const l = /id="rkList">([\s\S]*?)<\/div><button|id="rkList">([\s\S]*)$/.exec(html); const out = [];
-  const re = /<div class="rk(?: pod)?(?: mine)?"><div class="rk-h">(?:<svg[^>]*aria-label="Peringkat (\d+)"|<span class="si rkn off" aria-label="Peringkat (\d+)")[\s\S]*?<div class="nm">([^<]+)/g; let m;
-  while ((m = re.exec(l ? l[0] : ''))) out.push([m[3].trim(), +(m[1] || m[2])]); return out; };
+  const re = /<div class="rk[^"]*"[^>]*><div class="rk-h"><span class="si rkn off" aria-label="Peringkat (\d+)"[\s\S]*?<div class="nm">([^<]+)/g; let m;
+  while ((m = re.exec(l ? l[0] : ''))) out.push([m[2].trim(), +m[1]]); return out; };
 
 test('Semua DT: peringkat gabungan; ketuk DT: hanya DT itu dengan rankDt; ketuk Semua DT: kembali gabungan', { skip: !has && 'Chrome tidak ada' }, async () => {
   const srv = await startServer(8801, 'light');

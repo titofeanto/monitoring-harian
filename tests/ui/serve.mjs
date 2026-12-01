@@ -15,7 +15,11 @@ window.__errs = []; window.addEventListener('error', e => window.__errs.push(Str
 localStorage.setItem('mh_code', 'demo'); localStorage.removeItem('mh_gs_cache'); localStorage.removeItem('mh_gs_tab');
 const FX = '/tests/ui/fixtures/' + (new URLSearchParams(location.search).get('fx') || 'gs-live') + '.json';
 const of = window.fetch;
-window.fetch = (u, o) => String(u).includes('script.google.com') ? of(FX) : of(u, o);
+// ?mhpusat=1: balasan tanpa &dt= jadi mode pusat dengan dua DT; dengan &dt= memakai fixture DT (uji tampilan Semua DT).
+const MHP = new URLSearchParams(location.search).get('mhpusat');
+// ?multi=hadir: hanya view=hadir. ?multi=1: view=rank dan view=hadir memakai fixture dummy-rank / dummy-hadir (tab Jasper Saya memanggil tiga view).
+const MULTI = new URLSearchParams(location.search).get('multi');
+window.fetch = (u, o) => !String(u).includes('script.google.com') ? of(u, o) : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
 // Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');

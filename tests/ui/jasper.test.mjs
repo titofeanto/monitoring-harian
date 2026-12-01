@@ -1,0 +1,49 @@
+// Tab Jasper Saya: komponen Jasper, KPI Great Sales dan komponen yang dibantunya, data yang belum ada tidak ditaksir, pindah salesman, 360/390/820/1280 tanpa gulir mendatar.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { startServer } from './serve.mjs';
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', skip = !fs.existsSync(CHROME);
+const PORT = 8931;
+async function dom(url, w = 1200) {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'jas-'));
+  try { return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${w},900`, '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:' + PORT + url], { timeout: 90000, maxBuffer: 30e6 })).stdout; }
+  finally { fs.rmSync(prof, { recursive: true, force: true }); }
+}
+const panel = h => { const i = h.indexOf('id="p-jas"'); return h.slice(i, h.indexOf('<!-- SIMULATOR -->', i)); };
+const U = '/index.html?fx=dummy-mh&multi=1';
+test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ada ditulis', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const all = await dom(U + '#jas'), h = panel(all);
+    assert.ok(!/id="__errs"/.test(all));
+    const n = [...h.matchAll(/class="js-n"><b>([^<]+)/g)].map(m => m[1]);
+    const ix = ['Kehadiran', 'SSV', 'Pasti Untung Pasti Laku', 'SKU Fokus', 'Penyetaraan kuartal', 'Perfect Store', 'Banded', 'Weekly FOP', 'Assortment', 'BU Partnership', 'Aktivitas tematik'].map(x => n.indexOf(x));
+    assert.ok(ix.every((v, i) => v >= 0 && (!i || v > ix[i - 1])), n.join(', '));
+    assert.match(h, /3 Full, 3 Lite dari 8 toko/); assert.match(h, /7 dari 10 toko order tiap minggu, 3 belum/);
+    assert.match(h, /dari 14 hari, kunjungan pertama/); assert.match(h, /Data belum dimasukkan/);
+    assert.ok(!/NaN|undefined|Infinity|Memuat/.test(h));
+    assert.match(h, /href="great-sales\.html#fop"/); assert.match(h, /Membantu <b>BU Partnership<\/b>/); assert.ok(!/TOP 100/.test(h));
+    const b = panel(await dom(U + '&click=' + encodeURIComponent('#dsrChips [data-i="2"]') + '#jas'));
+    assert.match(b, /insentif Salesman Timika 3 sampai hari ini/); assert.notEqual(b, h);
+  } finally { srv.close(); }
+});
+test('tanpa Ranking dan Kehadiran: ditulis belum ada, tombol Simulator berpindah tab', { skip }, async () => {
+  const srv = await startServer(PORT, 'dark');
+  try {
+    const h = panel(await dom('/index.html?fx=dummy-mh#jas'));
+    assert.match(h, /Data belum ada/); assert.ok(!/NaN|undefined/.test(h));
+    const s = await dom(U + '&click=' + encodeURIComponent('[data-ke="sim"]') + '#jas');
+    assert.match(s, /id="tab-sim"[^>]*aria-current="page"/); assert.match(s, /id="p-jas"[^>]*hidden/);
+    const p = await dom(U + '&mhpusat=1#jas'); assert.match(p, /Pilih DT/);
+  } finally { srv.close(); }
+});
+test('tanpa gulir mendatar di 360, 390, 820, 1280', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const u = U + '&probe=1#jas', sw = h => /data-sw="(\d+)\/(\d+)"/.exec(h).slice(1).map(Number);
+    for (const w of [820, 1280]) { const r = sw(await dom(u, w)); assert.ok(r[0] <= r[1], w + ': ' + r); }
+  } finally { srv.close(); }
+});

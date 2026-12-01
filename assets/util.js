@@ -94,7 +94,7 @@
   /** o: {id, name, icon (html ikon status), p (pecahan, NaN = tanpa target: tanpa cincin dan panah), tone, big, target, sisa, detail (html)} */
   const kpiRow = o => {
     const has = typeof o.p === 'number' && isFinite(o.p), exp = !!(o.detail && has && OPEN[o.id]), det = o.detail && has;
-    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}` +
+    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}${has ? `<b class="kr-pc" aria-hidden="true">${pctInt(o.p)}%</b><span class="kr-bar" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, o.p)) * 100).toFixed(0)}%"></i></span>` : ''}` +
       `<div class="kr-body"><div class="kpi-name">${o.icon || ''}<span>${o.name}</span></div><div class="kpi-big">${o.big}</div>` +
       `<div class="kpi-meta">${o.target ? `<span>Target ${o.target}</span>` : ''}${o.sisa ? `<span>Sisa Target ${o.sisa}</span>` : ''}${o.meta || ''}</div></div>` +
       (det ? `<button type="button" class="kpi-toggle" data-kt="${esc(o.id)}" aria-expanded="${exp}" aria-controls="kd-${esc(o.id)}" aria-label="Rincian ${esc(String(o.name).replace(/<[^>]*>/g, ''))}">${CHEV}</button>` : '') + '</div>' +
@@ -137,5 +137,19 @@
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const needObj = v => { if (isObj(v)) return v; const e = new Error('Server Apps Script bermasalah: respons tidak dikenali. Coba lagi sebentar lagi.'); e.bad = true; throw e; };
 
-  window.MHUtil = { isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow };
+  /* Benang merah: satu sumber kalimat "apa gunanya untuk saya" untuk semua halaman. [manfaat, komponen Jasper yang dibantu] */
+  const JALUR = {
+    hadir: ['Kunjungan pertama tepat waktu menjaga syarat dasar', 'Jasper'],
+    ps: ['Toko yang Perfect Store membuka tambahan insentif', 'BU Partnership'],
+    banded: ['Toko mendapat nilai tambah, jadi order lebih mudah', 'SSV'],
+    fop: ['Toko yang order tiap minggu membuat SSV tidak menumpuk di akhir bulan', 'SSV'],
+    asrt: ['Makin banyak SKU di tiap toko, makin banyak norms dan SKU Fokus tercapai', 'Pasti Untung Pasti Laku dan SKU Fokus'],
+    bup: ['Toko dapat insentif kalau sewa pajangan (AOE) dan target OT tercapai, jadi toko ikut mendorong order', 'SSV'],
+    tema: ['Tiap SKU tematik tercapai menambah insentif SKU bila syarat ECO terpenuhi', 'insentif SKU'],
+  };
+  const jalur = k => JALUR[k] ? JALUR[k][0] + '. Membantu <b>' + JALUR[k][1] + '</b>' : '';
+  function isiJalur() { [].forEach.call(document.querySelectorAll('[data-jalur]'), el => { el.innerHTML = '<span>' + jalur(el.dataset.jalur) + '</span><a href="index.html#jas">Jasper Saya</a>'; }); }
+  if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', isiJalur); else isiJalur(); }
+
+  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow };
 })();

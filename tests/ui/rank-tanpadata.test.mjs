@@ -22,7 +22,7 @@ async function dom(url, w = 1000) {
   } finally { fs.rmSync(prof, { recursive: true, force: true }); }
 }
 const sheetOf = h => { const i = h.indexOf('id="rkSheet"'); assert.ok(i > 0, 'lembar detail terbuka'); return h.slice(i, h.indexOf('sheet-scrim', i)); };
-const sel = k => '&click=' + encodeURIComponent('[data-sel="' + k + '"]');
+const sel = k => '&multi=hadir&click=' + encodeURIComponent('[data-sel$="~' + k + '"]');
 
 test('fixture: Assortment tanpaData semua DSR, PS tanpaData hanya DSR 202', () => {
   assert.ok(fx.total.rows.every(r => r.kpi.asrt.tanpaData && r.kpi.asrt.pct === null));
@@ -37,7 +37,7 @@ test('lembar detail: KPI kosong abu "Belum ada data", tanpa 0% atau NaN; skor to
     assert.match(s, /class="nodata">Belum ada data</);
     assert.ok(!/NaN|undefined|null/.test(s), 'tanpa NaN/undefined/null');
     assert.match(s, /Assortment/);
-    const asrt = s.slice(s.indexOf('id="sh-asrt'), s.indexOf('id="sh-asrt') + 700);
+    const asrt = s.slice(s.indexOf('data-rd="asrt'), s.indexOf('data-rd="asrt') + 700);
     assert.ok(!/\b0%/.test(asrt), 'Assortment tidak 0%');
     assert.match(s, /\d+,\d/);                                            // skor total tampil
     const t = sheetOf(await dom('/ranking.html?fx=dummy-rank-tanpadata' + sel('202')));

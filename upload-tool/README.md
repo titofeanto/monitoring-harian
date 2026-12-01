@@ -4,7 +4,9 @@ Tool upload + indikator status untuk update data mentah per DT. Proyek Apps Scri
 terpisah dari API baca (`../google-apps-script/Code.gs`), terpasang di Sheet PUSAT.
 
 - Web app: Execute as Me, akses Only myself. Buka URL `/exec`-nya sebagai pemilik, izinkan sekali.
-- Pilih DT, lihat chip status (merah / kuning / hijau), upload file ke kotak yang sesuai.
+- Halaman satu daftar: angka "data perlu diurus", lalu baris per jenis data (tiap hari, minggu, bulan, saat berubah). Ketuk baris, pilih file per DT, konfirmasi, baca hasil per file.
+- Bawaan hanya menampilkan yang merah atau kuning; "Semua" menampilkan seluruhnya.
+- Uji: `node --test tests/ui/upload.test.mjs` (semua pembaca file memakai file contohnya sendiri).
 - Upload menimpa tab DT yang sesuai, mengisi `CONFIG.tanggal_data` / `ngdms_tanggal_data`, dan
   membersihkan cache API 5 menit (lewat `admin=clearCache` dengan kode pusat).
 - Backup 1 generasi di tab tersembunyi `(Backup) <TAB>`; tombol Pulihkan mengembalikannya.

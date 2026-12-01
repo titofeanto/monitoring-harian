@@ -74,6 +74,7 @@ test('login: klik ganda cepat hanya satu permintaan, tombol berteks "Memeriksa k
     const st = await page.eval(`(function(){var b=document.getElementById('loginBtn');b.click();b.click();b.click();return {dis:b.disabled,txt:b.textContent};})()`);
     assert.equal(st.dis, true); assert.match(st.txt, /Memeriksa kode/);
     assert.ok(await page.waitFor("(function(){var a=document.getElementById('appScreen');return a&&!a.hidden})()", 8000), 'masuk');
-    assert.equal(reqs(sc), 1, 'satu permintaan walau diklik tiga kali');
+    // Ranking memuat kehadiran sekali setelah masuk; permintaan login tetap satu.
+    assert.equal(server.log.filter(l => l.sc === sc && /view=rank/.test(l.q)).length, 1, 'satu permintaan walau diklik tiga kali');
   } finally { await page.close(); }
 });

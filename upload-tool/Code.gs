@@ -275,7 +275,7 @@ function globalChecks_(ctx, hasilPeriodes) {
   } else if (ctx.periode < cur) {
     out.push({ level: 'amber', text: 'CONFIG periode masih ' + fmtPeriodeID_(ctx.periode) + ', bulan sekarang ' + fmtPeriodeID_(cur) + '. Ganti periode (dan hk_total) di tab CONFIG setelah hasil bulan lama disimpan.' });
     if (hasilPeriodes.indexOf(ctx.periode) < 0) {
-      out.push({ level: 'red', text: 'Hasil ' + fmtPeriodeID_(ctx.periode) + ' belum disimpan ke HASIL_PERHITUNGAN. Klik "Simpan hasil ke Sheet" di web app SEBELUM ganti periode, kalau tidak bulan itu tidak bisa direkap kuartal.' });
+      out.push({ level: 'red', text: 'Hasil ' + fmtPeriodeID_(ctx.periode) + ' belum disimpan ke HASIL_PERHITUNGAN. Klik "Simpan hasil ke Sheet" di web app sebelum ganti periode, kalau tidak bulan itu tidak bisa direkap kuartal.' });
     }
   }
   return out;
@@ -290,29 +290,29 @@ function uploadWarnings_(spec, nw, prev, ctx, newCompareIso, prevLog) {
   const prevRows = prev && prev.exists && prev.headerOk ? prev.rows : 0;
   if (spec.mode === 'replace' || spec.mode === 'raw') {
     if (prevRows >= 10 && nw.rows < prevRows * DROP_RATIO) {
-      w.push('Jumlah baris TURUN DRASTIS: ' + nw.rows + ' baris, sebelumnya ' + prevRows + '. Kemungkinan file tidak lengkap / terpotong.');
+      w.push('Jumlah baris turun lebih dari separuh: ' + nw.rows + ' baris, sebelumnya ' + prevRows + '. Kemungkinan file tidak lengkap / terpotong.');
     }
   }
   if (spec.kind === 'dms') {
     if (prev && prev.dataDate && nw.dataDate && nw.dataDate <= prev.dataDate) {
-      w.push('Tanggal data terakhir file ini (' + fmtDateID_(nw.dataDate) + ') TIDAK LEBIH BARU dari isi sebelumnya (' + fmtDateID_(prev.dataDate) + '). Kemungkinan file lama terupload lagi.');
+      w.push('Tanggal data terakhir file ini (' + fmtDateID_(nw.dataDate) + ') tidak lebih baru dari isi sebelumnya (' + fmtDateID_(prev.dataDate) + '). Kemungkinan file lama terupload lagi.');
     }
     if (nw.dataDate && ctx.periode && nw.dataDate.slice(0, 7) !== ctx.periode) {
       w.push('File berisi bulan ' + fmtPeriodeID_(nw.dataDate.slice(0, 7)) + ', sedangkan CONFIG periode ' + fmtPeriodeID_(ctx.periode) + '. Samakan dulu periode di tab CONFIG.');
     }
     if (prev && prev.sumValue > 0 && nw.sumValue !== null && nw.sumValue < prev.sumValue * DROP_RATIO && prev.dataDate && nw.dataDate && nw.dataDate.slice(0, 7) === prev.dataDate.slice(0, 7)) {
-      w.push('Total GSV TURUN DRASTIS padahal bulan sama: ' + nw.sumValue.toFixed(0) + ', sebelumnya ' + prev.sumValue.toFixed(0) + '.');
+      w.push('Total GSV turun lebih dari separuh padahal bulan sama: ' + nw.sumValue.toFixed(0) + ', sebelumnya ' + prev.sumValue.toFixed(0) + '.');
     }
     if (!nw.dataDate) w.push('Kolom tanggal (INVDate) tidak terbaca, indikator "hari ini" tidak bisa dihitung.');
   }
   if (spec.kind === 'report' && newCompareIso && prevLog && prevLog.compare && newCompareIso <= prevLog.compare) {
-    w.push('Tanggal report (' + fmtDateID_(newCompareIso) + ') TIDAK LEBIH BARU dari upload sebelumnya (' + fmtDateID_(prevLog.compare) + ').');
+    w.push('Tanggal report (' + fmtDateID_(newCompareIso) + ') tidak lebih baru dari upload sebelumnya (' + fmtDateID_(prevLog.compare) + ').');
   }
   if (spec.kind === 'periode' && ctx.periode && nw.periodes.indexOf(ctx.periode) < 0) {
     w.push('File tidak berisi periode ' + fmtPeriodeID_(ctx.periode) + ' (isi: ' + (nw.periodes.map(fmtPeriodeID_).join(', ') || '-') + '). Target bulan berjalan tetap tidak ada.');
   }
   if (nw.longNumbers > 0) {
-    w.push(nw.longNumbers + ' kode outlet tersimpan sebagai ANGKA di file sumber, digit belakangnya mungkin sudah hilang. Export ulang dengan kolom kode berformat teks.');
+    w.push(nw.longNumbers + ' kode outlet tersimpan sebagai angka di file sumber, digit belakangnya mungkin sudah hilang. Export ulang dengan kolom kode berformat teks.');
   }
   return w;
 }
@@ -353,7 +353,7 @@ function distMismatch_(rows, spec, dtKode) {
   const found = {};
   rows.slice(1).forEach(r => { const v = String(r[c] === null || r[c] === undefined ? '' : r[c]).trim(); if (v) found[v] = true; });
   const bad = Object.keys(found).filter(v => v !== String(dtKode));
-  return bad.length ? 'File ini berisi distributor ' + bad.join(', ') + ', bukan DT ' + dtKode + '. Pilih DT yang benar atau ganti file. Upload DIBATALKAN, data tidak diubah.' : '';
+  return bad.length ? 'File ini berisi distributor ' + bad.join(', ') + ', bukan DT ' + dtKode + '. Pilih DT yang benar atau ganti file. Upload dibatalkan, data tidak diubah.' : '';
 }
 
 /** "Execution Date & Time: 22/10/2026 06:05:27" di sheet mana pun -> 'yyyy-MM-dd'. */
@@ -480,7 +480,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     }
     const nw = factsFromRows_(rows, spec);
     if (nw.rows <= 0) {
-      throw new Error('Tidak ada baris data yang terbaca dari file ini (0 baris). Upload DIBATALKAN, data di tab ' + spec.key + ' tidak diubah.');
+      throw new Error('Tidak ada baris data yang terbaca dari file ini (0 baris). Upload dibatalkan, data di tab ' + spec.key + ' tidak diubah.');
     }
     const prev = readFacts_(ss, spec);
     const prevLog = readLogMap_(ss)[spec.key] || null;
@@ -695,7 +695,7 @@ function pickSheet_(sheets, spec) {
   }
   throw new Error('File yang diupload sepertinya BUKAN file untuk kotak "' + spec.label + '" atau formatnya berubah. ' +
     (best ? 'Kolom tidak ketemu: ' + best.missing.join(', ') + '. ' : 'File kosong. ') +
-    'Upload DIBATALKAN, data di tab ' + spec.key + ' tidak diubah.');
+    'Upload dibatalkan, data di tab ' + spec.key + ' tidak diubah.');
 }
 
 // ====================== TULIS KE SHEET DT ======================
@@ -967,7 +967,7 @@ function processGreatSales(base64, filename) {
 
     const warnings = gs.warnings.slice();
     if (last && last.tanggal !== today && last.rank !== null && gs.rank !== null && gs.rank > last.rank) {
-      warnings.push('Rank TURUN dari ' + last.rank + ' (' + fmtDateID_(last.tanggal) + ') ke ' + gs.rank + '.');
+      warnings.push('Rank turun dari ' + last.rank + ' (' + fmtDateID_(last.tanggal) + ') ke ' + gs.rank + '.');
     }
     return { ok: true, score: gs.score, rank: gs.rank, prevRank: last && last.tanggal !== today ? last.rank : null,
       outlets: gs.outlets.length, warnings: warnings };
@@ -1423,15 +1423,15 @@ function snapshotViaApi_(dtKode) {
 
 /** Pure. Hasil snapshotViaApi_ -> {lines:[teks], final:bool, ok:bool}. */
 function snapshotLines_(saved) {
-  if (!saved || saved.error) return { ok: false, final: false, lines: ['Rekap bulanan GAGAL disimpan: ' + (saved && saved.error || 'tidak ada jawaban') + '. Upload DMS tetap berhasil; coba tombol "Simpan rekap sekarang" di kartu Daftar toko.'] };
+  if (!saved || saved.error) return { ok: false, final: false, lines: ['Rekap bulanan gagal disimpan: ' + (saved && saved.error || 'tidak ada jawaban') + '. Upload DMS tetap berhasil; coba Simpan rekap sekarang di baris Toko monitoring.'] };
   const lines = []; let final = false;
   saved.forEach(x => {
     const nm = (x.dist_nama || x.dist_kode) + ' ' + (x.periode ? fmtPeriodeID_(x.periode) : '');
-    if (x.status === 'final') { final = true; lines.push('SUDAH DI-SAVE (FINAL): rekap ' + nm + ', data sampai ' + fmtDateID_(x.dataSampai) + (x.catatan ? '. ' + x.catatan : '')); }
+    if (x.status === 'final') { final = true; lines.push('Rekap final tersimpan: ' + nm + ', data sampai ' + fmtDateID_(x.dataSampai) + (x.catatan ? '. ' + x.catatan : '')); }
     else if (x.status === 'draft') lines.push('Rekap ' + nm + ' diperbarui sebagai draft (data sampai ' + fmtDateID_(x.dataSampai) + '). Final setelah data sampai ' + fmtDateID_(x.hariKerjaTerakhir) + ', hari kerja terakhir bulan itu.');
     else if (x.status === 'dilewati') lines.push('Rekap ' + nm + ' tidak ditimpa: yang tersimpan lebih lengkap (sampai ' + fmtDateID_(x.tersimpanSampai) + ').');
     else if (x.status === 'kosong') lines.push('Rekap ' + (x.dist_nama || x.dist_kode) + ' dilewati: DMS Extract kosong.');
-    else if (x.status === 'error') lines.push('Rekap ' + (x.dist_nama || x.dist_kode) + ' GAGAL: ' + x.error);
+    else if (x.status === 'error') lines.push('Rekap ' + (x.dist_nama || x.dist_kode) + ' gagal: ' + x.error);
   });
   return { ok: true, final: final, lines: lines };
 }
@@ -1641,7 +1641,10 @@ function getStokStatus() {
   const jl = readTextTab_(ss, JUAL_TAB, JUAL_HEADER);
   let jualAkhir = '';
   jl.forEach(r => { const n = String(r[4]).split(',').length, m = String(r[3]).split('-'), e = utcToIso_(Date.UTC(+m[0], +m[1] - 1 + n - 1, 1)).slice(0, 7); if (e > jualAkhir) jualAkhir = e; });
-  const jual = jl.length ? { level: 'green', text: jl.length + ' baris · data s.d. ' + jualAkhir } : { level: 'red', text: 'Belum pernah diupload' };
+  // Kuning bila belum memuat bulan tertutup terakhir (bulan sebelum bulan ini)
+  const tutup = utcToIso_(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 2, 1)).slice(0, 7);
+  const jual = !jl.length ? { level: 'red', text: 'Belum pernah diupload' } : jualAkhir < tutup
+    ? { level: 'amber', text: 'Data sampai ' + fmtPeriodeID_(jualAkhir) + ', closing ' + fmtPeriodeID_(tutup) + ' belum masuk' } : { level: 'green', text: 'Data sampai ' + fmtPeriodeID_(jualAkhir) };
   const hl = readTextTab_(ss, HADIR_TAB, HADIR_HEADER), hd = {};
   hl.forEach(r => { const k = String(r[0]); if (!hd[k] || String(r[2]) > hd[k]) hd[k] = String(r[2]); });
   const hadirDt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).map(x => ({ kode: x.dt_kode, nama: x.nama_dt, tgl: hd[x.dt_kode] || '' }));

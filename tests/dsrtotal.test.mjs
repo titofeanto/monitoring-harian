@@ -159,7 +159,7 @@ const M = appCtx.module.exports;
 test('9. karakterisasi: computeDsrR2g_ sama dengan buildModel di assets/app.js untuk tiap DSR dummy (dua DT)', () => {
   const ds = buildDummy({ seed: 2026 });
   const ctx = loadGs({ SpreadsheetApp: makeSpreadsheetApp(ds), globals: { Session: { getScriptTimeZone: () => 'Asia/Jayapura' } } });
-  let checked = 0;
+  let checked = 0, fokusTot = 0;
   [['D01', 'dummy-sheet-tmk'], ['D02', 'dummy-sheet-srg']].forEach(([dk, sid]) => {
     const payload = plain(ctx.getPayload_(sid));
     const ref = M.buildModel(payload);
@@ -171,11 +171,12 @@ test('9. karakterisasi: computeDsrR2g_ sama dengan buildModel di assets/app.js u
       near(x.e2e.a, d.asrt.e2eA, d.kode + ' e2eA'); near(x.e2e.t, d.asrt.e2eT, d.kode + ' e2eT'); near(x.e2s.a, d.asrt.e2sA); near(x.e2s.t, d.asrt.e2sT);
       assert.deepEqual([x.pastiLaku.ach, x.pastiLaku.tot], [d.sku.iq.pastiLaku.ach, d.sku.iq.pastiLaku.tot], d.kode + ' pasti laku');
       assert.deepEqual([x.pastiUntung.ach, x.pastiUntung.tot], [d.sku.iq.pastiUntung.ach, d.sku.iq.pastiUntung.tot], d.kode + ' pasti untung');
+      assert.deepEqual([x.fokus.ach, x.fokus.tot], [d.sku.iq.fokus.ach, d.sku.iq.fokus.tot], d.kode + ' SKU fokus'); fokusTot += x.fokus.tot;
       assert.ok(x.pastiLaku.tot + x.pastiUntung.tot > 0, 'dataset harus memuat norms');
       checked++;
     });
   });
-  assert.equal(checked, 6);
+  assert.equal(checked, 6); assert.ok(fokusTot > 0);
 });
 
 // ---------- Respons view=rank pada dataset dummy ----------
@@ -211,5 +212,5 @@ test('11. KPI R2G dan Assortment pada respons: komponen R2G ada dan Assortment m
   const t = callRank().total;
   const r = t.rows.find(x => x.kode === '102');
   assert.equal(r.kpi.asrt.tanpaData, false); assert.ok(r.kpi.asrt.target > 0 && r.kpi.asrt.lines > 0);
-  assert.deepEqual(Object.keys(r.kpi.r2g.komponen), ['ss', 'e2e', 'e2s', 'pastiUntung', 'pastiLaku']);
+  assert.deepEqual(Object.keys(r.kpi.r2g.komponen), ['ss', 'e2e', 'e2s', 'pastiUntung', 'pastiLaku', 'fokus']);
 });

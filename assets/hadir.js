@@ -9,7 +9,9 @@
   const BLS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   let DATA = null, CODE = '', DT = '', MONTH = '', VIEW = null;
-  const S = { f: 'semua' };
+  const S = { f: 'semua', view: '', open: new Set() };
+  const lebar = () => !!(window.matchMedia && window.matchMedia('(min-width:900px)').matches);
+  const viewOf = () => S.view || (lebar() ? 'tabel' : 'ringkas');
 
   async function fetchHadir(code) {
     const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
@@ -87,11 +89,10 @@
     const V = VIEW, work = V.days.filter(x => !x.libur);
     let ok = 0, bad = 0, abs = 0; V.sales.forEach(s => { ok += s.ok; bad += s.bad; abs += s.abs; });
     const tot = ok + bad + abs;
-    $('hdKpis').innerHTML =
-      '<div class="k"><b>' + V.sales.length + '</b><span>Salesman</span></div>' +
-      '<div class="k"><b>' + work.length + '</b><span>Hari kerja berjalan</span></div>' +
-      '<div class="k g"><b>' + (tot ? Math.round(ok / tot * 100) : 0) + '%</b><span>Hijau (' + ok + ' dari ' + tot + ')</span></div>' +
-      '<div class="k r"><b>' + (bad + abs) + '</b><span>Merah (' + bad + ' terlambat atau geo 0, ' + abs + ' tidak hadir)</span></div>';
+    const pc = tot ? Math.round(ok / tot * 100) : 0, sama = work.length;
+    $('hdTop').innerHTML = '<p class="st-big"><b>' + pc + '%</b><span>kunjungan pertama jam 09.00 atau lebih awal<small>' + ok + ' dari ' + tot + ' hari kerja salesman</small></span></p>' +
+      '<div class="st-bar" aria-hidden="true">' + [['ok', ok], ['bad', bad], ['abs', abs]].filter(x => x[1]).map(x => '<i class="hd-c ' + x[0] + '" style="flex-grow:' + x[1] + '"></i>').join('') + '</div>' +
+      '<dl class="hd-dl"><div><dt>Terlambat atau geo 0</dt><dd>' + bad + '</dd></div><div><dt>Tidak ada kunjungan</dt><dd>' + abs + '</dd></div><div><dt>Salesman</dt><dd>' + V.sales.length + '</dd></div><div><dt>Hari kerja</dt><dd>' + sama + '</dd></div></dl>';
     let list = V.sales.slice();
     if (S.f === 'merah') list = list.filter(s => s.bad + s.abs > 0);
     // urutan di browser pada baris yang sudah dimuat; bawaan = % hijau terendah dulu
@@ -112,9 +113,18 @@
       h += '</tr>';
     });
     h += '</tbody></table>';
-    $('hdWrap').innerHTML = list.length ? h : '<div class="empty">Tidak ada salesman yang cocok.</div>';
+    const ring = '<ul class="rk-tree hd-l">' + list.map(s => {
+      const op = S.open.has(s.id), soal = s.cs.map((c, i) => ({ c, dy: V.days[i] })).filter(x => x.c.st === 'bad' || x.c.st === 'abs');
+      return '<li><button type="button" class="hd-r" data-hd="' + esc(s.id) + '" aria-expanded="' + op + '"><span class="hd-n"><b>' + esc(s.nama || s.id) + '</b><small>' + (soal.length ? soal.length + ' hari perlu dicek' : 'Semua hari tepat waktu') + '</small></span><span class="hd-p' + (s.pct != null && s.pct < 0.7 ? ' neg' : '') + '">' + (s.pct == null ? '–' : Math.round(s.pct * 100) + '%') + '</span>' +
+        '<span class="hd-s" aria-hidden="true">' + s.cs.map((c, i) => '<i class="hd-c ' + c.st + (i && dow(V.days[i].iso) === 1 ? ' sn' : '') + '"></i>').join('') + '</span></button>' +
+        (op ? (soal.length ? '<ul class="hd-d">' + soal.map(x => '<li><span>' + HARI[dow(x.dy.iso)] + ', ' + x.dy.d + ' ' + BLS[+x.dy.iso.slice(5, 7)] + '</span><b>' + (x.c.st === 'abs' ? 'Tidak ada kunjungan' : esc(x.c.jam) + (x.c.geo0 ? ', geo 0' : ', lewat 09.00')) + '</b></li>').join('') + '</ul>' : '<p class="kt-empty">Semua hari tepat waktu</p>') : '') + '</li>';
+    }).join('') + '</ul>';
+    const tabel = viewOf() === 'tabel';
+    document.querySelectorAll('#hdView [data-view]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === viewOf())));
+    $('hdWrap').className = tabel && list.length ? 'hd-wrap' : '';
+    $('hdWrap').innerHTML = !list.length ? '<div class="empty">Tidak ada salesman yang cocok</div>' : tabel ? h : ring;
     const lib = V.days.filter(x => x.libur).map(x => x.d);
-    $('hdNote').textContent = 'Jam = kunjungan pertama yang geo code 1 hari itu (aturan sama dengan laporan nasional). "geo" = hari itu tidak ada kunjungan geo code 1, jam yang tampil kunjungan paling awal (merah). Kotak kosong merah = tidak ada kunjungan di hari kerja. Minggu tidak dihitung' +
+    $('hdNote').textContent = 'Hijau: kunjungan geo code 1 pertama jam 09.00 atau lebih awal, aturan sama dengan laporan nasional. Geo 0: hari itu tidak ada kunjungan geo code 1, jam yang tampil kunjungan paling awal. Minggu tidak dihitung' +
       (lib.length ? '; tanggal ' + lib.join(', ') + ' dianggap libur karena tidak ada kunjungan sama sekali di DT ini' : '') + '. Salesman tanpa nama: isi nama di tool upload (kartu Kehadiran).';
   }
   function renderMonths() {
@@ -175,6 +185,12 @@
     const b = e.target.closest('[data-dt]'); if (!b) return;
     DT = b.dataset.dt; document.querySelectorAll('#dtChips [data-dt]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     renderMonths(); render();
+  });
+  $('hdView').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { S.view = b.dataset.view; render(); } });
+  $('hdWrap').addEventListener('click', e => {
+    const b = e.target.closest('[data-hd]'); if (!b) return;
+    const k = b.dataset.hd; S.open.has(k) ? S.open.delete(k) : S.open.add(k); render();
+    const n = [...document.querySelectorAll('[data-hd]')].find(x => x.dataset.hd === k); if (n) n.focus({ preventScroll: true });
   });
   $('hdCsv').addEventListener('click', csv);
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); const code = $('codeInput').value.trim(); if (!code) { $('loginErr').textContent = 'Isi kode akses dulu.'; return; } $('loginErr').textContent = ''; login(code); });

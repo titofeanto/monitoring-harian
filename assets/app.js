@@ -676,20 +676,28 @@ if (typeof module !== 'undefined') {
     $('appScreen').hidden = false;
     $('loginAs').textContent = PUSAT ? `Masuk sebagai PUSAT · ${PUSAT.length} DT` : 'Masuk dengan kode akses DT';
     $('dtSec').hidden = !PUSAT;
+    pilihDariRanking();
     if (PUSAT) renderDtChips();
     renderView();
+  }
+
+  /* Halaman Ranking menitipkan salesman yang dibuka (mh_dsr): pilih DT dan salesman itu sekali, lalu hapus titipannya. */
+  function pilihDariRanking() {
+    let p = null; try { p = JSON.parse(sessionStorage.getItem('mh_dsr') || 'null'); sessionStorage.removeItem('mh_dsr'); } catch (e) { /* mode privat */ }
+    if (!p) return;
+    if (PUSAT) { const i = PUSAT.findIndex(d => d.model && (d.kode === p.dt || d.nama === p.nama)); if (i < 0) return; VIEW = i; setModel(PUSAT[i].model); }
+    const k = MODEL ? MODEL.dsrList.findIndex(d => String(d.kode) === String(p.kode)) : -1; if (k >= 0) CUR = k;
   }
 
   /* Tampilan satu DT atau gabungan semua DT (mode pusat). */
   function renderView() {
     const all = PUSAT && VIEW === 'all';
     $('dsrSec').hidden = all;
-    ['tab-sim', 'tab-fruit'].forEach(id => { $(id).hidden = all; });   // semua DT: hanya Ringkasan (per DT)
     $('saveHasilBtn').hidden = all;
     $('saveHasilMsg').hidden = true; $('saveHasilMsg').textContent = '';
     $('ovTitleTxt').textContent = all ? 'Per DT' : 'Semua DSR';
     if (all) {
-      openTab($('tab-ring'));
+      openTab(CURTAB || $('tab-ring'));   // Simulator dan Peluang per DT: openTab menampilkan pilihan DT
       renderHeaderAll();
       renderAllDt();
       return;
@@ -697,6 +705,7 @@ if (typeof module !== 'undefined') {
     renderHeader();
     renderDsrChips();
     renderAll();
+    if (CURTAB) openTab(CURTAB);
   }
 
   function renderDtChips() {
@@ -725,13 +734,15 @@ if (typeof module !== 'undefined') {
     cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   };
   const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-  /* Bungkus tiap <h2> beserta isinya jadi kartu putih bergaya aplikasi, dengan chip ikon di judul. */
+  /* Bungkus tiap <h2> beserta isinya jadi kartu lipat; buka/tutup diingat selama halaman terbuka (ganti DSR tidak menutupnya). */
+  const BUKA = {};
+  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.lk; if (k) BUKA[k] = e.target.open; }, true);
   function wrapCards(html) {
-    const pick = t => /Insentif|Total/.test(t) ? 'coin' : /Omset|Secondary|Rekap SS/.test(t) ? 'chart' : /Toko/.test(t) ? 'store' : /Assortment|Norms/.test(t) ? 'box' : 'check';
     return html.split(/(?=<h2)/).filter(Boolean).map(chunk => {
       if (!chunk.startsWith('<h2')) return chunk;
       const title = (chunk.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [, ''])[1].replace(/<[^>]+>/g, '');
-      return '<section class="card">' + chunk.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/, (m, t) => '<div class="card-head"><span class="ci">' + svg(pick(title)) + '</span><div class="ch-t"><h2>' + t + '</h2></div></div>') + '</section>';
+      const key = title.replace(/^.*: /, ''), open = key in BUKA ? BUKA[key] : /^(Omset Harian|Rincian insentif simulasi)$/.test(title);
+      return '<details class="card lipat" data-lk="' + M.esc(key) + '"' + (open ? ' open' : '') + '>' + chunk.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/, (m, t) => '<summary><h2>' + t + '</h2></summary>') + '</details>';
     }).join('');
   }
   const tone = v => !isFinite(v) ? '' : v >= 1 ? 'okc' : v >= 0.8 ? 'amb' : 'neg';
@@ -739,7 +750,7 @@ if (typeof module !== 'undefined') {
   const buRows = bu => M.BU.filter(b => bu[b] && (bu[b].t || bu[b].a)).map(b => ({ name: M.BU_LONG[b], t: bu[b].t, a: bu[b].a }));
   function dsrCard(o) {
     const ic = o.band === 'GREEN' ? ['ok', 'check'] : o.band === 'AMBER' ? ['warn', 'warn'] : o.band === 'RED' ? ['neg', 'down'] : ['plus', 'chart'];
-    const tag = o.band ? `<span class="tag ${o.band === 'GREEN' ? 'g' : o.band === 'AMBER' ? 'a' : 'r'}">${o.band}</span>` : (o.tagHtml || '');
+    const tag = o.band ? `<span class="tag ${o.band === 'GREEN' ? 'g' : o.band === 'AMBER' ? 'a' : 'r'}">${o.band.charAt(0) + o.band.slice(1).toLowerCase()}</span>` : (o.tagHtml || '');
     /* Baris cincin per KPI: persen = capaian yang sudah dihitung (ss/as/eco); angka besar = aktual; Target dan Sisa dari target yang sama. */
     const U = window.MHUtil, uid = 'dsr-' + String(o.nama).replace(/[^a-z0-9]/gi, '') + '-';
     const row = (key, label, v, a, t, f, bu) => {
@@ -771,8 +782,13 @@ if (typeof module !== 'undefined') {
     body.concat(pinned).forEach(c => list.appendChild(c));
   }
   document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select[data-sortlist]'); if (sel) applySort($(sel.dataset.sortlist)); });
-  $('ovLegend').innerHTML = window.MHUtil.stLegend();
 
+  /* Satu angka utama di atas: capaian SS, dengan garis timegone bila per DT. */
+  function ringTop(a, t, inc, n, tf) {
+    const p = t ? a / t : NaN, w = Math.max(0, Math.min(1, isFinite(p) ? p : 0)) * 100;
+    $('ringTop').innerHTML = '<p class="st-big"><b>' + (isFinite(p) ? Math.round(p * 100) + '%' : '–') + '</b><span>capaian SS<small>' + rp(a) + ' dari ' + rp(t) + (t > a ? ', kurang ' + rp(t - a) : '') + '. Insentif ' + n + ' DSR ' + M.rpFull(inc) + '.</small></span></p>' +
+      '<div class="tg-bar" role="img" aria-label="Capaian SS ' + pct(p) + (isFinite(tf) ? ', timegone ' + pct(tf) : '') + '"><i style="width:' + w.toFixed(0) + '%"></i>' + (isFinite(tf) ? '<u style="left:' + (Math.min(1, tf) * 100).toFixed(0) + '%"></u>' : '') + '</div>' + (isFinite(tf) ? '<p class="tg-l">Garis = timegone ' + pct(tf) + '</p>' : '');
+  }
   function renderHeaderAll() {
     $('dtName').textContent = 'Semua DT';
     $('dtIcon').textContent = 'ALL';
@@ -817,12 +833,9 @@ if (typeof module !== 'undefined') {
 
     const allCards = ok.flatMap(r => r.m.dsrList.map(x => { const c = M.calc(x, r.m.rules, M.zeroSim());
       return dsrCard({ nama: x.nama, band: c.band, sub: `${M.esc(r.d.nama)} · skor ${Math.round(c.score)} · ${M.rpFull(c.total)}`, ss: c.ach.ss, ssA: x.ss.aktual, ssT: x.ss.target, as: c.ach.asrt, asA: x.asrt.aktual, asT: x.asrt.target, eco: c.ach.eco, ecoA: x.eco.tx, ecoT: x.eco.pjp }); }));
-    $('ringDetail').innerHTML = `<div class="kpis">
-        <div class="kpi"><div class="l">Target SS total</div><div class="v">${rp(T.ssT)}</div><div class="s">Aktual ${rp(T.ssA)}</div></div>
-        <div class="kpi"><div class="l">Capaian SS</div><div class="v">${pct(ach(T.ssA, T.ssT))}</div><div class="s">Kurang ${rp(Math.max(0, T.ssT - T.ssA))}</div></div>
-        <div class="kpi"><div class="l">Insentif total</div><div class="v">${rp(T.inc)}</div><div class="s">${T.nDsr} DSR</div></div></div>`
-      + wrapCards(omsetHarianAllDt(ok))
-      + `<section class="card"><div class="card-head"><span class="ci">${svg('chart')}</span><div class="ch-t"><h2>Semua DSR</h2><p class="ch-s">${allCards.length} DSR dari ${ok.length} DT</p></div></div>${window.MHUtil.stLegend()}${sortBar('allDsrList')}<div class="rk-list" id="allDsrList">${allCards.join('')}</div></section>`;
+    ringTop(T.ssA, T.ssT, T.inc, T.nDsr, NaN);
+    $('ringDetail').innerHTML = wrapCards(omsetHarianAllDt(ok))
+      + `<section class="card"><div class="card-head"><div class="ch-t"><h2>Semua DSR</h2><p class="ch-s">${allCards.length} DSR dari ${ok.length} DT</p></div></div>${sortBar('allDsrList')}<div class="rk-list" id="allDsrList">${allCards.join('')}</div></section>`;
     applySort($('allDsrList'));
   }
 
@@ -911,21 +924,36 @@ if (typeof module !== 'undefined') {
     document.querySelectorAll('#dsrChips .chip').forEach(b => b.onclick = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderAll(); });
   }
 
-  /* tabs */
-  const tabs = () => [...document.querySelectorAll('#tabsNav button[aria-controls]')];
+  /* tabs: hanya item menu (.side-i). Tombol lipat kelompok menu juga punya aria-controls dan bukan tab. */
+  const tabs = () => [...document.querySelectorAll('#tabsNav .side-i[aria-controls]')];
   const HDR_SHORT = { 'tab-fruit': 'Peluang' }; /* judul header ringkas; nama panjang "Low Hanging Fruit" tetap di menu dan di dalam halaman */
+  let CURTAB = null;
   function openTab(t) {
+    CURTAB = t;
+    // Semua DT (kode pusat): Simulator dan Peluang dihitung per DT, jadi minta pilih DT dulu; menunya tetap ada
+    const perDt = !!PUSAT && VIEW === 'all' && t.id !== 'tab-ring', pd = $('pilihDt');
+    pd.hidden = !perDt;
+    if (perDt) {
+      pd.innerHTML = '<div class="st-h"><h2>Pilih DT</h2><p>' + M.esc(t.textContent.trim()) + ' dihitung per DT.</p></div><div class="pd-l">' + PUSAT.map((d, i) => '<button type="button" data-pd="' + i + '"' + (d.model ? '' : ' disabled') + '><span>' + M.esc(d.nama || d.kode) + (d.model ? '' : ' (gagal dimuat)') + '</span><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>').join('') + '</div>';
+      pd.querySelectorAll('[data-pd]').forEach(b => { b.onclick = () => document.querySelector('#dtChips .chip[data-k="' + b.dataset.pd + '"]').click(); });
+    }
     tabs().forEach(b => {
       const on = b === t;
       if (on) { b.setAttribute('aria-current', 'page'); $('greetBig').textContent = HDR_SHORT[b.id] || b.textContent.trim(); } else b.removeAttribute('aria-current');
-      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
+    renderJasper();
   }
-  document.addEventListener('click', e => { const t = e.target.closest('#tabsNav button[aria-controls]'); if (t) openTab(t); });
+  document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
   /* #sim / #fruit dari halaman lain membuka bagian itu */
   { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }
 
-  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); }
+  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); }
+  function renderJasper() {
+    if (!CURTAB || CURTAB.id !== 'tab-jas' || !MODEL || (PUSAT && VIEW === 'all')) return;
+    let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }
+    window.MHJasper.render($('p-jas'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), buka: id => { openTab($('tab-' + id)); window.scrollTo(0, 0); }, toast });
+  }
 
   /* RINGKASAN */
   function renderRingkasan() {
@@ -946,13 +974,10 @@ if (typeof module !== 'undefined') {
     showIssues(MODEL.warn, MODEL.note);
 
     /* Kartu ringkas Total DT, buat DSS lihat pencapaian total sales-nya sendiri (dasar insentif DSS). */
-    const totalDtKpis = `<div class="kpis">
-        <div class="kpi"><div class="l">Target SS DT</div><div class="v">${rp(ssT)}</div><div class="s">Aktual ${rp(ssA)}</div></div>
-        <div class="kpi"><div class="l">Capaian SS DT</div><div class="v">${pct(achOf(ssA, ssT))}</div><div class="s">Kurang ${rp(Math.max(0, ssT - ssA))}</div></div>
-        <div class="kpi"><div class="l">Insentif DSR total</div><div class="v">${rp(incT)}</div><div class="s">${MODEL.dsrList.length} DSR</div></div></div>`;
+    ringTop(ssA, ssT, incT, MODEL.dsrList.length, MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN);
 
     const d = MODEL.dsrList[CUR], base = M.calc(d, MODEL.rules, M.zeroSim());
-    $('ringDetail').innerHTML = totalDtKpis + wrapCards(omsetHarianTable(MODEL.dsrList, MODEL.lastDay, MODEL.bulan)
+    $('ringDetail').innerHTML = wrapCards(omsetHarianTable(MODEL.dsrList, MODEL.lastDay, MODEL.bulan)
       + `<h2>${M.esc(d.nama)}: insentif</h2>` + breakdownTable(d, base, base) + detailTables(d));
   }
 
@@ -1063,9 +1088,7 @@ if (typeof module !== 'undefined') {
     $('hAs').textContent = `Aktual jadi ${idn1.format(d.asrt.aktual + s.asrt)} dari ${idn1.format(d.asrt.target)} lines (${pct(sim.ach.asrt)})`;
     $('hEc').textContent = `Transaksi jadi ${Math.min(d.eco.pjp, d.eco.tx + s.eco)} dari ${d.eco.pjp} toko PJP (${pct(sim.ach.eco)})`;
     $('simKpis').innerHTML = `
-      <div class="kpi"><div class="l">Insentif sekarang</div><div class="v">${rpFullLocal(base.total)}</div><div class="s">Skor ${Math.round(base.score)} ${base.band}</div></div>
-      <div class="kpi ${diff > 0 ? 'hot' : ''}"><div class="l">Insentif simulasi (perkiraan)</div><div class="v">${rpFullLocal(sim.total)}</div><div class="s">${diff > 0 ? 'Naik ' + rpFullLocal(diff) : diff < 0 ? 'Turun ' + rpFullLocal(-diff) : 'Sama dengan sekarang'}</div></div>
-      <div class="kpi"><div class="l">Skor KPI simulasi</div><div class="v">${Math.round(sim.score)}</div><div class="s">${sim.band} · hijau mulai ${MODEL.rules.band.green}</div></div>`;
+      <p class="st-big col"><b>${rpFullLocal(sim.total)}</b><span>perkiraan insentif ${M.esc(d.nama)}<small>${diff > 0 ? 'Naik ' + rpFullLocal(diff) + ' dari ' + rpFullLocal(base.total) : diff < 0 ? 'Turun ' + rpFullLocal(-diff) + ' dari ' + rpFullLocal(base.total) : 'Sama dengan sekarang'}. Skor ${Math.round(sim.score)} ${sim.band.toLowerCase()}, sekarang ${Math.round(base.score)}, hijau mulai ${MODEL.rules.band.green}.</small></span></p>`;
     $('simBreak').innerHTML = wrapCards('<h2>Rincian insentif simulasi</h2>' + breakdownTable(d, base, sim));
     document.querySelectorAll('#steps .btn').forEach(b => { const on = s[b.dataset.id] >= +b.dataset.need; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Dicoba' : 'Coba'; });
     document.querySelectorAll('#tLines input[type=checkbox]').forEach(c => { c.checked = s.picks.has(+c.dataset.i); });
@@ -1087,10 +1110,9 @@ if (typeof module !== 'undefined') {
     });
 
     if (!d.lines.length) {
-      $('tLines').innerHTML = '<tbody><tr><td class="muted">Tidak ada SKU berinsentif yang nyaris capai untuk DSR ini.</td></tr></tbody>';
+      $('tLines').innerHTML = '<li class="empty">Tidak ada SKU berinsentif yang nyaris capai untuk DSR ini.</li>';
     } else {
-      $('tLines').innerHTML = '<thead><tr><th>Coba</th><th>Toko</th><th>SKU</th><th>Kategori</th><th class="n">Kurang (pcs)</th></tr></thead><tbody>'
-        + d.lines.slice(0, 40).map((l, i) => `<tr><td><label class="chk"><input type="checkbox" data-i="${i}" ${s.picks.has(i) ? 'checked' : ''} aria-label="Coba kejar ${M.esc(l.sku)} di ${M.esc(l.toko)}"></label></td><td class="wrap-cell">${M.esc(l.toko)}</td><td class="wrap-cell">${M.esc(l.sku)}</td><td>${M.CODE_TO_CAT[l.c]}</td><td class="n">${idn.format(l.need)}</td></tr>`).join('') + '</tbody>';
+      $('tLines').innerHTML = d.lines.slice(0, 40).map((l, i) => `<li class="bk-row"><label><input type="checkbox" class="bk-ck" data-i="${i}" ${s.picks.has(i) ? 'checked' : ''} aria-label="Coba kejar ${M.esc(l.sku)} di ${M.esc(l.toko)}"><span class="bk-i"><b>${M.esc(l.sku)}</b><small>${M.esc(l.toko)} · ${M.CODE_TO_CAT[l.c]}</small></span><span class="bk-s">kurang ${idn.format(l.need)} pcs</span></label></li>`).join('');
       document.querySelectorAll('#tLines input[type=checkbox]').forEach(c => c.onchange = () => { const i = +c.dataset.i; c.checked ? s.picks.add(i) : s.picks.delete(i); paintSim(); });
     }
 
@@ -1107,9 +1129,9 @@ if (typeof module !== 'undefined') {
     $('belumClr').hidden = !q;
     const list = q ? d.belum.filter(o => (o.toko_nama + ' ' + (o.ch || '') + ' ' + (o.pjp_hari || '')).toLowerCase().includes(q)) : d.belum;
     $('belumMeta').textContent = list.length === d.belum.length ? idn.format(d.belum.length) + ' toko' : idn.format(list.length) + ' dari ' + idn.format(d.belum.length) + ' toko';
-    $('tBelum').innerHTML = !d.belum.length ? '<tbody><tr><td class="muted">Tidak ada toko PJP yang belum transaksi untuk DSR ini.</td></tr></tbody>'
-      : !list.length ? '<tbody><tr><td class="muted">Tidak ada toko yang cocok dengan pencarian.</td></tr></tbody>'
-      : '<thead><tr><th>Toko</th><th>Hari PJP</th><th>Channel</th></tr></thead><tbody>' + list.slice(0, 100).map(o => `<tr><td class="wrap-cell">${M.esc(o.toko_nama)}</td><td>${M.esc(o.pjp_hari || '–')}</td><td class="wrap-cell">${M.esc(o.ch || '–')}</td></tr>`).join('') + '</tbody>';
+    $('tBelum').innerHTML = !d.belum.length ? '<li class="empty">Tidak ada toko PJP yang belum transaksi untuk DSR ini.</li>'
+      : !list.length ? '<li class="empty">Tidak ada toko yang cocok dengan pencarian.</li>'
+      : list.slice(0, 100).map(o => `<li class="bk-row"><div><span class="bk-i"><b>${M.esc(o.toko_nama)}</b><small>${M.esc(o.ch || '–')}</small></span><span class="bk-s">${M.esc(o.pjp_hari || '–')}</span></div></li>`).join('');
   }
   $('belumQ').addEventListener('input', e => { BELUM.q = e.target.value; renderBelum(); });
   $('belumClr').addEventListener('click', () => { BELUM.q = ''; $('belumQ').value = ''; renderBelum(); $('belumQ').focus(); });
