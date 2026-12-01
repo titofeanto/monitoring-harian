@@ -2472,7 +2472,8 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
   // Stock SKU aktif: daftar item aktif IDM (unggahan pusat) dan rata-rata jual DT per SKU (pcs/minggu) dari Januari tahun berjalan
   // sampai bulan tertutup terakhir (bulan sebelum bulan ini), dipotong ke bulan terakhir data JUAL_SKU. jualPeriode memberi rentang
   // nyata supaya halaman bisa mengingatkan bila data belum sampai closing bulan lalu.
-  const itemAktif = readObjs_(ss, PO_TABS.item).map(r => [str_(r.plu), str_(r.deskripsi), str_(r.status), str_(r.frac), str_(r.supplier), str_(r.barcode)]);
+  const itemObjs = readObjs_(ss, PO_TABS.item), itemAktif = itemObjs.map(r => [str_(r.plu), str_(r.deskripsi), str_(r.status), str_(r.frac), str_(r.supplier), str_(r.barcode)]);
+  const itemPada = itemObjs.reduce((m, r) => { const t = cellText_(r.diunggah_pada, ss, "yyyy-MM-dd'T'HH:mm:ss"); return t > m ? t : m; }, '');   // kapan daftar terakhir diganti
   const jualMgg = Object.create(null), tutupAbs = +today.slice(0, 4) * 12 + (+today.slice(5, 7)) - 2, dariAbs = Math.floor(tutupAbs / 12) * 12;
   const ym = i => Math.floor(i / 12) + '-' + (i % 12 < 9 ? '0' : '') + (i % 12 + 1);
   let jualPeriode = null;
@@ -2490,7 +2491,7 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
   }
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   const out = { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, jualMgg: jualMgg, jualPeriode: jualPeriode };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode };
   if (hal === 'stok' && itemAktif.length) { try { Object.assign(out, idmRingkasData_(ss, reg, sc, tutupAbs)); } catch (err) { out.ringkasError = String(err); } }
   return out;
 }

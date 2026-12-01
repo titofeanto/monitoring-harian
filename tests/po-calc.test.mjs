@@ -152,6 +152,17 @@ test('resolveLine: map, po, none, bedaPo', () => {
   assert.equal(mm.stokBc.B1, 10 + 24 + 3); assert.equal(mm.adaStok, true);
 });
 
+test('barkosMatch: tanpa PO + stok = email, PO tanpa stok = po_kosong, stok < 1 karton = kosong, PO terakhir', () => {
+  const d = base({ stok: [['S1', 3, 0, 0, 10], ['S2', 0, 0, 0, 10], ['S3', 0, 0, 9, 10], ['S4', 2, 0, 0, 10]], skuBc: { S1: 'B1', S2: 'B2', S3: 'B3', S4: 'B4' }, harga: [], pluMap: [['1', 'B1'], ['2', 'B2'], ['3', 'B3'], ['4', 'B4']],
+    po: [po('K', '2026-12-04', [line('2')]), po('T', '2026-11-30', [line('1')], { tgl_po: '2026-11-23' }), po('S', '2026-12-04', [line('4', { qty_ctn: 5 })])],
+    kirim: { T: { mode: 'lengkap', pada: '2026-11-28T08:00:00', lines: {} } },
+    barkos: { minggu: 47, rows: ['1', '2', '3', '4', '1'].map(p => ({ cab: 'SON', plu: p, desc: p, barcode: 'B' + p })) } });
+  const r = plain(C.barkosMatch(d, C.allocate(d, d.today)));
+  assert.deepEqual(r.map(x => x.kategori), ['email', 'po_kosong', 'stok_kosong', 'penuhi']);
+  assert.deepEqual([r[0].poLalu.no_po, r[0].poLalu.status], ['T', 'terkirim']); assert.equal(r[2].poLalu, null);
+  assert.deepEqual(r[3].po[0], { no_po: 'S', sisa: 3, cukup: false, dapat: 2, butuh: 5 }, 'stok sebagian tetap harus dipenuhi');
+});
+
 test('barkosMatch empat kategori + ringkas', () => {
   const d = base({
     stok: [['S1', 3, 0, 5, 10], ['S2', 0, 0, 0, 10]], skuBc: { S1: 'B1', S2: 'B2' }, harga: [],
@@ -165,8 +176,8 @@ test('barkosMatch empat kategori + ringkas', () => {
     ] } });
   const v = C.allocate(d, d.today);
   const r = plain(C.barkosMatch(d, v));
-  assert.equal(r[0].kategori, 'po_aktif'); assert.deepEqual(r[0].po, [{ no_po: 'A', sisa: 3, cukup: true }]); assert.equal(r[0].stokCtn, 3);
-  assert.equal(r[1].kategori, 'stok_ada'); assert.deepEqual(r[1].po, []);
+  assert.equal(r[0].kategori, 'penuhi'); assert.deepEqual(r[0].po, [{ no_po: 'A', sisa: 3, cukup: true, dapat: 2, butuh: 2 }]); assert.equal(r[0].stokCtn, 3);
+  assert.equal(r[1].kategori, 'penuhi', 'PLU lain dengan barcode sama di PO aktif'); assert.deepEqual([r[1].poLalu.no_po, r[1].poLalu.status], ['Z', 'mati']);
   assert.equal(r[2].kategori, 'stok_kosong'); assert.equal(r[2].stokCtn, 0);
   assert.equal(r[3].kategori, 'belum_map');
   const s = plain(C.ringkas(v));

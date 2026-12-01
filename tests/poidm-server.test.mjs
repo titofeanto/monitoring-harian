@@ -93,7 +93,7 @@ test('dummy: ringkas lengkap 1 kurang 1 expired 1', () => {
   assert.ok(c.lines.some(l => l.harga.status === 'po_tinggi') && c.lines.some(l => l.res.sumber === 'none'));
   assert.deepEqual(view.po.find(p => p.no_po === 'RHBQ90001').lines.map(l => l.harga.status), ['sesuai', 'sesuai']);
   const kat = C.barkosMatch(JSON.parse(JSON.stringify(resp)), view).map(x => x.kategori).sort();
-  assert.deepEqual(kat, ['belum_map', 'po_aktif', 'stok_ada', 'stok_kosong']);
+  assert.deepEqual(kat, ['belum_map', 'email', 'penuhi', 'stok_kosong']);
   for (const p of resp.po) assert.match(p.no_po, /^[A-Z0-9]{4}\d{5}$/);
 });
 

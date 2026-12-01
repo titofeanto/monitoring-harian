@@ -126,3 +126,7 @@ Permintaan pemilik:
 - **Kontribusi omzet** dari toko IDM DT (DC IDM PRISMATAMA) per brand, periode sama, dari data Dashboard Performa (GS_KAT_BULAN/MINGGU lewat respondKategori_). Kontribusi = omzet simpul / total omzet IDM. BU dan kategori menjumlah semua brandnya; baris brand hanya untuk brand yang punya PLU aktif (keputusan Claude).
 - Mapping product hierarchy: `GS_KAT_PRODUK` (ekspor ID Product Hierarchy). SKU yang belum ada di sana memakai brand HARGA_PL yang dicocokkan ke daftar brand Dashboard Performa (keputusan Claude). MASTER_PRODUK di Sheet DT hanya punya BU lama dan basepack, jadi tidak dipakai.
 - Laci menu HP meniru aplikasi Claude: halaman bergeser ke kanan, mengecil sedikit, sudut membulat dan meredup; menu diam di bawah dengan paralaks; kurva pegas iOS; getar saat geseran melewati setengah dan saat menu dibuka/ditutup (Android: vibrate; iPhone Safari 18+: saklar tersembunyi).
+
+## Tambahan 2026-12-02: Barkos menyambung PO
+
+Tiap barkos masuk satu tindakan: `penuhi` (PO aktif + stok kebagian), `email` (tanpa PO, stok >= 1 karton), `po_kosong` (PO ada, stok habis atau terpakai PO lain), `stok_kosong`, `belum_map`. PO dicocokkan lewat PLU atau barcode yang sama. PO Monitoring menampilkan kartu Segera penuhi, tanda di kartu dan baris PO, chip Barkos, serta tanda di dialog kirim sebagian. Email pengajuan (AAM, atau HO dan MD IDM) hanya disusun: salin, buka di aplikasi email, Excel; tidak dikirim otomatis. SKU yang PO-nya terkirim <= 7 hari tidak dicentang bawaan (keputusan Claude).

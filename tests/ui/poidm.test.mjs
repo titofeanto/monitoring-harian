@@ -249,9 +249,9 @@ test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { ski
     assert.ok(!/id="__errs"/.test(h));
     assert.equal((h.match(/<div class="bt-c/g) || []).length, 12);
     assert.equal((h.match(/<div class="bt-c over"/g) || []).length, 3, 'W39, W42, W46 di atas 5'); assert.match(text(h), /3 dari 12 minggu di atas target/);
-    assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /Minggu ini 4 barkos/);
-    const seg = /<section class="card bk-seg"[\s\S]*?<\/section>/.exec(h);
-    assert.ok(seg, 'kartu Segera penuhi');
+    assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /4 barkos W47/);
+    const seg = /<section class="card st-rk bk-seg"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(seg, 'kartu Segera penuhi'); assert.match(seg[0], /data-act="po-go" data-no="RHBQ90002"/);
     assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
     assert.match(seg[0], /data-act="bk-salin"/);
   } finally { srv.close(); }
@@ -263,6 +263,28 @@ test('Stock SKU aktif: kode pusat melihat Update SKU Aktif kecil di kartu atas',
   const srv = await startServer(8861, 'light');
   try {
     const h = await dom(8861, '/idm-stok.html?fx=tmp-stok-pusat'), atas = /<section class="card st-top">[\s\S]*?<\/section>/.exec(h)[0];
-    assert.match(atas, /id="poItemBtn"[\s\S]*Update SKU Aktif/); assert.ok(!/data-fold="item"/.test(h), 'kartu besar di bawah tidak ada lagi');
+    assert.match(atas, /data-act="item-buka"[\s\S]*Update SKU Aktif/); assert.ok(!/id="poItemBtn"/.test(atas), 'pilih file belum tampil sebelum diketuk');
+    const b = await dom(8861, '/idm-stok.html?fx=tmp-stok-pusat' + click('[data-act="item-buka"]'));
+    assert.match(text(b), /Terakhir diupdate 1 Des 2026, pukul 21\.30\. 7 PLU, 6 status Y\./); assert.match(b, /id="poItemBtn"/); assert.match(text(b), /Batal/);
+    const c = await dom(8861, '/idm-stok.html?fx=tmp-stok-pusat' + click('[data-act="item-buka"]|[data-act="item-x"]'));
+    assert.ok(!/id="poItemBtn"/.test(c) && /data-act="item-buka"/.test(c), 'Batal menutup panel');
   } finally { srv.close(); fs.rmSync(f, { force: true }); }
+});
+
+test('Barkos menyambung PO: email pengajuan (AAM / HO), centang; PO Monitoring menandai PO dan chip Barkos; tautan membuka kartu PO', { skip }, async () => {
+  const srv = await startServer(8863, 'light');
+  try {
+    const U = '/idm-barkos.html?fx=dummy-poidm-stok';
+    let h = await dom(8863, U), em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0];
+    assert.match(text(em), /1 SKU barkos stok DT ready, PO belum ada/); assert.match(text(em), /Yth\. Bapak\/Ibu AAM/); assert.match(text(em), /Barang dummy stok ada, PLU 20000004/); assert.match(text(em), /Salin email \(1 SKU\)/);
+    assert.match(em, /href="mailto:\?subject=Permohonan%20PO/);
+    h = await dom(8863, U + click('[data-emk="ho"]')); assert.match(text(h), /Yth\. Bapak\/Ibu HO dan MD IDM/);
+    h = await dom(8863, U + click('.bk-ck')); em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0]; assert.match(text(em), /Salin email \(0 SKU\)/); assert.match(em, /data-act="em-salin" disabled/);
+    h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok');
+    assert.match(text(h), /1 SKU barkos W47 ada di 1 PO aktif dan stok DT ready/); assert.match(h, /<span class="tag r">1 barkos<\/span>/);
+    h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok' + click('[data-f="barkos"]')); assert.equal(cards(h), 1);
+    h = await dom(8863, U + click('[data-act="po-go"]'), 12000);
+    assert.match(h, /data-hal="po"/); assert.match(h, /class="rk po-card open" data-no="RHBQ90002"/); assert.match(text(h), /Barkos W47, stok ready, berulang 3×/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
 });

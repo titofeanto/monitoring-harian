@@ -7,8 +7,8 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
-  let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], TREN = null, CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
+  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
+  let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], BKP = {}, TREN = null, CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
   const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -85,12 +85,13 @@
     HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW); RJ = C.rekapJenis(VIEW);
     BK = DATA.barkos ? C.barkosMatch(DATA, VIEW) : [];
     STK = HAL === 'stok' ? C.stokAktif(DATA) : [];
-    TREN = HAL === 'barkos' ? C.barkosTren(DATA) : null;
+    TREN = HAL === 'stok' ? null : C.barkosTren(DATA);
+    BKP = {}; BK.filter(r => r.kategori === 'penuhi').forEach(r => r.po.forEach(x => { if (x.dapat > 0) (BKP[x.no_po] = BKP[x.no_po] || {})[r.plu] = true; }));
     VIEW.po.sort((a, b) => (RANK[a.status] || 0) - (RANK[b.status] || 0) || (a.aktif ? (a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1 : a.tgl_po < b.tgl_po ? -1 : 1) : (a.tgl_expired > b.tgl_expired ? -1 : 1)));
   }
   const FILTERS = [
     ['semua', 'Semua', () => true], ['lengkap', 'Lengkap', p => p.status === 'lengkap'], ['kurang', 'Kurang', p => p.status === 'kurang'],
-    ['harga', 'Harga beda', p => p.status !== 'terkirim' && p.hargaBeda > 0], ['h6', 'H+6', p => p.aktif && p.flags.h6],
+    ['harga', 'Harga beda', p => p.status !== 'terkirim' && p.hargaBeda > 0], ['h6', 'H+6', p => p.aktif && p.flags.h6], ['barkos', 'Barkos', p => !!BKP[p.no_po]],
     ['expired', 'PO Mati', p => p.status === 'expired_belum'], ['kosong', 'Tidak terpenuhi', p => p.status === 'mati_kosong'], ['kirim', 'Sudah kirim', p => p.status === 'terkirim'],
   ];
   const fOf = k => (FILTERS.find(f => f[0] === k) || FILTERS[0])[2];
@@ -160,7 +161,8 @@
   const editTag = p => p.kirim && p.kirim.edit > 0 ? ' <span class="tag a">Diedit ' + p.kirim.edit + 'x</span>' : '';
   function poTag(p) {
     const jt = p.jenis === 'reguler' ? '' : '<span class="tag ' + (p.jenis === 'cek' ? 'a' : 'b') + '">' + (p.jenis === 'cek' ? 'Cek jenis' : JN[p.jenis]) + '</span> ';
-    return jt + poTag0(p);
+    const bn = BKP[p.no_po] ? Object.keys(BKP[p.no_po]).length : 0;
+    return (bn ? '<span class="tag r">' + bn + ' barkos</span> ' : '') + jt + poTag0(p);
   }
   function poTag0(p) {
     if (p.status === 'terkirim') return '<span class="tag g">Terkirim</span>' + editTag(p);
@@ -177,6 +179,7 @@
   function lineHtml(p, l) {
     const nu = l.res.sumber === 'non_uli', none = l.res.sumber === 'none' || nu, bcs = l.res.barcodes.length ? l.res.barcodes.join(', ') : (l.barcode_po || '–');
     const src = l.res.sumber === 'po' ? '<span class="tag a">dari PO, belum ada di mapping</span>' : l.res.bedaPo ? '<span class="tag a">barcode mapping beda dengan PO (' + esc(l.barcode_po) + ')</span>' : '';
+    const bk = BKP[p.no_po] && BKP[p.no_po][l.plu] ? '<span class="tag r">Barkos W' + DATA.barkos.minggu + ', stok ready' + (ulangTxt(l.plu) ? ', ' + ulangTxt(l.plu).toLowerCase() : '') + '</span>' : '';
     let dapat = '–';
     if (!none && p.status === 'terkirim') {   // qty kirim tersimpan per PLU: isi baris pertama sampai penuh, sisanya ke baris berikut
       const q = p.kirim.lines && p.kirim.lines[l.plu];
@@ -189,7 +192,7 @@
       : h.status === 'tidak_ada' ? '<span class="tag a">Harga beda</span> <span class="po-k">harga DT tidak ada</span>'
       : '<span class="tag ' + (h.status === 'po_rendah' ? 'r' : 'a') + '">Harga beda</span> <span class="po-k">' + (h.status === 'po_rendah' ? 'PO lebih rendah ' : 'PO lebih tinggi ') + rp(Math.abs(h.selisih)) + (h.sku ? ', SKU ' + esc(h.sku) : '') + '</span>';
     const kurang = !none && p.aktif && l.kurangCtn > 0 && p.status !== 'stok_kosong_data';
-    return '<li class="po-ln' + (none ? ' none' : '') + '"><div class="po-ln-h"><b>' + esc(l.nama) + '</b><span class="po-k">PLU ' + esc(l.plu) + ' · Barcode ' + esc(bcs) + ' · isi ' + nf(l.isi) + '</span>' + (src ? '<span class="po-tags">' + src + '</span>' : '') + '</div>' +
+    return '<li class="po-ln' + (none ? ' none' : '') + '"><div class="po-ln-h"><b>' + esc(l.nama) + '</b><span class="po-k">PLU ' + esc(l.plu) + ' · Barcode ' + esc(bcs) + ' · isi ' + nf(l.isi) + '</span>' + (src || bk ? '<span class="po-tags">' + bk + src + '</span>' : '') + '</div>' +
       '<div class="rk-s four po-ln-s"><div><small>Qty PO</small><b>' + nf(l.qty_ctn) + '</b><em>karton</em></div>' +
       '<div class="' + (kurang ? 'neg' : '') + '"><small>Terpenuhi</small><b>' + dapat + '</b><em>' + (kurang ? 'kurang ' + nf(l.kurangCtn) + ' ctn' : p.status === 'terkirim' ? 'dikirim' : dapat === '–' ? 'tidak dihitung' : 'dari stok') + '</em></div>' +
       '<div><small>HRG SAT</small><b>' + nf(l.hrg_sat) + '</b><em>per karton</em></div>' +
@@ -432,7 +435,7 @@
   function pPo() {
     const s = SUM, nostok = DATA.stokTanggal ? '' : '<p class="notice">Stok gudang DT belum ada. Kelengkapan PO belum bisa dihitung sampai stok harian diunggah di aplikasi SBA.</p>';
     const ringkas = [s.aktif + ' aktif', s.lengkap + ' lengkap', s.kurang ? '<b class="neg">' + s.kurang + ' kurang</b>' : '0 kurang', s.expiredBelum ? '<b class="neg">' + s.expiredBelum + ' PO Mati</b>' : ''].filter(Boolean).join(' · ');
-    return h3Html() + nostok + jenisHtml() +
+    return h3Html() + nostok + penuhiHtml() + jenisHtml() +
       fold('sum', 'Ringkasan PO', ringkas, '<p class="po-k">' + esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '') + '</p>' + sumHtml() +
         '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
       rekapHtml() +
@@ -441,11 +444,9 @@
   }
 
   /* ---------- tab Barkos ---------- */
-  const BK_CAT = [['po_aktif', 'Ada PO aktif', 'Bila stok cukup, PO terlewat dan harus segera dikirim.'], ['stok_ada', 'Tidak ada PO, stok DT ada', 'Peluang: tindak lanjuti ke IDM atau salesman.'],
-    ['stok_kosong', 'Tidak ada PO, stok DT kosong', 'Masalah suplai.'], ['belum_map', 'Belum dipetakan', 'PLU belum ada di mapping. Minta konfirmasi pemilik.']];
   function bkUpHtml() {
     const b = S.bk, busy = S.busy === 'bk';
-    let h = '<div class="po-up"><button type="button" class="btn ic" id="poBkBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Pilih file Barkos (xlsx)</button></div>' + msgHtml('bk');
+    let h = msgHtml('bk');
     if (b && b.res) {
       h += '<div class="po-res"><p class="po-msg" role="status">' + b.res.rows.length + ' baris SON dari sheet "' + esc(b.res.sheet) + '" (' + esc(b.name) + ').' + (b.drop ? ' ' + b.drop + ' baris tanpa PLU 8 digit dilewati.' : '') + '</p>' +
         (b.res.sheets.length > 1 ? '<label class="po-f" for="poBkSel"><span>Sheet</span><select id="poBkSel">' + b.res.sheets.map(n => '<option' + (n === b.res.sheet ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>' : '') +
@@ -453,55 +454,103 @@
     }
     return h;
   }
-  /* Barkos: tren mingguan (target pemilik maks 5 per minggu), kartu "Segera penuhi" (barkos yang punya PO aktif),
-     dan sorotan PLU yang muncul 3 minggu atau lebih dalam 12 minggu riwayat. */
+  /* ---------- Barkos: tindakan, email, tren ---------- */
+  // Tiap barkos masuk satu tindakan (C.barkosMatch): PO ada + stok ready = penuhi; tanpa PO + stok ready = email pengajuan PO.
+  const BK_ACT = { penuhi: ['Segera penuhi', 'PO ada, stok DT ready'], email: ['Ajukan PO', 'stok DT ready, PO belum ada'], po_kosong: ['Stok belum cukup', 'PO ada, stok DT habis atau terpakai PO lain'],
+    stok_kosong: ['Stok DT kosong', 'PO belum ada, perlu suplai'], belum_map: ['Belum dipetakan', 'PLU belum ada di PLU mapping'] };
+  const BK_URUT = Object.keys(BK_ACT);
+  const bkUli = () => BK.filter(r => r.kategori !== 'non_uli');
   const ulangOf = plu => (TREN && TREN.ulang[plu]) || 0;
-  const ulangTag = plu => { const n = ulangOf(plu); return TREN && n >= TREN.batasUlang ? '<span class="bk-ul">Berulang ' + n + '×</span>' : ''; };
+  const ulangTxt = plu => TREN && ulangOf(plu) >= TREN.batasUlang ? 'Berulang ' + ulangOf(plu) + '×' : '';
   const minSisa = r => r.po.length ? Math.min(...r.po.map(x => x.sisa)) : 99;
-  const bkSort = rows => rows.slice().sort((a, b) => ulangOf(b.plu) - ulangOf(a.plu) || minSisa(a) - minSisa(b) || (a.plu < b.plu ? -1 : 1));
-  const poPt = r => r.po.length ? r.po.map(x => '<span class="po-pt"><b>' + esc(x.no_po) + '</b> ' + (x.sisa <= 0 ? 'hari terakhir' : 'sisa ' + x.sisa + ' hari') + ' · <span class="' + (x.cukup ? 'ok' : 'neg') + '">' + (x.cukup ? 'stok cukup' : 'stok kurang') + '</span></span>').join('') : '<span class="muted">–</span>';
+  const bkSort = rows => rows.slice().sort((a, b) => ulangOf(b.plu) - ulangOf(a.plu) || minSisa(a) - minSisa(b) || b.stokCtn - a.stokCtn || (a.plu < b.plu ? -1 : 1));
+  const bkOf = k => bkSort(BK.filter(r => r.kategori === k));
+  const sisaPo = n => n <= 0 ? 'hari terakhir' : 'sisa ' + n + ' hari';
+  const PO_LALU = { terkirim: 'terkirim', mati: 'mati tidak terkirim', kosong: 'tidak terpenuhi' };
+  const laluTxt = r => r.poLalu ? tgl(r.poLalu.tgl_po) + ', ' + PO_LALU[r.poLalu.status] : 'tidak ada 60 hari terakhir';
+  /* Satu baris barkos. cek = kotak centang email; tombol PO membuka kartu PO di PO Monitoring. */
+  function bkRow(r, cek) {
+    const k = esc(r.plu), u = ulangTxt(r.plu), sub = ['PLU ' + k, r.lama != null ? nf(r.lama) + ' hari tidak dikirim' : '', cek ? 'PO terakhir ' + laluTxt(r) : '', r.kategori === 'po_kosong' && r.stokCtn > 0 ? 'stok terpakai PO lain' : ''].filter(Boolean).join(' · ');
+    const isi = '<span class="bk-i"><b>' + esc(r.desc) + '</b><small>' + sub + (u ? ' · <em>' + u + '</em>' : '') + '</small></span><span class="bk-s">' + (r.kategori === 'belum_map' ? '–' : nf(r.stokCtn) + ' ctn') + '</span>';
+    return '<li class="bk-row">' + (cek ? '<label><input type="checkbox" class="bk-ck" value="' + k + '"' + (emOk(r) ? ' checked' : '') + '>' + isi + '</label>' : '<div>' + isi + '</div>') +
+      (r.po.length ? '<div class="bk-po">' + r.po.map(x => '<button type="button" data-act="' + (HAL === 'po' ? 'buka' : 'po-go') + '" data-no="' + esc(x.no_po) + '"><span><b>' + esc(x.no_po) + '</b><small>' + sisaPo(x.sisa) + '</small></span><span class="' + (x.cukup ? 'ok' : 'neg') + '">' + (x.cukup ? 'cukup ' + nf(x.butuh) + ' ctn' : nf(x.dapat) + ' dari ' + nf(x.butuh) + ' ctn') + '</span><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>').join('') + '</div>' : '') + '</li>';
+  }
+  const bkList = (rows, cek) => '<ul class="bk-list">' + rows.map(r => bkRow(r, cek)).join('') + '</ul>';
+
+  /* Kartu "Segera penuhi": sama di halaman Barkos dan PO Monitoring. Di PO Monitoring hanya muncul bila ada isinya. */
+  function penuhiHtml() {
+    const rows = bkOf('penuhi'), po = new Set(); rows.forEach(r => r.po.forEach(x => po.add(x.no_po)));
+    if (HAL === 'po' && !rows.length) return '';
+    return '<section class="card st-rk bk-seg"><div class="st-h bk-h"><div><h2>Segera penuhi</h2><p>' + (rows.length ? rows.length + ' SKU barkos W' + DATA.barkos.minggu + ' ada di ' + po.size + ' PO aktif dan stok DT ready' : 'Tidak ada barkos yang punya PO aktif dan stok DT ready') + '</p></div>' +
+      (rows.length ? '<button type="button" class="btn plain sm ic" data-act="bk-salin">' + svg('copy') + 'Salin</button>' : '') + '</div>' + (rows.length ? bkList(rows) : '') + '</section>';
+  }
+  function bkFuTxt() {
+    const seg = bkOf('penuhi'), L = ['Segera penuhi, barkos W' + DATA.barkos.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode) + ' (' + seg.length + ' SKU, stok per ' + tgl(DATA.stokTanggal, 1) + '):'];
+    seg.forEach(r => L.push('- ' + r.desc + ' (PLU ' + r.plu + '): ' + r.po.map(x => 'PO ' + x.no_po + ' ' + sisaPo(x.sisa) + ', ' + (x.cukup ? 'stok cukup ' + nf(x.butuh) + ' ctn' : 'stok ' + nf(x.dapat) + ' dari ' + nf(x.butuh) + ' ctn')).join('; ') + (ulangTxt(r.plu) ? '. ' + ulangTxt(r.plu) : '')));
+    return L.join('\n');
+  }
+
+  /* Email pengajuan PO. Bawaan: semua SKU kecuali yang PO-nya baru dikirim <= 7 hari (barang mungkin masih di jalan). Tidak ada yang dikirim otomatis. */
+  const baruKirim = r => !!r.poLalu && r.poLalu.status === 'terkirim' && r.poLalu.pada && Math.round((Date.parse(DATA.today) - Date.parse(String(r.poLalu.pada).slice(0, 10))) / 86400000) <= 7;
+  const emOk = r => r.plu in S.em ? S.em[r.plu] : !baruKirim(r);
+  const emRows = () => bkOf('email').filter(emOk);
+  function emSubj() { return 'Permohonan PO SKU barkos W' + DATA.barkos.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode) + ', stok DT ready ' + emRows().length + ' SKU'; }
+  const emBuka = () => S.emk === 'aam' ? ['Yth. Bapak/Ibu AAM,', 'mohon bantuan menindaklanjuti ke HO dan MD IDM agar PO diterbitkan.'] : ['Yth. Bapak/Ibu HO dan MD IDM,', 'mohon bantuan penerbitan PO untuk SKU tersebut.'];
+  const emIntro = () => 'Berikut SKU barkos W' + DATA.barkos.minggu + ' cabang ' + ((DATA.barkos.rows[0] || {}).cab || 'SON') + ' yang stoknya tersedia di DT ' + (DATA.dt.nama || DATA.dt.kode) + ' (stok per ' + tgl(DATA.stokTanggal, 1) + '), tetapi belum ada PO aktif per ' + tgl(DATA.today, 1) + '. Untuk itu, ' + emBuka()[1];
+  function emTxt() {
+    return [emBuka()[0], '', emIntro(), ''].concat(emRows().map((r, i) => (i + 1) + '. ' + r.desc + ', PLU ' + r.plu + (r.barcode ? ', barcode ' + r.barcode : '') + '. Stok DT ' + nf(r.stokCtn) + ' karton' + (ulangOf(r.plu) > 1 ? ', barkos ' + ulangOf(r.plu) + ' minggu' : '') + ', PO terakhir ' + laluTxt(r) + '.')).concat(['', 'Terima kasih.']).join('\n');
+  }
+  function emHtml() {
+    const td = (v, r) => '<td style="border:1px solid #999;padding:4px 8px' + (r ? ';text-align:right' : '') + '">' + esc(v) + '</td>', p = t => '<p>' + esc(t) + '</p>';
+    return p(emBuka()[0]) + p(emIntro()) + '<table style="border-collapse:collapse;font-size:13px"><tr>' + ['No', 'PLU', 'Nama barang', 'Barcode', 'Stok DT (karton)', 'Barkos (minggu)', 'PO terakhir'].map(h => '<th style="border:1px solid #999;padding:4px 8px;text-align:left;background:#eee">' + h + '</th>').join('') + '</tr>' +
+      emRows().map((r, i) => '<tr>' + td(i + 1, 1) + td(r.plu) + td(r.desc) + td(r.barcode || '') + td(nf(r.stokCtn), 1) + td(Math.max(1, ulangOf(r.plu)), 1) + td(laluTxt(r)) + '</tr>').join('') + '</table>' + p('Terima kasih.');
+  }
+  async function emSalin() {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([emHtml()], { type: 'text/html' }), 'text/plain': new Blob([emTxt()], { type: 'text/plain' }) })]); toast('Isi email disalin, tempel di email'); }
+    catch (e) { salin(emTxt()); }
+  }
+  const emMail = () => 'mailto:?subject=' + encodeURIComponent(emSubj()) + '&body=' + encodeURIComponent(emTxt());
+  const emExcel = () => unduh('Pengajuan-PO-Barkos-W' + DATA.barkos.minggu, [['Pengajuan PO', [['No', 'PLU', 'Nama barang', 'Barcode', 'Stok DT (karton)', 'Barkos (minggu)', 'PO terakhir', 'Remarks CF']].concat(emRows().map((r, i) => [i + 1, r.plu, r.desc, r.barcode || '', r.stokCtn, Math.max(1, ulangOf(r.plu)), laluTxt(r), r.remarks_cf || ''])), [5, 10, 48, 16, 14, 14, 28, 30]]]);
+  /* "PO belum ada" hanya benar bila PO terbaru sudah diunggah: ingatkan kalau belum ada unggahan hari ini/kemarin atau tidak ada PO aktif. */
+  function poBaruHtml() {
+    const up = VIEW.po.reduce((m, p) => p.diunggah_pada > m ? p.diunggah_pada : m, ''), tb = VIEW.po.reduce((m, p) => poDay(p) > m ? poDay(p) : m, ''), hari = up ? Math.round((Date.parse(DATA.today) - Date.parse(up.slice(0, 10))) / 86400000) : 99, akt = VIEW.po.filter(p => p.aktif).length;
+    if (hari <= 1 && akt) return '';
+    return '<p class="st-ingat" role="note">' + svg('clock') + '<span>' + (up ? 'PO terakhir diunggah ' + tgl(up) + ', terbit terbaru ' + tgl(tb) + (akt ? '' : ', dan tidak ada PO yang masih aktif') : 'Belum ada PO yang diunggah') + '. Unggah zip PO terbaru dulu sebelum mengirim email, supaya tidak meminta PO yang sebenarnya sudah terbit.</span></p>';
+  }
+  function emRender() { const l = $('bkEm'); if (l) l.outerHTML = emailHtml(); }
+  function emailHtml() {
+    const all = bkOf('email'), n = emRows().length, dis = n ? '' : ' disabled';
+    if (!all.length) return '<section class="card st-rk"><div class="st-h"><h2>Ajukan PO lewat email</h2><p>Tidak ada barkos yang stoknya ready tanpa PO</p></div></section>';
+    return '<section class="card st-rk bk-em" id="bkEm"><div class="st-h"><h2>Ajukan PO lewat email</h2><p>' + all.length + ' SKU barkos stok DT ready, PO belum ada</p></div>' +
+      poBaruHtml() + '<div class="st-seg two" role="group" aria-label="Tujuan email">' + [['aam', 'Ke AAM'], ['ho', 'Ke HO dan MD IDM']].map(x => '<button type="button" data-emk="' + x[0] + '" aria-pressed="' + (S.emk === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+      bkList(all, true) + (all.some(baruKirim) ? '<p class="st-now">SKU yang PO-nya terkirim 7 hari terakhir tidak dicentang, karena barang mungkin masih di jalan.</p>' : '') +
+      '<details class="how bk-pv"' + (S.emp ? ' open' : '') + '><summary>Lihat isi email</summary><p class="bk-sb">' + esc(emSubj()) + '</p><p class="bk-bd">' + esc(emTxt()) + '</p></details>' +
+      '<div class="bk-act"><button type="button" class="btn" data-act="em-salin"' + dis + '>Salin email (' + n + ' SKU)</button><a class="btn plain' + (n ? '' : ' off') + '" href="' + esc(n ? emMail() : '#') + '">Buka di email</a><button type="button" class="btn plain" data-act="em-x"' + dis + '>Excel</button></div></section>';
+  }
   function trenHtml() {
     const w = TREN.minggu;
     if (!w.length) return '';
     const max = Math.max(TREN.target + 1, ...w.map(x => x.n)), last = w[w.length - 1], over = w.filter(x => x.lebih).length;
     const lbl = 'Jumlah barkos per minggu: ' + w.map(x => 'W' + x.minggu + ' ' + x.n).join(', ') + '. Target paling banyak ' + TREN.target + '.';
-    return '<section class="card">' + head('Tren barkos mingguan', w.length + ' minggu terakhir · target maks ' + TREN.target) +
-      '<p class="bk-tsum">Minggu ini <b class="' + (last.lebih ? 'neg' : 'ok') + '">' + last.n + ' barkos</b>' + (last.lebih ? ', ' + (last.n - TREN.target) + ' di atas target' : ', sesuai target') + '. ' + over + ' dari ' + w.length + ' minggu di atas target.</p>' +
+    return '<section class="card st-rk"><div class="st-h"><h2>Tren barkos</h2><p>' + over + ' dari ' + w.length + ' minggu di atas target ' + TREN.target + '</p></div>' +
       '<p class="bt-lg" aria-hidden="true"><i></i>Target ' + TREN.target + ' barkos per minggu</p><div class="bt" role="img" aria-label="' + esc(lbl) + '"><div class="bt-plot"><div class="bt-tgt" style="bottom:' + (TREN.target / max * 100) + '%"></div>' +
-      w.map(x => '<div class="bt-c' + (x.lebih ? ' over' : '') + '"><span class="bt-v">' + x.n + '</span><i style="height:' + (x.n / max * 100) + '%"></i></div>').join('') + '</div>' +
+      w.map(x => '<div class="bt-c' + (x.lebih ? ' over' : '') + (x === last ? ' last' : '') + '"><span class="bt-v">' + x.n + '</span><i style="height:' + (x.n / max * 100) + '%"></i></div>').join('') + '</div>' +
       '<div class="bt-x" aria-hidden="true">' + w.map(x => '<span><i>W</i>' + x.minggu + '</span>').join('') + '</div></div></section>';
   }
-  function bkTable(rows, k, lama) {
-    return '<div class="scroll" tabindex="0" role="region" aria-label="Tabel barkos, dapat digeser"><table class="po-tb"><thead><tr><th scope="col">Barang</th><th scope="col" class="n">Stok DT</th><th scope="col">PO terkait</th><th scope="col">Remarks CF</th>' + (lama ? '<th scope="col" class="n">Lama tidak kirim</th>' : '') + '</tr></thead><tbody>' +
-      rows.map(r => '<tr' + (ulangOf(r.plu) >= TREN.batasUlang ? ' class="bk-rep"' : '') + '><td class="wrap-cell"><b>' + esc(r.desc) + '</b><small>PLU ' + esc(r.plu) + (r.barcode ? ' · ' + esc(r.barcode) : '') + '</small>' + ulangTag(r.plu) + '</td>' + '<td class="n">' + (k === 'belum_map' ? '–' : nf(r.stokCtn) + ' ctn') + '</td><td class="wrap-cell">' + poPt(r) + '</td>' +
-        '<td class="wrap-cell">' + esc(r.remarks_cf || '–') + '</td>' + (lama ? '<td class="n">' + (r.lama == null ? '–' : nf(r.lama) + ' hari') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>';
-  }
-  function bkFuTxt() {
-    const bk = DATA.barkos, uli = BK.filter(r => r.kategori !== 'non_uli'), seg = bkSort(uli.filter(r => r.kategori === 'po_aktif'));
-    const rep = bkSort(uli.filter(r => ulangOf(r.plu) >= TREN.batasUlang));
-    const L = ['Barkos W' + bk.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode) + ': ' + uli.length + ' barang (target maks ' + TREN.target + ').'];
-    L.push('', 'Segera penuhi, sudah ada PO aktif (' + seg.length + '):');
-    if (!seg.length) L.push('- Tidak ada.');
-    seg.forEach(r => L.push('- ' + r.desc + ' (PLU ' + r.plu + '): ' + r.po.map(x => 'PO ' + x.no_po + ' ' + (x.sisa <= 0 ? 'hari terakhir' : 'sisa ' + x.sisa + ' hari') + ', ' + (x.cukup ? 'stok cukup' : 'stok kurang')).join('; ') + (ulangOf(r.plu) >= TREN.batasUlang ? '. Berulang ' + ulangOf(r.plu) + 'x' : '')));
-    L.push('', 'Barkos berulang ' + TREN.batasUlang + 'x atau lebih dalam ' + TREN.minggu.length + ' minggu (' + rep.length + '):');
-    if (!rep.length) L.push('- Tidak ada.');
-    rep.forEach(r => L.push('- ' + r.desc + ' (PLU ' + r.plu + '): ' + ulangOf(r.plu) + 'x, ' + (BK_CAT.find(c => c[0] === r.kategori) || ['', 'Non ULI'])[1].toLowerCase()));
-    return L.join('\n');
+  function bkSisaHtml() {
+    return ['po_kosong', 'stok_kosong', 'belum_map'].map(k => { const rows = bkOf(k), o = !!S.go['b:' + k]; if (!rows.length) return '';
+      return '<div class="st-g k-' + k + '"><button type="button" class="st-gh" data-sg="b:' + k + '" aria-expanded="' + o + '"><i class="st-dot"></i><span><b>' + BK_ACT[k][0] + '</b><small>' + BK_ACT[k][1] + '</small></span><em>' + rows.length + '</em><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' + (o ? bkList(rows) : '') + '</div>';
+    }).join('');
   }
   function pBarkos() {
-    const bk = DATA.barkos, lama = BK.some(r => r.lama != null);
-    const up = '<section class="card">' + head('Report Barkos', bk ? 'Minggu ' + bk.minggu + ' · ' + BK.length + ' barang SON' : 'Belum ada report') +
-      '<p class="hint">Unggah file Feedback Barkos tiap Senin. Sheet dengan nomor minggu terbesar dipakai, kecuali Anda memilih sheet lain. Minggu yang sama ditimpa.</p>' + bkUpHtml() + '</section>';
-    if (!bk || !BK.length) return trenHtml() + up + '<div class="card"><p class="empty">Belum ada report Barkos. Unggah file xlsx Feedback Barkos.</p></div>';
-    const seg = bkSort(BK.filter(r => r.kategori === 'po_aktif')), nRep = BK.filter(r => r.kategori !== 'non_uli' && ulangOf(r.plu) >= TREN.batasUlang).length;
-    let h = trenHtml() + '<section class="card bk-seg">' + head('Segera penuhi', seg.length + ' barkos sudah ada PO aktif' + (nRep ? ' · ' + nRep + ' berulang' : ''), '<button type="button" class="btn sm ic" data-act="bk-salin">' + svg('copy') + 'Salin follow up</button>') +
-      '<p class="hint">Barang ini barkos minggu ' + bk.minggu + ' padahal PO-nya masih berlaku. Kirim sebelum PO mati supaya tidak jadi barkos lagi. Yang berulang ' + TREN.batasUlang + '× atau lebih di atas.</p>' +
-      (seg.length ? bkTable(seg, 'po_aktif', lama) : '<p class="empty">Tidak ada barkos yang punya PO aktif.</p>') + '</section>';
-    BK_CAT.filter(c => c[0] !== 'po_aktif').forEach(([k, t, hint]) => {
-      const rows = bkSort(BK.filter(r => r.kategori === k));
-      h += fold('bk-' + k, t, rows.length + ' barang', '<p class="hint">' + hint + '</p>' + (rows.length ? bkTable(rows, k, lama) : '<p class="empty">Tidak ada.</p>'), false, 'po-bk');
-    });
-    return h + up;
+    const bk = DATA.barkos, uli = bkUli(), n = k => uli.filter(r => r.kategori === k).length, nu = BK.length - uli.length;
+    const up = '<div class="st-up"><span>' + (bk ? 'Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') : 'Belum ada report') + '</span><button type="button" id="poBkBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update Barkos</button></div>' + bkUpHtml();
+    if (!bk || !BK.length) return '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (xlsx) tiap Senin.</p>' + up + '</section>' + trenHtml();
+    const nRep = uli.filter(r => ulangTxt(r.plu)).length, lebih = uli.length - TREN.target, rest = bkSisaHtml();
+    return '<section class="card st-top"><p class="st-big"><b>' + uli.length + '</b><span>barkos W' + bk.minggu + '<small>' + (lebih > 0 ? lebih + ' di atas target ' + TREN.target : 'Sesuai target ' + TREN.target) + (nRep ? ', ' + nRep + ' SKU berulang ' + TREN.batasUlang + ' minggu atau lebih' : '') + '. Stok per ' + (DATA.stokTanggal ? tgl(DATA.stokTanggal, 1) : 'belum ada') + '.</small></span></p>' +
+      '<div class="st-bar" aria-hidden="true">' + BK_URUT.map(k => n(k) ? '<i class="k-' + k + '" style="flex-grow:' + n(k) + '"></i>' : '').join('') + '</div>' +
+      '<ul class="bk-leg">' + BK_URUT.map(k => '<li class="k-' + k + '"><i class="st-dot"></i><span>' + BK_ACT[k][0] + '</span><b>' + n(k) + '</b></li>').join('') + '</ul>' + up + '</section>' +
+      penuhiHtml() + emailHtml() + (rest ? '<section class="card st-card"><div class="st-h st-lh"><h2>Lainnya</h2></div><div id="bkSisa">' + rest + '</div></section>' : '') + trenHtml();
   }
 
   /* ---------- halaman Stock SKU aktif ---------- */
@@ -580,12 +629,22 @@
   function renderStok() { const l = $('stList'); if (l) l.innerHTML = stListHtml(); }
   function itemCard() {
     const m = S.item, busy = S.busy === 'item', n = DATA.itemAktif.length;
-    let res = msgHtml('item');
-    if (m && m.rows) {
-      res += (m.sheets.length > 1 ? '<label class="po-f" for="poItemSel"><span>Sheet</span><select id="poItemSel">' + m.sheets.map(x => '<option' + (x === m.sheet ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>' : '');
-      if (m.rows.length) res += '<div class="confirm"><span>' + esc(m.info) + ' Daftar lama (' + nf(n) + ' PLU) diganti seluruhnya.</span><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn danger" data-act="item-ok"' + (S.busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Ganti dan simpan') + '</button></div>';
+    /* Tiga langkah: 1) ketuk Update SKU Aktif -> keterangan daftar sekarang (kapan, berapa PLU); 2) pilih file; 3) konfirmasi ganti. */
+    const nY = DATA.itemAktif.filter(x => x[2] === 'Y').length;
+    const kini = (DATA.itemPada ? 'Terakhir diupdate ' + tgl(DATA.itemPada, 1) + ((/T(\d{2}):(\d{2})/.exec(DATA.itemPada) || []).length ? ', pukul ' + DATA.itemPada.slice(11, 13) + '.' + DATA.itemPada.slice(14, 16) : '') : 'Waktu update terakhir belum tercatat') + '. ' + nf(n) + ' PLU, ' + nf(nY) + ' status Y.';
+    if (!S.itemUp && !m && !S.msg.item) return '<div class="st-up"><span>' + nf(n) + ' SKU IDM tersimpan</span><button type="button" data-act="item-buka"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update SKU Aktif</button></div>';
+    let h = '<div class="st-upp" role="region" aria-label="Update SKU Aktif"><h3>Update SKU Aktif</h3><p class="st-now">' + esc(kini) + '</p>' + msgHtml('item');
+    if (m && m.rows && m.rows.length) {
+      const y = m.rows.filter(x => x.status === 'Y').length;
+      h += (m.sheets.length > 1 ? '<label class="po-f" for="poItemSel"><span>Sheet</span><select id="poItemSel">' + m.sheets.map(x => '<option' + (x === m.sheet ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>' : '') +
+        '<dl class="st-cmp"><div><dt>Sekarang</dt><dd>' + nf(n) + ' PLU<small>' + nf(nY) + ' status Y</small></dd></div><div><dt>File baru</dt><dd>' + nf(m.rows.length) + ' PLU<small>' + nf(y) + ' status Y</small></dd></div></dl>' +
+        '<p class="st-now">' + esc(m.name) + ', sheet ' + esc(m.sheet) + '. Daftar sekarang diganti seluruhnya.</p>' +
+        '<div class="st-upa"><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn" data-act="item-ok"' + (S.busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Ya, ganti daftar') + '</button></div>';
+    } else {
+      h += '<div class="st-upa"><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn ic" id="poItemBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Pilih file xlsx</button></div>' +
+        '<p class="st-now">File ITEM AKTIF IDM, sheet SORONG terpilih otomatis.</p>';
     }
-    return '<div class="st-up"><span>' + nf(n) + ' SKU IDM tersimpan</span><button type="button" id="poItemBtn" title="File ITEM AKTIF IDM (xlsx), sheet SORONG"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update SKU Aktif</button></div>' + res;
+    return h + '</div>';
   }
   function pStok() {
     const pusat = DATA.peran === 'pusat';
@@ -718,6 +777,9 @@
     $('csSub').textContent = d.dt.nama || d.dt.kode;
     window.MHBoot.done(); $('loginScreen').hidden = true; $('appScreen').hidden = false;
     render();
+    // Dari halaman Barkos (#po=NO): buka kartu PO itu dan lepas filter yang bisa menyembunyikannya
+    const tuju = HAL === 'po' && /^#po=(.+)$/.exec(location.hash);
+    if (tuju) { const no = decodeURIComponent(tuju[1]); if (VIEW.po.some(p => p.no_po === no)) { S.tg.clear(); S.bl.clear(); S.jn.clear(); if (S.pick.size) S.pick.add(no); ACT.buka(no); history.replaceState(null, '', location.pathname + location.search); } }
   }
   function show() { window.MHBoot.done(); $('loginScreen').hidden = true; $('appScreen').hidden = false; }
   async function login(code, silent, noCache) {
@@ -850,7 +912,7 @@
     dlgNo = p.no_po; dlgFrom = from;
     $('poDlgT').textContent = (p.status === 'terkirim' || p.status === 'mati_kosong' ? 'Edit kirim sebagian PO ' : 'Kirim sebagian PO ') + p.no_po;
     $('poDlgE').textContent = '';
-    $('poDlgL').innerHTML = [...q.values()].map((x, i) => '<label class="po-dq" for="poq' + i + '"><span><b>' + esc(x.nama) + '</b><small>PLU ' + esc(x.plu) + ' · PO ' + nf(x.qty) + ' karton</small></span>' +
+    $('poDlgL').innerHTML = [...q.values()].map((x, i) => '<label class="po-dq" for="poq' + i + '"><span><b>' + esc(x.nama) + '</b><small>PLU ' + esc(x.plu) + ' · PO ' + nf(x.qty) + ' karton' + (BKP[p.no_po] && BKP[p.no_po][x.plu] ? ' · <em class="neg">barkos, stok ready</em>' : '') + '</small></span>' +
       '<input type="number" id="poq' + i + '" inputmode="numeric" min="0" max="' + x.qty + '" step="1" value="' + x.val + '" data-plu="' + esc(x.plu) + '" data-max="' + x.qty + '"></label>').join('');
     const d = $('poDlg'); if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     const f = $('poDlgL').querySelector('input'); if (f) f.focus();
@@ -907,11 +969,14 @@
     'bk-ok': () => { const r = S.bk.res; save('bk', () => post('simpanBarkos', { minggu: r.minggu, rows: r.rows }), 'Barkos minggu ' + r.minggu + ' disimpan (' + r.rows.length + ' baris)'); },
     'map-x': () => { S.map = null; render(); }, 'hrg-x': () => { S.hrg = null; render(); },
     'map-ok': () => { const m = S.map; save('map', () => post('simpanPluMap', { rows: m.rows }), 'PLU mapping disimpan (' + m.rows.length + ' baris)'); },
-    'item-x': () => { S.item = null; render(); },
-    'item-ok': () => { const m = S.item; save('item', () => post('simpanItemAktif', { rows: m.rows }), 'Daftar item aktif disimpan (' + m.rows.length + ' PLU)'); },
+    'item-x': () => { S.item = null; S.itemUp = false; S.msg.item = null; render(); const b = document.querySelector('[data-act="item-buka"]'); if (b) b.focus(); },
+    'item-buka': () => { S.itemUp = true; render(); const b = $('poItemBtn'); if (b) b.focus(); },
+    'item-ok': () => { const m = S.item; save('item', () => post('simpanItemAktif', { rows: m.rows }), 'Daftar SKU aktif diganti (' + m.rows.length + ' PLU)').then(() => { if (!S.item) { S.itemUp = false; S.msg.item = null; render(); } }); },
     'st-x': () => eksporStok(),
     'st-reset': () => { S.sbu.clear(); S.scat.clear(); S.sbr.clear(); render(); },
     'bk-salin': () => salin(bkFuTxt()),
+    'em-salin': () => emSalin(), 'em-x': () => emExcel(),
+    'po-go': (no) => { location.replace('po-idm.html' + location.search + '#po=' + encodeURIComponent(no)); },
     'hrg-ok': () => { const m = S.hrg; save('hrg', () => post('simpanHargaIdm', { tanggal: m.tanggal, rows: m.rows }), 'Harga DT disimpan (' + m.rows.length + ' baris)'); },
   };
   const PICK = { poZipBtn: 'poZip', poBkBtn: 'poBkF', poMapBtn: 'poMapF', poHrgBtn: 'poHrgF', poItemBtn: 'poItemF' };
@@ -922,7 +987,9 @@
     const tab = t.closest('#poTabs [data-tab]'); if (tab) { S.tab = tab.dataset.tab; S.conf = ''; render(); $('po-t-' + S.tab).focus(); return; }
     // Buka/tutup tingkat ringkasan dan kelompok daftar: hanya bagian itu yang digambar ulang, posisi layar dan saringan tidak berubah
     const rk = t.closest('[data-rk]'); if (rk) { const k = rk.dataset.rk; S.rk.has(k) ? S.rk.delete(k) : S.rk.add(k); $('rkTree').innerHTML = rkTreeHtml(); const n = [...document.querySelectorAll('[data-rk]')].find(x => x.dataset.rk === k); if (n) n.focus({ preventScroll: true }); return; }
-    const sg = t.closest('[data-sg]'); if (sg) { const k = sg.dataset.sg; S.go[k] = !grpOpen(k); renderStok(); const n = document.querySelector('[data-sg="' + k + '"]'); if (n) n.focus({ preventScroll: true }); return; }
+    const sg = t.closest('[data-sg]'); if (sg) { const k = sg.dataset.sg; if (k.slice(0, 2) === 'b:') { S.go[k] = !S.go[k]; $('bkSisa').innerHTML = bkSisaHtml(); } else { S.go[k] = !grpOpen(k); renderStok(); } const n = document.querySelector('[data-sg="' + k + '"]'); if (n) n.focus({ preventScroll: true }); return; }
+    const ek = t.closest('[data-emk]'); if (ek) { S.emk = ek.dataset.emk; emRender(); const n = document.querySelector('[data-emk="' + S.emk + '"]'); if (n) n.focus({ preventScroll: true }); return; }
+    if (t.closest('.bk-pv>summary')) { S.emp = !t.closest('.bk-pv').open; return; }
     const sc = t.closest('[data-st]'); if (sc) { S.st = sc.dataset.st; render(); const n = document.querySelector('[data-st="' + S.st + '"]'); if (n) n.focus(); return; }
     const kc = t.closest('[data-sk]'); if (kc) { S.sk = S.sk === kc.dataset.sk ? '' : kc.dataset.sk; S.go = {}; render(); const n = document.querySelector('[data-sk="' + kc.dataset.sk + '"]'); if (n) n.focus(); return; }
     const fc = t.closest('#poFilter [data-f]'); if (fc) { S.f = fc.dataset.f; S.more = 60; render(); const n = document.querySelector('#poFilter [data-f="' + S.f + '"]'); if (n) n.focus(); return; }
@@ -959,6 +1026,7 @@
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);
     else if (id === 'poHrgF' && e.target.files[0]) onMaster('hrg', e.target.files[0]);
     else if (id === 'poItemF' && e.target.files[0]) onItem(e.target.files[0]);
+    else if (e.target.classList && e.target.classList.contains('bk-ck')) { const v = e.target.value; S.em[v] = e.target.checked; emRender(); const n = document.querySelector('.bk-ck[value="' + v + '"]'); if (n) n.focus({ preventScroll: true }); }
     else if (id === 'poItemSel') { itemParse(e.target.value); render(); const n = $('poItemSel'); if (n) n.focus(); }
     else if (id === 'umAll') { const xs = unmapped(); if (e.target.checked) xs.forEach(x => S.um.add(x.plu)); else S.um.clear(); render(); const n = $('umAll'); if (n) n.focus(); }
     else if (e.target.classList && e.target.classList.contains('um-ck')) {

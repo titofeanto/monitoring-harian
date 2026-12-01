@@ -164,22 +164,34 @@
     const skuBc = data.skuBc || {};
     const isiBc = {};
     (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
-    const rows = (data.barkos && data.barkos.rows) || [];
+    const ada = {}, rows = ((data.barkos && data.barkos.rows) || []).filter(r => has(ada, String(r.plu)) ? false : (ada[String(r.plu)] = true));   // PLU dobel di file dihitung sekali
     return rows.map(row => {
-      if (has(map.nonUli, String(row.plu))) return Object.assign({}, row, { kategori: 'non_uli', po: [], stokCtn: 0 });
+      if (has(map.nonUli, String(row.plu))) return Object.assign({}, row, { kategori: 'non_uli', po: [], poLalu: null, stokCtn: 0 });
       let bcs = has(map.pluBc, String(row.plu)) ? map.pluBc[String(row.plu)] : null;
       if (!bcs && row.barcode && (has(map.stokBc, row.barcode) || has(map.hargaBc, row.barcode))) bcs = [String(row.barcode)];
+      /* PO cocok lewat PLU, atau lewat barcode yang sama. dapat/butuh dalam karton (stok sudah dibagi ke PO yang paling cepat expired). */
+      const cocok = l => String(l.plu) === String(row.plu) || !!(bcs && l.res && l.res.barcodes.some(b => bcs.indexOf(b) >= 0));
       const po = [];
+      let poLalu = null;
       view.po.forEach(p => {
-        if (!p.aktif) return;
-        const ls = p.lines.filter(l => String(l.plu) === String(row.plu));
-        if (ls.length) po.push({ no_po: p.no_po, sisa: p.flags.sisa, cukup: ls.every(l => l.dapatPcs >= l.butuhPcs) });
+        const ls = p.lines.filter(cocok);
+        if (!ls.length) return;
+        if (p.aktif) {
+          const sum = f => ls.reduce((s, l) => s + f(l), 0);
+          po.push({ no_po: p.no_po, sisa: p.flags.sisa, cukup: ls.every(l => l.dapatPcs >= l.butuhPcs), dapat: sum(l => l.isi > 0 ? Math.floor(l.dapatPcs / l.isi) : 0), butuh: sum(l => +l.qty_ctn || 0) });
+        } else if (!poLalu || p.tgl_po > poLalu.tgl_po) {
+          const q = p.kirim && p.kirim.lines, kirimNol = p.status === 'terkirim' && q && p.kirim.mode !== 'lengkap' && ls.every(l => !(+q[l.plu] > 0));
+          poLalu = { no_po: p.no_po, tgl_po: p.tgl_po, pada: p.kirim ? p.kirim.pada : '', status: p.status === 'terkirim' && !kirimNol ? 'terkirim' : p.status === 'expired_belum' ? 'mati' : 'kosong' };
+        }
       });
-      if (!bcs) return Object.assign({}, row, { kategori: 'belum_map', po, stokCtn: 0 });
-      let pcs = 0, ctn = 0;
-      bcs.forEach(bc => { const s = map.stokBc[bc] || 0; pcs += s; ctn += isiBc[bc] > 0 ? Math.floor(s / isiBc[bc]) : 0; });
-      const kategori = po.length ? 'po_aktif' : pcs > 0 ? 'stok_ada' : 'stok_kosong';
-      return Object.assign({}, row, { kategori, po, stokCtn: ctn });
+      po.sort((x, y) => x.sisa - y.sisa);
+      if (!bcs) return Object.assign({}, row, { kategori: 'belum_map', po, poLalu, stokCtn: 0 });
+      let pcs = 0, ctn = 0, isiAda = false;
+      bcs.forEach(bc => { const s = map.stokBc[bc] || 0; pcs += s; if (isiBc[bc] > 0) { isiAda = true; ctn += Math.floor(s / isiBc[bc]); } });
+      const ready = ctn >= 1 || (pcs > 0 && !isiAda);
+      // PO ada + stok kebagian = penuhi; PO ada tanpa stok = po_kosong; tanpa PO + stok >= 1 karton = email (ajukan PO); sisanya stok_kosong
+      const kategori = po.length ? (po.some(x => x.dapat > 0) ? 'penuhi' : 'po_kosong') : ready ? 'email' : 'stok_kosong';
+      return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn });
     });
   }
 

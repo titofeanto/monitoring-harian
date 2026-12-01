@@ -1436,9 +1436,9 @@ button.rk-n{cursor:pointer}
 .bt-plot{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;height:160px;padding-top:24px;border-bottom:1px solid var(--line)}
 .bt-c{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0}
 .bt-c i{display:block;width:100%;max-width:36px;border-radius:6px 6px 0 0;background:var(--ink-3);min-height:2px}
-.bt-c.over i{background:var(--minus)}
+.bt-c.over.last i{background:var(--minus)}
 .bt-v{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px}
-.bt-c.over .bt-v{color:var(--minus)}
+.bt-c.over.last .bt-v{color:var(--minus)}
 .bt-tgt{position:absolute;left:0;right:0;border-top:1px dashed var(--ink-2);pointer-events:none;z-index:1}
 .bt-lg{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;color:var(--ink-2)}
 .bt-lg i{display:block;width:20px;border-top:1px dashed var(--ink-2)}
@@ -1446,8 +1446,36 @@ button.rk-n{cursor:pointer}
 @media (max-width:599px){.bt-plot,.bt-x{gap:4px}.bt-x i{display:none}}
 .bt-x{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:4px}
 .bt-x span{font-size:11px;color:var(--ink-2);text-align:center;font-variant-numeric:tabular-nums;overflow:hidden}
-.bk-ul{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:var(--minus-bg);color:var(--minus)}
-.bk-seg .card-head .btn{margin-left:auto}
+/* Barkos: tindakan per SKU, tautan PO, dan email pengajuan */
+.po .k-penuhi{--k:var(--minus)} .po .k-email{--k:var(--amb)} .po .k-po_kosong{--k:color-mix(in srgb,var(--minus) 50%,var(--surface))} .po .k-stok_kosong{--k:var(--ink-3)} .po .k-belum_map{--k:color-mix(in srgb,var(--ink-3) 45%,var(--surface))}
+.bk-leg{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+.bk-leg li{display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px}
+.bk-leg span{flex:1;min-width:0} .bk-leg b{font-weight:600;font-variant-numeric:tabular-nums}
+.bk-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.st-top .st-big:first-child{margin-top:0}
+.st-seg.two{grid-template-columns:1fr 1fr;margin-top:16px}
+.bk-list{list-style:none;margin:16px 0 0;padding:0}
+.st-g .bk-list{margin:0;padding:0 20px}
+.bk-row{padding:12px 0;border-top:1px solid var(--line)}
+.bk-row>div:first-child,.bk-row>label{display:flex;align-items:flex-start;gap:12px}
+.bk-row>label{cursor:pointer;min-height:44px}
+.bk-ck{width:20px;height:20px;margin:0;flex:none;accent-color:var(--amb)}
+.bk-i{flex:1;min-width:0}
+.bk-i b{display:block;font-size:14px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.bk-i small{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.bk-i em{font-style:normal;color:var(--minus)}
+.bk-s{font-size:14px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bk-po{margin-top:8px;display:grid;gap:4px}
+.bk-po button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 12px;border:0;border-radius:8px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.bk-po button>span:first-child{flex:1;min-width:0} .bk-po b{display:block;font-weight:500;font-size:13px} .bk-po small{display:block;font-size:12px;color:var(--ink-2)}
+.bk-po .ok,.bk-po .neg{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bk-po button:hover{background:var(--line)}
+.bk-pv{margin-top:12px}
+.bk-sb{margin:8px 0;font-size:13px;font-weight:500} .bk-bd{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);white-space:pre-line;overflow-wrap:anywhere}
+.bk-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.bk-act .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none} .bk-act .btn:first-child{grid-column:1/-1} .bk-act .off{pointer-events:none;opacity:.5}
+.po-dq em{font-style:normal}
+@media (min-width:700px){.bk-act{display:flex;justify-content:flex-start} .bk-leg{grid-template-columns:repeat(5,auto);justify-content:space-between} .bk-leg b{margin-left:4px} .st-seg.two{max-width:420px}}
 
 /* Laci HP gaya aplikasi Claude (assets/nav.js): --navp 0..1 menggeser panel #appScreen ke kanan, mengecilkan dan
    membulatkan sudutnya; menu diam di bawah dengan sedikit paralaks. Kurva pegas iOS. Laptop (>= 900 px) tidak terpengaruh. */
@@ -1498,3 +1526,18 @@ button.rk-n{cursor:pointer}
 @media (max-width:899px){.nav-tepi:not([hidden]){display:block;position:fixed;left:0;top:calc(56px + env(safe-area-inset-top,0px));bottom:0;width:20px;z-index:40;touch-action:none}}
 @media (min-width:900px){.side-gt,.side-i{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.side-gl.in{animation:none} .side-i,.side-gt svg{transition:none}}
+
+/* Update SKU Aktif: panel tiga langkah di kaki kartu atas */
+.st-upp{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.st-upp h3{margin:0;font-size:14px;font-weight:600}
+.st-now{margin:4px 0 0;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.st-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 0}
+.st-cmp div{padding:12px;border:1px solid var(--line);border-radius:10px}
+.st-cmp dt{font-size:12px;color:var(--ink-2)}
+.st-cmp dd{margin:4px 0 0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.st-cmp small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}
+.st-upa{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.st-upa .btn{min-height:44px}
+.st-upp .po-f{margin-top:12px}
+.bk-i em{white-space:nowrap}
+.st-rk .bt-lg{margin-top:12px}
