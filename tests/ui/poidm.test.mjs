@@ -111,16 +111,16 @@ test('banner H-3, rekap loss, tab PO Mati dan Beda harga', { skip }, async () =>
   } finally { srv.close(); }
 });
 
-test('tab Belum dipetakan: tombol Petakan membuka form (barcode PO terisi), Non ULI minta konfirmasi', { skip }, async () => {
+test('tab Belum dipetakan: tombol Petakan membuka form (barcode PO terisi), centang lalu Tandai Non ULI minta konfirmasi', { skip }, async () => {
   const srv = await startServer(8847, 'light');
   try {
     let h = await dom(8847, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="belum"]'));
-    assert.match(h, /data-act="petakan"/); assert.match(h, /data-act="nonuli"/);
+    assert.match(h, /data-act="petakan"/); assert.match(h, /class="um-ck"/); assert.match(h, /id="umNon"[^>]*disabled/);
     h = await dom(8847, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="belum"]|[data-act="petakan"]'));
     const f = /<form class="po-mf"[\s\S]*?<\/form>/.exec(h);
     assert.ok(f, 'form mapping tampil'); assert.match(f[0], /id="pmSku"/); assert.match(f[0], /id="pmBc"[^>]*value="\d+"/); assert.match(text(f[0]), /Simpan mapping/);
-    h = await dom(8847, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="belum"]|[data-act="nonuli"]'));
-    assert.match(text(h), /bukan barang Unilever\?/); assert.match(h, /data-act="nonuli-ok"/);
+    h = await dom(8847, '/po-idm.html?fx=dummy-poidm' + click('#poTabs [data-tab="belum"]|.um-ck|#umNon'));
+    assert.match(text(h), /Tandai 1 PLU bukan barang Unilever\?/); assert.match(h, /data-act="um-ok"/);
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });

@@ -43,6 +43,8 @@
  *   {action:'petakanPlu', code, dt?, plu, jenis:'uli'|'non_uli'|'batal', barcode?, sku?, nama?}   DT berhak atau pusat;
  *     uli = tambah/perbarui mapping PLU ke barcode; non_uli = tandai bukan barang Unilever (dikeluarkan dari hitungan);
  *     batal = hapus tanda non_uli
+ *   {action:'petakanPlu', code, dt?, jenis:'non_uli', items:[{plu, nama?}]}   tandai banyak PLU sekaligus (maks 500);
+ *     PLU yang sudah dipetakan ke barang Unilever dilewati (balasan dilewati)
  *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
  *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
  *   Skrip hanya menyimpan dan membaca; halaman yang menghitung. Kolom "oleh" berisi peran:dt_kode saja, tidak pernah kode akses.
@@ -2409,10 +2411,12 @@ function respondPoIdm_(me, reg, dtWanted) {
   // kirim: grup baris terbaru (pada terbesar) per no_po; baris satu konfirmasi berbagi pada
   const kRows = readObjs_(ss, PO_TABS.kirim).filter(r => ok[str_(r.no_po)]), latest = Object.create(null);
   kRows.forEach(r => { const no = str_(r.no_po), p = str_(r.pada); if (!(no in latest) || p > latest[no]) latest[no] = p; });
+  // edit = berapa kali konfirmasi PO diubah sesudah konfirmasi pertama (jumlah grup pada - 1)
+  const grup = Object.create(null); kRows.forEach(r => { const no = str_(r.no_po); (grup[no] = grup[no] || Object.create(null))[str_(r.pada)] = true; });
   const kirim = Object.create(null);
   kRows.forEach(r => {
     const no = str_(r.no_po); if (str_(r.pada) !== latest[no]) return;
-    const k = kirim[no] || (kirim[no] = { mode: str_(r.mode), oleh: str_(r.oleh), pada: str_(r.pada), lines: {} });
+    const k = kirim[no] || (kirim[no] = { mode: str_(r.mode), oleh: str_(r.oleh), pada: str_(r.pada), edit: Object.keys(grup[no]).length - 1, lines: {} });
     if (str_(r.plu)) k.lines[str_(r.plu)] = poNum_(r.qty_kirim_ctn);
   });
   // stok: laporan terbaru DT ini
@@ -2548,9 +2552,34 @@ function simpanPluMap_(body) {
   return { ok: true, rows: out.length - kept, dariWeb: kept };
 }
 
+/** Tandai banyak PLU non ULI dalam satu tulis. */
+function nonUliMassal_(a, body) {
+  if (str_(body.jenis) !== 'non_uli') return { error: 'bad_request', message: 'items hanya untuk jenis non_uli.' };
+  const items = body.items;
+  if (!items.length || items.length > 500) return { error: 'bad_request', message: 'items harus 1 sampai 500.' };
+  const want = Object.create(null);
+  for (let i = 0; i < items.length; i++) {
+    const plu = poTxt_(items[i] && items[i].plu, 40).trim();
+    if (!plu) return { error: 'bad_request', message: 'PLU kosong di baris ' + (i + 1) + '.' };
+    want[plu] = poTxt_(items[i].nama).trim();
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), rows = poRowsOf_(ss, PO_TABS.map), pada = poNow_(), oleh = poOleh_(a.me);
+    const uli = Object.create(null); rows.forEach(r => { if (str_(r[5]) !== 'non_uli') uli[str_(r[0])] = true; });
+    const dilewati = Object.keys(want).filter(p => uli[p]), ok = Object.keys(want).filter(p => !uli[p]);
+    const rest = rows.filter(r => !(str_(r[0]) in want && !uli[str_(r[0])]));
+    ok.forEach(p => rest.push([p, '', '', want[p], pada, 'non_uli', oleh]));
+    if (ok.length) writeObjs_(ss, PO_TABS.map, PO_HEADERS.PLU_MAP, rest);
+    return { ok: true, jenis: 'non_uli', n: ok.length, dilewati: dilewati };
+  } finally { lock.releaseLock(); }
+}
+
 /** Mapping satu PLU dari halaman PO IDM (DT berhak atau pusat). Lihat dokumentasi action petakanPlu di atas. */
 function petakanPlu_(body) {
   const a = poIdmAuth_(body, false); if (a.error) return a;
+  if (Array.isArray(body.items)) return nonUliMassal_(a, body);
   const plu = poTxt_(body.plu, 40).trim(), jenis = str_(body.jenis);
   if (!plu) return { error: 'bad_request', message: 'PLU kosong.' };
   if (['uli', 'non_uli', 'batal'].indexOf(jenis) < 0) return { error: 'bad_request', message: 'jenis harus uli, non_uli, atau batal.' };

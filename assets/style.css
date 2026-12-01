@@ -1298,7 +1298,7 @@ details.how>summary{color:var(--ink);font-weight:500}
 @media (prefers-reduced-motion:reduce){.po-fh>svg{transition:none}}
 /* Tab PO IDM satu baris, bisa digeser di HP */
 @media (max-width:899px){
-  #poTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
+  #poTabs{flex-wrap:nowrap;overflow-x:auto;padding-top:4px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
   #poTabs::-webkit-scrollbar{display:none}
   #poTabs>*{flex:none}
 }
@@ -1306,3 +1306,11 @@ details.how>summary{color:var(--ink);font-weight:500}
 #poHead .card-head{flex-wrap:nowrap;margin-bottom:0;border-bottom:0}
 #poHead .card-head .btn{flex:none}
 #poHead .po-res{margin-top:12px}
+/* Belum dipetakan: centang massal Non ULI */
+.um-bar{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:8px 0 4px;padding:8px 0;border-bottom:1px solid var(--line)}
+.um-all{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;font-weight:500;cursor:pointer}
+.um-all input,.um-i>input{width:20px;height:20px;flex:none;accent-color:var(--amb);margin:0}
+.um-i{display:flex;gap:12px;align-items:flex-start;min-width:0;flex:1}
+.um-i>input{margin-top:2px}
+.um-i>div{min-width:0}
+.po-um li>.po-act{padding-left:32px}

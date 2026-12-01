@@ -74,7 +74,7 @@ test('view=poidm: PO expired lebih dari 60 hari tidak dikirim; kirim terbaru per
     ['RHBQ90002', '', '', 'batal', 'pusat:', '2026-11-22T08:00:00+09:00']);
   const r = get(server(ds), { code: SRG, view: 'poidm' }), nos = r.po.map(p => p.no_po);
   assert.ok(!nos.includes('RHBQ90009')); assert.ok(nos.includes('RHBQ90008'));
-  assert.deepEqual(r.kirim.RHBQ90001, { mode: 'lengkap', oleh: 'dt:D02', pada: '2026-11-21T08:00:00+09:00', lines: { '20000001': 2, '20000002': 2 } });
+  assert.deepEqual(r.kirim.RHBQ90001, { mode: 'lengkap', oleh: 'dt:D02', pada: '2026-11-21T08:00:00+09:00', edit: 1, lines: { '20000001': 2, '20000002': 2 } });
   assert.equal(r.kirim.RHBQ90002.mode, 'batal'); assert.deepEqual(r.kirim.RHBQ90002.lines, {});
   assert.ok(!('RHBQ90003' in r.kirim));
 });
@@ -277,4 +277,33 @@ test('petakanPlu: DT memetakan PLU, menandai non ULI, membatalkan; unggah master
   assert.deepEqual(pm(PUSAT, { dt: 'D02', plu: '30000002', jenis: 'batal' }), { ok: true, plu: '30000002', jenis: 'batal' });
   assert.ok(!get(ctx, { code: SRG, view: 'poidm' }).pluMap.some(r => r[0] === '30000002'));
   noCodes(tab(ds, 'PLU_MAP'));
+});
+
+test('petakanPlu massal: banyak PLU non ULI sekaligus, PLU yang sudah ULI dilewati', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const pm = b => post(ctx, Object.assign({ action: 'petakanPlu', code: SRG }, b));
+  assert.equal(pm({ plu: '30000001', jenis: 'uli', barcode: '8990000000301' }).ok, true);
+  const r = pm({ jenis: 'non_uli', items: [{ plu: '30000002', nama: 'ROTI A' }, { plu: '30000003', nama: 'ROTI B' }, { plu: '30000001', nama: 'X' }] });
+  assert.deepEqual(r, { ok: true, jenis: 'non_uli', n: 2, dilewati: ['30000001'] });
+  const g = get(ctx, { code: SRG, view: 'poidm' }).pluMap;
+  assert.deepEqual(g.filter(x => x[2] === 'non_uli').map(x => [x[0], x[3]]), [['30000002', 'ROTI A'], ['30000003', 'ROTI B']]);
+  assert.deepEqual(g.find(x => x[0] === '30000001'), ['30000001', '8990000000301', 'uli']);
+  assert.equal(pm({ jenis: 'non_uli', items: [] }).error, 'bad_request');
+  assert.equal(pm({ jenis: 'uli', items: [{ plu: '1' }] }).error, 'bad_request');
+  assert.equal(pm({ jenis: 'non_uli', items: Array.from({ length: 501 }, (_, i) => ({ plu: 'P' + i })) }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'petakanPlu', code: TMK, jenis: 'non_uli', items: [{ plu: '9' }] }).error, 'forbidden');
+});
+
+test('edit konfirmasi kirim: konfirmasi ulang menggantikan yang lama dan dihitung sebagai edit', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const f0 = ctx.Utilities.formatDate; let n = 0;   // jam palsu: tiap stempel waktu konfirmasi maju 1 detik
+  ctx.Utilities.formatDate = (d, tz, p) => f0(/HH/.test(p) ? new Date(d.getTime() + 1000 * n++) : d, tz, p);
+  assert.equal(post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('EDIT00001')] }).baru, 1);
+  const k = () => get(ctx, { code: SRG, view: 'poidm' }).kirim.EDIT00001;
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'EDIT00001', mode: 'lengkap' }).ok, true);
+  assert.equal(k().edit, 0); assert.equal(k().mode, 'lengkap');
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'EDIT00001', mode: 'sebagian', lines: [{ plu: '20000001', qty: 1 }] }).ok, true);
+  assert.equal(k().edit, 1); assert.equal(k().mode, 'sebagian'); assert.equal(k().lines['20000001'], 1);
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'EDIT00001', mode: 'lengkap' }).ok, true);
+  assert.equal(k().edit, 2); assert.equal(k().mode, 'lengkap');
 });

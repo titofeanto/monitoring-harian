@@ -5,7 +5,7 @@
   const LS_CODE = 'mh_code', CACHE_KEY = 'mh_po_cache';   // kode sama dengan halaman lain, tanpa login ulang
   const $ = id => document.getElementById(id);
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
-  const S = { tab: 'po', f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: '', pick: new Set(), pickOpen: false };
+  const S = { tab: 'po', f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: '', pick: new Set(), pickOpen: false, um: new Set() };
   let DATA = null, VIEW = null, SUM = null, BK = [], CODE = '', HAMPIR = [], REKAP = null, BEDA = [];
 
   /* ---------- format ---------- */
@@ -141,9 +141,10 @@
       return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (S.f === f[0]) + '"' + (n ? '' : ' class="z"') + '>' + f[1] + '<b>' + n + '</b></button>';
     }).join('') + '</div>';
   }
+  const editTag = p => p.kirim && p.kirim.edit > 0 ? ' <span class="tag a">Diedit ' + p.kirim.edit + 'x</span>' : '';
   function poTag(p) {
-    if (p.status === 'terkirim') return '<span class="tag g">Terkirim</span>';
-    if (p.status === 'mati_kosong') return '<span class="tag r">Tidak terpenuhi</span>';
+    if (p.status === 'terkirim') return '<span class="tag g">Terkirim</span>' + editTag(p);
+    if (p.status === 'mati_kosong') return '<span class="tag r">Tidak terpenuhi</span>' + editTag(p);
     if (p.flags.expired) return '<span class="tag r">PO Mati</span>';
     if (p.flags.h6) return '<span class="tag a">H+6</span>';
     return '<span class="tag b lg">' + (p.flags.sisa <= 0 ? 'Hari terakhir' : 'Sisa ' + p.flags.sisa + ' hari') + '</span>';
@@ -179,19 +180,24 @@
   function actHtml(p) {
     const no = esc(p.no_po), busy = S.busy === p.no_po, dis = busy || S.busy ? ' disabled' : '';
     let h = msgHtml('po:' + p.no_po);
+    const lkConf = edit => { const n = p.lines.reduce((s, l) => s + (+l.qty_ctn || 0), 0);
+      return '<div class="confirm po-ok"><span>' + (edit ? 'Ubah konfirmasi PO ' + no + ' menjadi terkirim lengkap?' : 'Tandai PO ' + no + ' terkirim lengkap?') + ' Semua baris dicatat sesuai qty PO (' + nf(n) + ' karton).</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="lengkap-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, kirim lengkap') + '</button></div>'; };
     if (p.status === 'terkirim' || p.status === 'mati_kosong') {
-      h += p.status === 'mati_kosong'
-        ? '<p class="po-k">Dikonfirmasi tidak terpenuhi (stok kosong) oleh ' + esc(oleh(p.kirim.oleh)) + ', ' + esc(jam(p.kirim.pada)) + '. Loss ' + rp(p.nilaiHilang) + '.</p>'
-        : '<p class="po-k">Terkirim ' + (p.kirim.mode === 'lengkap' ? 'lengkap' : 'sebagian') + ' oleh ' + esc(oleh(p.kirim.oleh)) + ', ' + esc(jam(p.kirim.pada)) + '. Service level aktual ' + pct(p.sl) + (p.nilaiHilang > 0 ? ', loss ' + rp(p.nilaiHilang) : '') + '.</p>';
-      if (DATA.peran !== 'pusat') return h;
+      h += (p.status === 'mati_kosong'
+        ? '<p class="po-k">Dikonfirmasi tidak terpenuhi (stok kosong) oleh ' + esc(oleh(p.kirim.oleh)) + ', ' + esc(jam(p.kirim.pada)) + '. Loss ' + rp(p.nilaiHilang) + '.'
+        : '<p class="po-k">Terkirim ' + (p.kirim.mode === 'lengkap' ? 'lengkap' : 'sebagian') + ' oleh ' + esc(oleh(p.kirim.oleh)) + ', ' + esc(jam(p.kirim.pada)) + '. Service level aktual ' + pct(p.sl) + (p.nilaiHilang > 0 ? ', loss ' + rp(p.nilaiHilang) : '') + '.') +
+        (p.kirim.edit > 0 ? ' Konfirmasi sudah diedit ' + p.kirim.edit + ' kali.' : '') + '</p>';
+      if (S.conf === 'l:' + p.no_po) return h + lkConf(true);
       if (S.conf === 'b:' + p.no_po) return h + '<div class="confirm"><span>Batalkan konfirmasi PO ' + no + '? PO kembali dihitung sebagai belum dikonfirmasi.</span><button type="button" class="btn plain" data-act="tutup">Tidak</button><button type="button" class="btn danger" data-act="batal-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, batalkan') + '</button></div>';
-      return h + '<div class="po-act"><button type="button" class="btn danger" data-act="batal" data-no="' + no + '"' + dis + '>Batalkan konfirmasi</button></div>';
+      // Edit konfirmasi: kalau salah pilih lengkap/sebagian/qty. Setiap edit tercatat dan dihitung.
+      if (S.conf === 'e:' + p.no_po) return h + '<p class="po-k">Pilih konfirmasi yang benar. Edit ini dicatat dan PO ditandai sudah diedit.</p><div class="po-act">' +
+        '<button type="button" class="btn" data-act="lengkap" data-no="' + no + '"' + dis + '>Terkirim lengkap</button><button type="button" class="btn plain" data-act="sebagian" data-no="' + no + '"' + dis + '>Terkirim sebagian (isi qty)</button>' +
+        (p.status === 'terkirim' && p.flags.expired ? '<button type="button" class="btn plain" data-act="kosong-ok" data-no="' + no + '"' + dis + '>Tidak terpenuhi (stok kosong)</button>' : '') +
+        '<button type="button" class="btn plain" data-act="tutup">Batal</button></div>';
+      return h + '<div class="po-act"><button type="button" class="btn plain" data-act="edit" data-no="' + no + '"' + dis + '>Edit konfirmasi</button>' + (DATA.peran === 'pusat' ? '<button type="button" class="btn danger" data-act="batal" data-no="' + no + '"' + dis + '>Batalkan konfirmasi</button>' : '') + '</div>';
     }
     if (p.kirim && p.kirim.mode === 'batal') h += '<p class="po-k">Konfirmasi sebelumnya dibatalkan ' + esc(oleh(p.kirim.oleh)) + ', ' + esc(jam(p.kirim.pada)) + '.</p>';
-    if (S.conf === 'l:' + p.no_po) {
-      const n = p.lines.reduce((s, l) => s + (+l.qty_ctn || 0), 0);
-      return h + '<div class="confirm po-ok"><span>Tandai PO ' + no + ' terkirim lengkap? Semua baris dicatat sesuai qty PO (' + nf(n) + ' karton).</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="lengkap-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, kirim lengkap') + '</button></div>';
-    }
+    if (S.conf === 'l:' + p.no_po) return h + lkConf(false);
     if (S.conf === 'k:' + p.no_po) return h + '<div class="confirm"><span>Tandai PO ' + no + ' tidak terpenuhi karena stok kosong? Nilai ' + rp(p.nilaiPo) + ' dihitung sebagai loss.</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn danger" data-act="kosong-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, tidak terpenuhi') + '</button></div>';
     if (p.status === 'expired_belum') return h + '<p class="po-k">PO Mati: lewat tanggal expired dan belum dikonfirmasi. Benar tidak diproses karena stok kosong? Kalau ternyata sudah dikirim, pilih kirim lengkap atau sebagian.</p>' +
       '<div class="po-act"><button type="button" class="btn" data-act="kosong" data-no="' + no + '"' + dis + '>Benar, stok kosong</button><button type="button" class="btn plain" data-act="lengkap" data-no="' + no + '"' + dis + '>Sudah kirim lengkap</button><button type="button" class="btn plain" data-act="sebagian" data-no="' + no + '"' + dis + '>Sudah kirim sebagian</button></div>';
@@ -354,8 +360,9 @@
   const nonUliRows = () => (DATA.pluMap || []).filter(r => r[2] === 'non_uli');
   function umItem(x) {
     const k = esc(x.plu), busy = S.busy === 'm:' + x.plu, dis = S.busy ? ' disabled' : '', m = S.msg['m:' + x.plu];
-    const info = '<div><b>' + esc(x.nama || '–') + '</b><span class="po-k">PLU ' + k + (x.bc ? ' · barcode PO ' + esc(x.bc) : '') + '</span><span class="po-k">' +
-      esc((x.po.length ? 'PO ' + x.po.join(', ') : '') + (x.po.length && x.bk ? ' · ' : '') + (x.bk ? 'Barkos' : '')) + '</span></div>';
+    const ck = '<input type="checkbox" class="um-ck" value="' + k + '" aria-label="Pilih PLU ' + k + '"' + (S.um.has(x.plu) ? ' checked' : '') + '>';
+    const info = '<div class="um-i">' + ck + '<div><b>' + esc(x.nama || '–') + '</b><span class="po-k">PLU ' + k + (x.bc ? ' · barcode PO ' + esc(x.bc) : '') + '</span><span class="po-k">' +
+      esc((x.po.length ? 'PO ' + x.po.join(', ') : '') + (x.po.length && x.bk ? ' · ' : '') + (x.bk ? 'Barkos' : '')) + '</span></div></div>';
     const msg = m ? '<p class="po-msg' + (m.bad ? ' bad' : '') + '" role="' + (m.bad ? 'alert' : 'status') + '">' + esc(m.text) + '</p>' : '';
     let act;
     if (S.conf === 'm:' + x.plu) {
@@ -363,17 +370,24 @@
         '<label>Barcode<input id="pmBc" inputmode="numeric" autocomplete="off" maxlength="40" value="' + esc(x.bc || '') + '" required></label>' +
         '<label class="w">Nama barang<input id="pmNm" autocomplete="off" maxlength="200" value="' + esc(x.nama || '') + '"></label>' +
         '<div class="po-act"><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="submit" class="btn"' + dis + '>' + (busy ? 'Menyimpan…' : 'Simpan mapping') + '</button></div></form>';
-    } else if (S.conf === 'n:' + x.plu) {
-      act = '<div class="confirm"><span>Tandai PLU ' + k + ' bukan barang Unilever? Barang ini dikeluarkan dari hitungan dan tidak ditanyakan lagi saat PO berikutnya.</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="nonuli-ok" data-no="' + k + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, non ULI') + '</button></div>';
     } else {
-      act = '<div class="po-act"><button type="button" class="btn" data-act="petakan" data-no="' + k + '"' + dis + '>Petakan</button><button type="button" class="btn plain" data-act="nonuli" data-no="' + k + '"' + dis + '>Non ULI</button></div>';
+      act = '<div class="po-act"><button type="button" class="btn plain sm" data-act="petakan" data-no="' + k + '"' + dis + '>Petakan ke barang Unilever</button></div>';
     }
     return '<li>' + info + act + msg + '</li>';
+  }
+  /* Centang PLU lalu tandai Non ULI sekaligus (semua atau sebagian). */
+  function umBarHtml(xs) {
+    [...S.um].forEach(p => { if (!xs.some(x => x.plu === p)) S.um.delete(p); });
+    const n = S.um.size, busy = S.busy === 'um', dis = S.busy ? ' disabled' : '', m = S.msg.um;
+    const msg = m ? '<p class="po-msg' + (m.bad ? ' bad' : '') + '" role="' + (m.bad ? 'alert' : 'status') + '">' + esc(m.text) + '</p>' : '';
+    if (S.conf === 'um') return '<div class="confirm"><span>Tandai ' + n + ' PLU bukan barang Unilever? Barang ini dikeluarkan dari hitungan dan tidak ditanyakan lagi saat PO berikutnya.</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="um-ok"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, tandai ' + n + ' Non ULI') + '</button></div>' + msg;
+    return '<div class="um-bar"><label class="um-all"><input type="checkbox" id="umAll"' + (n && n === xs.length ? ' checked' : '') + '><span>Centang semua (' + xs.length + ')</span></label>' +
+      '<button type="button" class="btn" data-act="um-non" id="umNon"' + (n ? '' : ' disabled') + dis + '>Tandai Non ULI' + (n ? ' (' + n + ')' : '') + '</button></div>' + msg;
   }
   function pMap() {
     const xs = unmapped(), nu = nonUliRows();
     return '<section class="card">' + head('PLU belum dipetakan', xs.length + ' PLU') + '<p class="hint">Dari PO aktif dan report Barkos. Petakan barang Unilever ke barcode (kode SKU dan nama boleh dilengkapi), atau tandai Non ULI kalau bukan barang Unilever. Tersimpan ke PLU mapping dan langsung dipakai.</p>' +
-      (xs.length ? '<ul class="po-ul po-um">' + xs.map(umItem).join('') + '</ul>' : '<p class="empty">Semua PLU di PO aktif dan Barkos sudah dipetakan.</p>') + '</section>' +
+      (xs.length ? umBarHtml(xs) + '<ul class="po-ul po-um">' + xs.map(umItem).join('') + '</ul>' : '<p class="empty">Semua PLU di PO aktif dan Barkos sudah dipetakan.</p>') + '</section>' +
       (nu.length ? '<section class="card">' + head('Ditandai non ULI', nu.length + ' PLU') + '<p class="hint">Tidak ikut hitungan stok, harga, dan loss. Batalkan kalau ternyata barang Unilever.</p><ul class="po-ul po-um">' +
         nu.map(r => { const k = esc(r[0]), m = S.msg['m:' + r[0]]; return '<li><div><b>' + esc(r[3] || '–') + '</b><span class="po-k">PLU ' + k + '</span></div><div class="po-act"><button type="button" class="btn plain" data-act="nonuli-batal" data-no="' + k + '"' + (S.busy ? ' disabled' : '') + '>' + (S.busy === 'm:' + r[0] ? 'Menyimpan…' : 'Batalkan non ULI') + '</button></div>' +
           (m && m.bad ? '<p class="po-msg bad" role="alert">' + esc(m.text) + '</p>' : '') + '</li>'; }).join('') + '</ul></section>' : '');
@@ -554,11 +568,14 @@
   let dlgNo = '', dlgFrom = null;
   function openDlg(p, from) {
     const q = new Map(); p.lines.forEach(l => { const x = q.get(l.plu) || { plu: l.plu, nama: l.nama, qty: 0 }; x.qty += +l.qty_ctn || 0; q.set(l.plu, x); });
+    // Edit konfirmasi sebagian: isian awal = qty yang tercatat sebelumnya
+    const kl = p.kirim && (p.kirim.mode === 'sebagian' || p.kirim.mode === 'kosong') ? p.kirim.lines || {} : null;
+    q.forEach(x => { x.val = kl && kl[x.plu] != null ? Math.min(x.qty, +kl[x.plu]) : x.qty; });
     dlgNo = p.no_po; dlgFrom = from;
-    $('poDlgT').textContent = 'Kirim sebagian PO ' + p.no_po;
+    $('poDlgT').textContent = (p.status === 'terkirim' || p.status === 'mati_kosong' ? 'Edit kirim sebagian PO ' : 'Kirim sebagian PO ') + p.no_po;
     $('poDlgE').textContent = '';
     $('poDlgL').innerHTML = [...q.values()].map((x, i) => '<label class="po-dq" for="poq' + i + '"><span><b>' + esc(x.nama) + '</b><small>PLU ' + esc(x.plu) + ' · PO ' + nf(x.qty) + ' karton</small></span>' +
-      '<input type="number" id="poq' + i + '" inputmode="numeric" min="0" max="' + x.qty + '" step="1" value="' + x.qty + '" data-plu="' + esc(x.plu) + '" data-max="' + x.qty + '"></label>').join('');
+      '<input type="number" id="poq' + i + '" inputmode="numeric" min="0" max="' + x.qty + '" step="1" value="' + x.val + '" data-plu="' + esc(x.plu) + '" data-max="' + x.qty + '"></label>').join('');
     const d = $('poDlg'); if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     const f = $('poDlgL').querySelector('input'); if (f) f.focus();
   }
@@ -585,9 +602,20 @@
     'lengkap-ok': (no) => kirim(no, { mode: 'lengkap' }, 'PO ' + no + ' tercatat terkirim lengkap'),
     'batal-ok': (no) => kirim(no, { mode: 'batal' }, 'Konfirmasi PO ' + no + ' dibatalkan'),
     kosong: (no) => { S.conf = 'k:' + no; render(); },
+    edit: (no) => { S.conf = 'e:' + no; render(); },
     petakan: (plu) => { S.conf = 'm:' + plu; render(); const i = $('pmSku'); if (i) i.focus(); },
-    nonuli: (plu) => { S.conf = 'n:' + plu; render(); },
-    'nonuli-ok': (plu) => { const x = unmapped().find(u => u.plu === plu); petakan(plu, { jenis: 'non_uli', nama: x ? x.nama : '' }, 'PLU ' + plu + ' ditandai non ULI'); },
+    'um-non': () => { if (S.um.size) { S.conf = 'um'; render(); } },
+    'um-ok': async () => {
+      const xs = unmapped(), items = xs.filter(x => S.um.has(x.plu)).map(x => ({ plu: x.plu, nama: x.nama || '' }));
+      S.busy = 'um'; S.msg.um = null; render();
+      try {
+        const r = await post('petakanPlu', { jenis: 'non_uli', items });
+        S.um.clear(); S.conf = '';
+        S.msg.um = r.dilewati && r.dilewati.length ? { text: r.n + ' PLU ditandai Non ULI. Dilewati karena sudah dipetakan ke barang Unilever: ' + r.dilewati.join(', ') + '.' } : null;
+        toast(r.n + ' PLU ditandai Non ULI'); await reload();
+      } catch (e) { S.msg.um = { bad: true, text: 'Gagal menyimpan: ' + e.message }; }
+      finally { S.busy = ''; render(); }
+    },
     'nonuli-batal': (plu) => petakan(plu, { jenis: 'batal' }, 'Tanda non ULI PLU ' + plu + ' dibatalkan'),
     'kosong-ok': (no) => kirim(no, { mode: 'kosong' }, 'PO ' + no + ' tercatat tidak terpenuhi'),
     buka: (no) => { S.tab = 'po'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
@@ -637,6 +665,13 @@
     else if (id === 'poBkF' && e.target.files[0]) onBarkos(e.target.files[0]);
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);
     else if (id === 'poHrgF' && e.target.files[0]) onMaster('hrg', e.target.files[0]);
+    else if (id === 'umAll') { const xs = unmapped(); if (e.target.checked) xs.forEach(x => S.um.add(x.plu)); else S.um.clear(); render(); const n = $('umAll'); if (n) n.focus(); }
+    else if (e.target.classList && e.target.classList.contains('um-ck')) {
+      e.target.checked ? S.um.add(e.target.value) : S.um.delete(e.target.value);
+      const n = S.um.size, b = $('umNon'), all = $('umAll'), tot = unmapped().length;
+      if (b) { b.disabled = !n || !!S.busy; b.textContent = 'Tandai Non ULI' + (n ? ' (' + n + ')' : ''); }
+      if (all) all.checked = n > 0 && n === tot;
+    }
     else if (id === 'poTgl') { S.tg = e.target.value; S.more = 60; render(); const n = $('poTgl'); if (n) n.focus(); }
     else if (e.target.classList && e.target.classList.contains('po-pk')) {
       const no = e.target.value; e.target.checked ? S.pick.add(no) : S.pick.delete(no); pickSave(); S.more = 60;
