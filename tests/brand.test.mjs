@@ -75,6 +75,19 @@ test('piksel ikon: sudut ikon any transparan, tengah monogram tidak transparan, 
   assert.deepEqual(tile.at(60, 512), [15, 15, 16, 255], 'latar ubin grafit #0F0F10');
 });
 
+test('bentuk tanda JJ di ikon utuh: busur, tiang J, kait J terisi amber; celah tengah grafit (cegah render terpotong/ganda)', () => {
+  // [berkas, tinggi tanda / sisi] sama dengan generator ikon; titik dalam koordinat grid tanda 120 x 160
+  const jobs = [['ikon-512.png', .62], ['ikon-192.png', .62], ['ikon-maskable-512.png', .5], ['apple-touch-icon-180.png', .6], ['ikon-monogram.png', .62], ['ikon-resmi-1024.png', .62]];
+  const amber = [[25, 45], [95, 45], [100, 90], [60, 152], [20, 118]], grafit = [[60, 35], [25, 85], [45, 115], [60, 200]];
+  for (const [f, k] of jobs) {
+    const d = decode('assets/brand/' + f), h = d.w * k, s = h / 160, ox = (d.w - 120 * s) / 2, oy = (d.h - h) / 2;
+    const at = (x, y) => d.at(Math.round(ox + x * s), Math.min(d.h - 1, Math.round(oy + y * s)));
+    const isAmb = p => p[0] > 200 && p[1] > 130 && p[1] < 190 && p[2] < 80;
+    for (const [x, y] of amber) assert.ok(isAmb(at(x, y)), `${f}: titik tanda (${x},${y}) harus amber, dapat ${at(x, y)}`);
+    for (const [x, y] of grafit) if (oy + y * s < d.h) assert.ok(!isAmb(at(x, y)), `${f}: titik (${x},${y}) harus grafit`);
+  }
+});
+
 for (const f of HTML) {
   test(`${f}: rel=icon dan apple-touch-icon menunjuk berkas yang ada, nama baru di title dan meta`, () => {
     const h = read(f);
