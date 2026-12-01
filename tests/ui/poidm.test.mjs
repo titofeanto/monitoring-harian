@@ -216,7 +216,7 @@ test('Stock SKU aktif: kondisi WC, status Y bawaan, kelompok lipat, drill tidak 
     const U = '/idm-stok.html?fx=dummy-poidm-stok';
     let h = await dom(8858, U);
     const grp = () => [...h.matchAll(/data-sg="(\w+)" aria-expanded="(true|false)"/g)].map(m => m[1] + (m[2] === 'true' ? '+' : '-'));
-    const rows = () => (h.match(/<li class="st-row"/g) || []).length, opsi = id => new RegExp('id="' + id + '"[^>]*class="on"').test(h);
+    const rows = () => (h.match(/<li class="st-row"/g) || []).length;
     assert.match(h, /<a[^>]*href="idm-stok\.html"[^>]*aria-current="page"/); assert.ok(!/id="__errs"/.test(h));
     assert.ok(/id="poTabs"[^>]*hidden/.test(h)); assert.ok(/id="poHead"[^>]*hidden/.test(h));
     assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-']); assert.equal(rows(), 2);
@@ -228,7 +228,13 @@ test('Stock SKU aktif: kondisi WC, status Y bawaan, kelompok lipat, drill tidak 
     h = await dom(8858, U + click('[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]'));
     assert.match(h, /data-rk="FOODS \/ SAUS" aria-expanded="true"/); assert.match(text(h), /Merek Saus/);
     assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-'], 'drill tidak mengubah daftar'); assert.equal(rows(), 2);
-    assert.ok(!opsi('stBu') && !/data-rkb/.test(h) && !/Hapus filter/.test(text(h)), 'drill tidak memasang filter');
+    assert.ok(!/data-rkb/.test(h) && !/Hapus filter/.test(text(h)), 'drill tidak memasang filter');
+    assert.equal((h.match(/<details class="po-sl" id="sl-s/g) || []).length, 3, 'slicer BU, Kategori, Brand model centang');
+    assert.ok(!/Update SKU Aktif/.test(text(h)), 'DT tidak melihat unggah');
+    h = await dom(8858, U + click('#sl-scat .po-slc[value="SAUS"]'));
+    assert.match(text(h), /dari 2 PLU perlu dijaga/); assert.match(text(h), /1 dicentang/); assert.match(text(h), /Hapus filter/);
+    h = await dom(8858, U + click('#sl-scat .po-slc[value="SAUS"]|#sl-sbu .po-slc[value="HOME CARE"]'));
+    assert.match(text(h), /dari 1 PLU perlu dijaga/, 'centang kategori di luar BU dilepas');
     h = await dom(8858, U + click('[data-sg="cek"]')); assert.match(text(h), /Barcode tidak cocok ke SKU DT/); assert.equal(rows(), 3);
     h = await dom(8858, U + click('[data-st="N"]')); assert.deepEqual(grp(), ['aman-']);
     h = await dom(8858, U + click('[data-sk="waspada"]')); assert.deepEqual(grp(), ['waspada+']); assert.equal(rows(), 1);
@@ -249,4 +255,14 @@ test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { ski
     assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
     assert.match(seg[0], /data-act="bk-salin"/);
   } finally { srv.close(); }
+});
+
+test('Stock SKU aktif: kode pusat melihat Update SKU Aktif kecil di kartu atas', { skip }, async () => {
+  const f = new URL('./fixtures/tmp-stok-pusat.json', import.meta.url), d = JSON.parse(fs.readFileSync(new URL('./fixtures/dummy-poidm-stok.json', import.meta.url)));
+  fs.writeFileSync(f, JSON.stringify(Object.assign(d, { peran: 'pusat', dts: [] })));
+  const srv = await startServer(8861, 'light');
+  try {
+    const h = await dom(8861, '/idm-stok.html?fx=tmp-stok-pusat'), atas = /<section class="card st-top">[\s\S]*?<\/section>/.exec(h)[0];
+    assert.match(atas, /id="poItemBtn"[\s\S]*Update SKU Aktif/); assert.ok(!/data-fold="item"/.test(h), 'kartu besar di bawah tidak ada lagi');
+  } finally { srv.close(); fs.rmSync(f, { force: true }); }
 });

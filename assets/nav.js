@@ -41,15 +41,21 @@
     const href = it[3] || (g.file + (g.p === 'mon' && it[0] === 'ring' ? '' : '#' + it[0]));
     return `<a class="side-i" href="${href}"${it[3] && it[0] === page ? ' aria-current="page"' : ''}>${inner}</a>`;
   };
+  /* Kelompok menu bisa dilipat. Bawaan: kelompok pertama dan kelompok halaman ini terbuka; pilihan disimpan di perangkat ini.
+     Kelompok berisi halaman ini yang sedang dilipat diberi titik amber. */
+  const GRP_KEY = 'mh_nav_grp';
+  let GRP = {}; try { GRP = JSON.parse(localStorage.getItem(GRP_KEY) || '{}') || {}; } catch (e) { GRP = {}; }
+  const punya = g => (g.p ? g.p === page : g.items.some(it => it[0] === page));
+  const buka = g => g.t in GRP ? !!GRP[g.t] : punya(g) || g === GROUPS[0];
   const APP = window.MH_APP_NAME || 'Jendela Jasper', TAG = window.MH_APP_TAGLINE || 'Monitoring Pencapaian Sales Harian';
   const LOGO = '<img class="side-logo" src="assets/brand/grafit-2026/jj-mark-amber.svg?v=1" width="21" height="28" alt="" aria-hidden="true">';
   nav.className = 'side';
   nav.setAttribute('aria-label', 'Navigasi utama');
   nav.innerHTML = `<div class="side-brand">${LOGO}<div class="side-bt"><b>${APP}</b><small>${TAG}</small></div>` +
     `<button type="button" class="side-x" id="navClose" aria-label="Tutup menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` +
-    GROUPS.map((g, gi) => `<div class="side-g" role="group" aria-labelledby="sg${gi}"><div class="side-gt" id="sg${gi}">${g.t}</div>${g.items.map(it => item(g, it)).join('')}</div>`).join('') +
-    `<div class="side-foot"><div class="side-acc">${ico('me')}<span>Akun</span></div>` +
-    `<button type="button" class="side-out" id="sideLogout">${ico('out')}<span>Ganti akun / Keluar</span></button></div>`;
+    GROUPS.map((g, gi) => `<div class="side-g${punya(g) ? ' here' : ''}"><button type="button" class="side-gt" id="sg${gi}" data-ng="${gi}" aria-expanded="${buka(g)}" aria-controls="sgl${gi}"><span>${g.t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` +
+      `<div class="side-gl" id="sgl${gi}" role="group" aria-labelledby="sg${gi}"${buka(g) ? '' : ' hidden'}>${g.items.map(it => item(g, it)).join('')}</div></div>`).join('') +
+    `<div class="side-foot"><button type="button" class="side-out" id="sideLogout">${ico('out')}<span>Ganti akun / Keluar</span></button></div>`;
 
   /* Dialog konfirmasi keluar. Tombol "Keluar" memakai id logoutBtn supaya handler logout tiap halaman (gs.js, app.js, stok.js, hadir.js)
      tetap satu-satunya tempat yang menghapus kode dan salinan data; di sini dialog hanya ditutup lebih dulu. */
@@ -60,6 +66,12 @@
     '<p>Kode akses dan salinan data di HP ini akan dihapus. Anda perlu memasukkan kode lagi untuk masuk.</p>' +
     '<div class="dlg-act"><button type="button" class="btn plain" id="logoutCancel">Batal</button><button type="button" class="btn danger" id="logoutBtn">Keluar</button></div>';
   document.body.appendChild(dlg);
+  nav.addEventListener('click', e => {
+    const b = e.target.closest('.side-gt'); if (!b) return;
+    const g = GROUPS[+b.dataset.ng], l = document.getElementById(b.getAttribute('aria-controls')), o = l.hidden;
+    GRP[g.t] = o; try { localStorage.setItem(GRP_KEY, JSON.stringify(GRP)); } catch (er) { /* mode privat */ }
+    l.hidden = !o; l.classList.toggle('in', o); b.setAttribute('aria-expanded', String(o)); haptic();
+  });
   const outBtn = document.getElementById('sideLogout');
   const closeDlg = () => { if (dlg.open) dlg.close(); outBtn.focus(); };
   outBtn.addEventListener('click', () => {
@@ -128,13 +140,14 @@
     document.documentElement.classList.toggle('nav-min', mq.matches && mini);
     const shown = mq.matches ? !mini : open;
     if (menuBtn) { menuBtn.setAttribute('aria-expanded', String(shown)); menuBtn.setAttribute('aria-label', mq.matches ? (mini ? 'Tampilkan menu' : 'Sembunyikan menu') : 'Buka menu'); }
+    strip.hidden = mq.matches || open;
     nav.inert = !shown;   // laci tertutup atau sidebar disembunyikan: tab-key tidak masuk
   }
   function setOpen(o, focus) {
     if (o === open) return;
     open = o; sync(); if (!mq.matches) haptic();
     if (!focus) return;
-    if (o) { const f = nav.querySelector('.side-i:not([hidden])'); if (f) f.focus(); }
+    if (o) { const f = [...nav.querySelectorAll('.side-i')].find(x => !x.hidden && x.offsetParent !== null) || nav.querySelector('.side-gt'); if (f) f.focus(); }
     else if (menuBtn && !mq.matches) menuBtn.focus();
   }
   if (menuBtn) menuBtn.addEventListener('click', () => {
@@ -144,7 +157,12 @@
   });
   scrim.addEventListener('click', () => setOpen(false, true));   // scrim menutupi panel halaman yang tergeser
   document.getElementById('navClose').addEventListener('click', () => setOpen(false, true));
-  nav.addEventListener('click', e => { if (e.target.closest('.side-i')) setOpen(false, true); });
+  nav.addEventListener('click', e => {
+    const a = e.target.closest('.side-i'); if (!a) return;
+    // Pindah halaman tanpa menambah riwayat browser: geser tepi (kembali/maju) tidak punya halaman aplikasi untuk dituju
+    if (a.href && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); location.replace(a.href); return; }
+    setOpen(false, true);
+  });
   document.addEventListener('keydown', e => {
     if (!open || dlg.open) return;
     if (e.key === 'Escape') { setOpen(false, true); return; }
@@ -155,6 +173,19 @@
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     }
   });
+  /* Geser tepi kiri milik menu, bukan "kembali" browser. Di iPhone gerakan kembali hanya bisa ditahan dengan preventDefault pada touchstart di tepi,
+     jadi ada strip tipis di tepi kiri (gulir tegak di strip diteruskan) dan penahan serupa di header (ketukan diteruskan ke tombolnya). */
+  const TEPI = 20;
+  const strip = document.createElement('div'); strip.className = 'nav-tepi'; strip.setAttribute('aria-hidden', 'true'); document.body.appendChild(strip);
+  let gy = null;
+  strip.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); gy = e.touches[0].clientY; }, { passive: false });
+  strip.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (gy != null && !(t && t.on)) window.scrollBy(0, gy - y); gy = y; }, { passive: true });
+  const top = app.querySelector('.top');
+  if (top) {
+    let tap = null;
+    top.addEventListener('touchstart', e => { tap = null; if (mq.matches || e.touches.length !== 1 || e.touches[0].clientX > TEPI) return; if (e.cancelable) e.preventDefault(); tap = { el: e.target.closest('button'), x: e.touches[0].clientX }; }, { passive: false });
+    top.addEventListener('touchend', e => { const c = e.changedTouches[0]; if (tap && tap.el && c && Math.abs(c.clientX - tap.x) < 8) tap.el.click(); tap = null; });
+  }
   // Layar sentuh: geser dari tepi kiri ke kanan membuka laci, geser ke kiri menutup.
   // Laci mengikuti jari; dilepas lewat sepertiga lebar (atau sentakan cepat) maka buka/tutup.
   const EDGE = 28;

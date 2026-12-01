@@ -7,7 +7,7 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, fbu: '', fcat: '', fbr: '', rk: new Set(), go: {}, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false }, slq: { tg: '', po: '', jn: '', bl: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
+  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
   let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], TREN = null, CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
@@ -386,21 +386,22 @@
   /* Slicer: tombol dropdown sama ukuran, isi = kolom cari + daftar centang. Kosong = semua. */
   function slicer(k, label, items, sel, allTxt, unit) {
     const n = [...sel].filter(v => items.some(x => x.v === v)).length, q = S.slq[k];
-    const sum = n ? n + ' ' + unit + ' dicentang' : allTxt;
+    const sum = n ? n + (unit ? ' ' + unit : '') + ' dicentang' : allTxt;
     return '<details class="po-sl" id="sl-' + k + '" data-sl="' + k + '"' + (S.sl[k] ? ' open' : '') + '><summary><span class="po-sl-l">' + label + '</span><b id="slSum-' + k + '">' + esc(sum) + '</b></summary><div class="po-sl-b">' +
-      '<div class="sbox po-sl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="po-slq" data-sl="' + k + '" autocomplete="off" placeholder="' + (k === 'po' ? 'Cari NO PO' : k === 'jn' ? 'Cari jenis, mis. CMO' : k === 'bl' ? 'Cari bulan, mis. Desember' : 'Cari tanggal, mis. 1 Des') + '" aria-label="Cari ' + label + '" value="' + esc(q) + '"></div>' +
+      '<div class="sbox po-sl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="po-slq" data-sl="' + k + '" autocomplete="off" placeholder="' + (k === 'po' ? 'Cari NO PO' : k === 'jn' ? 'Cari jenis, mis. CMO' : k === 'bl' ? 'Cari bulan, mis. Desember' : k[0] === 's' ? 'Cari ' + label : 'Cari tanggal, mis. 1 Des') + '" aria-label="Cari ' + label + '" value="' + esc(q) + '"></div>' +
       '<div class="po-sl-a"><button type="button" class="btn plain sm" data-act="sl-all" data-no="' + k + '">Centang semua (' + items.length + ')</button><button type="button" class="btn plain sm" data-act="sl-none" data-no="' + k + '">Kosongkan</button></div>' +
       (items.length ? '<ul class="po-sl-list">' + items.map(x => '<li data-t="' + esc((x.t + ' ' + x.s).toLowerCase()) + '"' + (q && (x.t + ' ' + x.s).toLowerCase().indexOf(q.toLowerCase()) < 0 ? ' hidden' : '') + '><label><input type="checkbox" class="po-slc" data-sl="' + k + '" value="' + esc(x.v) + '"' + (sel.has(x.v) ? ' checked' : '') + '><span><b>' + esc(x.t) + '</b><small>' + esc(x.s) + '</small></span></label></li>').join('') + '</ul>'
         : '<p class="empty">Tidak ada pilihan pada filter ini.</p>') + '</div></details>';
   }
   const slItems = {
+    sbu: () => hierItems('bu', () => true), scat: () => hierItems('cat', r => inSet(S.sbu, r.bu)), sbr: () => hierItems('brand', r => inSet(S.sbu, r.bu) && inSet(S.scat, r.cat)),
     bl: () => { const n = new Map(); VIEW.po.filter(nuOk).forEach(p => { const m = poDay(p).slice(0, 7); if (m) n.set(m, (n.get(m) || 0) + 1); });
       return [...n.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).map(([m, c]) => ({ v: m, t: BULAN[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4), s: c + ' PO terbit' })); },
     tg: () => tgOpts().map((d, i) => ({ v: d[0], t: tgl(d[0], 1) + (i === 0 ? ' (terbaru)' : ''), s: d[1] + ' PO terbit' })),
     jn: () => ['reguler', 'cmo', 'lain', 'cek'].map(j => ({ v: j, t: JN[j], s: VIEW.po.filter(nuOk).filter(blOk).filter(tgOk).filter(p => p.jenis === j).length + ' PO' + (j === 'reguler' ? ' · umur 6-7 hari' : j === 'cmo' ? ' · umur 1-2 hari' : j === 'cek' ? ' · umur lain, perlu ditandai' : ' · ditandai manual') })),
     po: () => pickBase().map(p => ({ v: p.no_po, t: p.no_po, s: 'Terbit ' + tgl(p.tgl_po) + ' · s.d. ' + tgl(p.tgl_expired) + ' · ' + (STAT[p.status] || STAT.kurang)[2] })),
   };
-  const slSet = k => k === 'tg' ? S.tg : k === 'jn' ? S.jn : k === 'bl' ? S.bl : S.pick;
+  const slSet = k => k[0] === 's' ? S[k] : k === 'tg' ? S.tg : k === 'jn' ? S.jn : k === 'bl' ? S.bl : S.pick;
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   function pickBarHtml() {
     return '<div class="po-fbar">' + slicer('bl', 'Bulan PO', slItems.bl(), S.bl, 'Semua bulan', 'bulan') + slicer('tg', 'Tanggal PO', slItems.tg(), S.tg, 'Semua tanggal', 'tanggal') + slicer('jn', 'Jenis PO', slItems.jn(), S.jn, 'Semua jenis', 'jenis') + slicer('po', 'No PO', slItems.po(), S.pick, 'Semua NO PO', 'NO PO') + '</div>';
@@ -421,6 +422,7 @@
   function slChanged(k) {
     S.more = 60;
     if (k === 'po') pickSave();
+    slPangkas(k);
     // filter mengubah rekap loss dan isi slicer lain: gambar ulang, fokus kembali ke centang yang sama
     const f = document.activeElement, fv = f && f.classList && f.classList.contains('po-slc') ? f.value : '';
     render();
@@ -510,7 +512,18 @@
   const UP = v => String(v || '').toUpperCase();
   const tc = v => String(v || '').toLowerCase().replace(/(^|[\s&(/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());   // nama hierarki huruf besar -> huruf judul
   const stStatus = () => STK.filter(r => S.st === 'semua' || (S.st === 'Y' ? r.status === 'Y' : r.status !== 'Y'));
-  const hierOk = r => (!S.fbu || UP(r.bu) === S.fbu) && (!S.fcat || UP(r.cat) === S.fcat) && (!S.fbr || UP(r.brand) === S.fbr);
+  const inSet = (s, v) => !s.size || s.has(UP(v));
+  const hierOk = r => inSet(S.sbu, r.bu) && inSet(S.scat, r.cat) && inSet(S.sbr, r.brand);
+  /* Pilihan slicer BU/Kategori/Brand dari daftar PLU; Kategori ikut BU, Brand ikut BU dan Kategori. Centang yang tidak lagi tersedia dilepas. */
+  function hierItems(f, ok) {
+    const T = 'BELUM TERPETAKAN', m = new Map();
+    stStatus().filter(ok).forEach(r => { const v = UP(r[f]), x = m.get(v) || { n: 0, j: 0 }; x.n++; if (r.kat === 'kosong' || r.kat === 'kritis') x.j++; m.set(v, x); });
+    return [...m.entries()].sort((a, b) => (a[0] === T) - (b[0] === T) || (a[0] < b[0] ? -1 : 1)).map(([v, x]) => ({ v, t: tc(v), s: x.n + ' PLU' + (x.j ? ', ' + x.j + ' perlu dijaga' : '') }));
+  }
+  function slPangkas(k) {
+    if (k !== 'sbu' && k !== 'scat') return;
+    (k === 'sbu' ? ['scat', 'sbr'] : ['sbr']).forEach(c => { const ada = new Set(slItems[c]().map(x => x.v)); [...S[c]].forEach(v => { if (!ada.has(v)) S[c].delete(v); }); });
+  }
   const stBase = () => stStatus().filter(hierOk);
   /* Periode data "YYYY-MM" dan satu pengingat bila data belum sampai closing bulan lalu. */
   const BLN_L = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -545,12 +558,9 @@
       '<ul class="rk-tree" id="rkTree">' + rkTreeHtml() + '</ul>' + (cat ? '<p class="st-cat">' + cat + '</p>' : '') + '</section>';
   }
   function slicerHtml() {
-    const rows = stStatus(), T = 'BELUM TERPETAKAN', uniq = a => [...new Set(a)].sort((x, y) => (x === T) - (y === T) || (x < y ? -1 : 1));
-    const bus = uniq(rows.map(r => UP(r.bu))), cats = uniq(rows.filter(r => !S.fbu || UP(r.bu) === S.fbu).map(r => UP(r.cat)));
-    const brs = uniq(rows.filter(r => (!S.fbu || UP(r.bu) === S.fbu) && (!S.fcat || UP(r.cat) === S.fcat)).map(r => UP(r.brand)));
-    const sel = (id, lbl, all, list, v) => '<select id="' + id + '" aria-label="' + lbl + '"' + (v ? ' class="on"' : '') + '><option value="">' + all + '</option>' + list.map(x => '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(tc(x)) + '</option>').join('') + '</select>';
-    return '<div class="st-sl">' + sel('stBu', 'BU', 'Semua BU', bus, S.fbu) + sel('stCat', 'Kategori', 'Semua kategori', cats, S.fcat) + sel('stBr', 'Brand', 'Semua brand', brs, S.fbr) +
-      (S.fbu || S.fcat || S.fbr ? '<button type="button" class="btn plain sm" data-act="st-reset">Hapus filter</button>' : '') + '</div>';
+    const ada = S.sbu.size || S.scat.size || S.sbr.size;
+    return '<div class="po-fbar st-fb">' + slicer('sbu', 'BU', slItems.sbu(), S.sbu, 'Semua', '') + slicer('scat', 'Kategori', slItems.scat(), S.scat, 'Semua', '') + slicer('sbr', 'Brand', slItems.sbr(), S.sbr, 'Semua', '') +
+      (ada ? '<button type="button" class="btn plain sm" data-act="st-reset">Hapus filter</button>' : '') + '</div>';
   }
   const stRows = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => (!S.sk || r.kat === S.sk) && (!q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0)); };
   function stRow(r) {
@@ -575,22 +585,21 @@
       res += (m.sheets.length > 1 ? '<label class="po-f" for="poItemSel"><span>Sheet</span><select id="poItemSel">' + m.sheets.map(x => '<option' + (x === m.sheet ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>' : '');
       if (m.rows.length) res += '<div class="confirm"><span>' + esc(m.info) + ' Daftar lama (' + nf(n) + ' PLU) diganti seluruhnya.</span><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn danger" data-act="item-ok"' + (S.busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Ganti dan simpan') + '</button></div>';
     }
-    return fold('item', 'Daftar item aktif IDM', nf(n) + ' PLU tersimpan', '<p class="hint">File ITEM AKTIF IDM (xlsx), sheet cabang SORONG.</p>' +
-      '<div class="po-up"><button type="button" class="btn ic" id="poItemBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Pilih file xlsx</button></div>' + res, !n || !!(m || S.msg.item || busy));
+    return '<div class="st-up"><span>' + nf(n) + ' SKU IDM tersimpan</span><button type="button" id="poItemBtn" title="File ITEM AKTIF IDM (xlsx), sheet SORONG"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update SKU Aktif</button></div>' + res;
   }
   function pStok() {
     const pusat = DATA.peran === 'pusat';
-    if (!(DATA.itemAktif || []).length) return '<section class="card"><p class="empty">Belum ada daftar item aktif. Kode pusat mengunggah file ITEM AKTIF IDM.</p></section>' + (pusat ? itemCard() : '');
+    if (!(DATA.itemAktif || []).length) return '<section class="card st-top"><p class="empty">Belum ada daftar item aktif. Kode pusat mengunggah file ITEM AKTIF IDM.</p>' + (pusat ? itemCard() : '') + '</section>';
     const base = stBase(), cnt = k => base.filter(r => r.kat === k).length, nY = STK.filter(r => r.status === 'Y').length, K = C.KAT_STOK;
     const st = [['Y', 'Aktif', nY], ['N', 'Tidak aktif', STK.length - nY], ['semua', 'Semua', STK.length]];
     const bar = base.length ? '<div class="st-bar" aria-hidden="true">' + K.map(k => cnt(k) ? '<i class="k-' + k + '" style="flex-grow:' + cnt(k) + '"></i>' : '').join('') + '</div>' : '';
     return '<section class="card st-top"><div class="st-seg" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + ' <small>' + x[2] + '</small></button>').join('') + '</div>' + slicerHtml() +
       '<p class="st-big"><b>' + (cnt('kosong') + cnt('kritis')) + '</b><span>dari ' + base.length + ' PLU perlu dijaga<small>Stok DT habis atau cukup di bawah 3 minggu. Jual rata-rata ' + rentang(DATA.jualPeriode) + ', semua toko.</small></span></p>' + bar +
-      '<div class="st-sum" role="group" aria-label="Saring daftar PLU menurut kondisi stok">' + K.map(k => '<button type="button" class="k-' + k + '" data-sk="' + k + '" aria-pressed="' + (S.sk === k) + '"><i class="st-dot"></i><span>' + KAT_ST[k] + '</span><b>' + cnt(k) + '</b></button>').join('') + '</div>' + ingat() + '</section>' +
+      '<div class="st-sum" role="group" aria-label="Saring daftar PLU menurut kondisi stok">' + K.map(k => '<button type="button" class="k-' + k + '" data-sk="' + k + '" aria-pressed="' + (S.sk === k) + '"><i class="st-dot"></i><span>' + KAT_ST[k] + '</span><b>' + cnt(k) + '</b></button>').join('') + '</div>' + ingat() + (pusat ? itemCard() : '') + '</section>' +
       ringkasHtml() +
       '<section class="card st-card" id="stCard" aria-label="Daftar PLU"><div class="st-h st-lh"><h2>Daftar PLU</h2><button type="button" class="btn plain sm ic" data-act="st-x">' + svg('down') + 'Excel</button>' +
       '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="stQ" type="search" autocomplete="off" placeholder="Cari barang, PLU, barcode" aria-label="Cari PLU" value="' + esc(S.sq) + '"></div></div>' +
-      '<div id="stList">' + stListHtml() + '</div></section>' + (pusat ? itemCard() : '');
+      '<div id="stList">' + stListHtml() + '</div></section>';
   }
   function eksporStok() {
     const rows = stRows();
@@ -888,8 +897,8 @@
     buka: (no) => { S.tab = 'po'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
     'h3-prev': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: -t.clientWidth * 0.8, behavior: 'smooth' }); },
     'h3-next': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: t.clientWidth * 0.8, behavior: 'smooth' }); },
-    'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); if (k === 'po') pickSave(); S.more = 60; render(); },
-    'sl-none': (k) => { slSet(k).clear(); if (k === 'po') pickSave(); S.more = 60; render(); },
+    'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
+    'sl-none': (k) => { slSet(k).clear(); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
     'jn-set': (no, b) => tandaiJenis(no, b.dataset.j),
     'x-harga': () => eksporHarga(), 'x-rekap': () => eksporRekap(),
@@ -901,7 +910,7 @@
     'item-x': () => { S.item = null; render(); },
     'item-ok': () => { const m = S.item; save('item', () => post('simpanItemAktif', { rows: m.rows }), 'Daftar item aktif disimpan (' + m.rows.length + ' PLU)'); },
     'st-x': () => eksporStok(),
-    'st-reset': () => { S.fbu = S.fcat = S.fbr = ''; render(); },
+    'st-reset': () => { S.sbu.clear(); S.scat.clear(); S.sbr.clear(); render(); },
     'bk-salin': () => salin(bkFuTxt()),
     'hrg-ok': () => { const m = S.hrg; save('hrg', () => post('simpanHargaIdm', { tanggal: m.tanggal, rows: m.rows }), 'Harga DT disimpan (' + m.rows.length + ' baris)'); },
   };
@@ -950,11 +959,6 @@
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);
     else if (id === 'poHrgF' && e.target.files[0]) onMaster('hrg', e.target.files[0]);
     else if (id === 'poItemF' && e.target.files[0]) onItem(e.target.files[0]);
-    else if (id === 'stBu' || id === 'stCat' || id === 'stBr') {
-      const v = e.target.value;
-      if (id === 'stBu') { S.fbu = v; S.fcat = ''; S.fbr = ''; } else if (id === 'stCat') { S.fcat = v; S.fbr = ''; } else S.fbr = v;
-      render(); const n = $(id); if (n) n.focus();
-    }
     else if (id === 'poItemSel') { itemParse(e.target.value); render(); const n = $('poItemSel'); if (n) n.focus(); }
     else if (id === 'umAll') { const xs = unmapped(); if (e.target.checked) xs.forEach(x => S.um.add(x.plu)); else S.um.clear(); render(); const n = $('umAll'); if (n) n.focus(); }
     else if (e.target.classList && e.target.classList.contains('um-ck')) {

@@ -110,3 +110,16 @@ test('halaman lain: item aktif benar dan tautan Great Sales memakai hash tab', {
     assert.match(hadir, /<a[^>]*href="kehadiran\.html"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="kehadiran\.html"/);
   } finally { srv.close(); }
 });
+
+test('kelompok menu bisa dilipat: halaman ini terbuka, lainnya tertutup; klik membuka; strip tepi hanya di HP', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(8862, 'light');
+  try {
+    const exp = h => [...h.matchAll(/data-ng="(\d)" aria-expanded="(true|false)"/g)].map(m => m[2] === 'true' ? 1 : 0).join('');
+    const a = await dom(8862, 'great-sales', 1200, '');
+    assert.equal(exp(a), '11000'); assert.notEqual(attr(a, 'sgl3', 'hidden'), null); assert.equal(attr(a, 'sgl1', 'hidden'), null);
+    const b = await dom(8862, 'great-sales', 1200, '#sg3|#sg1');
+    assert.equal(exp(b), '10010'); assert.equal(attr(b, 'sgl3', 'hidden'), null);
+    assert.match(a, /class="nav-tepi"[^>]* hidden=""/);
+    assert.ok(!/class="nav-tepi"[^>]* hidden=""/.test(await dom(8862, 'great-sales', 600, '')));
+  } finally { srv.close(); }
+});
