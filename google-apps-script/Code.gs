@@ -2497,20 +2497,26 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
 
 /**
  * Data ringkasan Stock SKU Aktif per BU > kategori > brand (hanya halaman Stock, ?hal=stok):
- *   hier: product hierarchy per SKU [division, category, brand] dari GS_KAT_PRODUK; SKU yang tidak ada di sana memakai brand
- *         HARGA_PL yang dicocokkan ke daftar brand Dashboard Performa. Dikirim ringkas: hierList + hierSku {sku: indeks}.
+ *   hierList + hierSku {sku: indeks}: [division, category, brand] dari GS_KAT_PRODUK (baris LAINNYA dianggap belum terpetakan).
+ *   brandKat [[division, category, brand]] dan skuBrand {sku: brand pricelist}: bahan halaman menebak SKU/PLU tanpa hierarki.
  *   idmOmzet: GSV toko IDM DT ini (nama toko memuat IDM atau INDOMARET, mis. DC IDM PRISMATAMA) per brand, Januari tahun berjalan
  *         sampai bulan tertutup terakhir yang datanya penuh. Sumber = data Dashboard Performa (respondKategori_, cache bersama).
  */
 function idmRingkasData_(ss, reg, sc, tutupAbs) {
   const k = respondKategori_({ peran: 'dt', dt_kode: sc.dt_kode }, reg);
-  const hierList = [], hierIdx = Object.create(null), hierSku = Object.create(null);
-  const put = (sku, h) => { const key = h.join('\u0001'); if (hierIdx[key] === undefined) { hierIdx[key] = hierList.length; hierList.push(h); } hierSku[sku] = hierIdx[key]; };
-  readObjs_(ss, 'GS_KAT_PRODUK').forEach(p => { const sku = str_(p.sku).trim(); if (sku) put(sku, [str_(p.division).trim() || KAT_NONE, str_(p.category).trim() || KAT_NONE, str_(p.brand).trim() || KAT_NONE]); });
-  const brandOf = Object.create(null);
-  ((k && k.brands) || []).forEach(b => { const n = str_(b.brand).trim().toUpperCase(); if (n && !brandOf[n]) brandOf[n] = [b.division, b.category, b.brand]; });
-  readObjs_(ss, 'HARGA_PL').forEach(r => { const sku = str_(r.sku).trim(), b = brandOf[str_(r.brand).trim().toUpperCase()]; if (sku && b && hierSku[sku] === undefined) put(sku, b); });
-  const res = { hierList: hierList, hierSku: hierSku, idmOmzet: null };
+  const hierList = [], hierIdx = Object.create(null), hierSku = Object.create(null), brandKat = [], brandSeen = Object.create(null), skuBrand = Object.create(null);
+  const kosong = v => { const n = str_(v).trim().toUpperCase(); return !n || n === 'LAINNYA' || n === KAT_NONE.toUpperCase(); };
+  const tambahBrand = h => { const key = h.join('\u0001').toUpperCase(); if (!brandSeen[key]) { brandSeen[key] = true; brandKat.push(h); } };
+  readObjs_(ss, 'GS_KAT_PRODUK').forEach(p => {
+    const sku = str_(p.sku).trim(), h = [str_(p.division).trim(), str_(p.category).trim(), str_(p.brand).trim()];
+    if (!sku || kosong(h[0]) || kosong(h[1]) || kosong(h[2])) return;   // LAINNYA = belum terpetakan, bukan BU
+    const key = h.join('\u0001'); if (hierIdx[key] === undefined) { hierIdx[key] = hierList.length; hierList.push(h); }
+    hierSku[sku] = hierIdx[key]; tambahBrand(h);
+  });
+  ((k && k.brands) || []).forEach(b => { const h = [str_(b.division).trim(), str_(b.category).trim(), str_(b.brand).trim()]; if (!kosong(h[0]) && !kosong(h[1]) && !kosong(h[2])) tambahBrand(h); });
+  // Brand pricelist hanya untuk SKU tanpa hierarki; kategorinya ditentukan halaman (satu brand bisa banyak kategori)
+  readObjs_(ss, 'HARGA_PL').forEach(r => { const sku = str_(r.sku).trim(), b = str_(r.brand).trim(); if (sku && b && hierSku[sku] === undefined) skuBrand[sku] = b; });
+  const res = { hierList: hierList, hierSku: hierSku, brandKat: brandKat, skuBrand: skuBrand, idmOmzet: null };
   if (!k || k.error || !k.r) return res;
   // Bulan penuh terakhir menurut dataUntil; rentang = Januari tahun bulan tertutup s.d. min(bulan tertutup, bulan penuh terakhir)
   const du = String(k.dataUntil || ''), dy = +du.slice(0, 4), dm = +du.slice(5, 7) - 1, dd = +du.slice(8, 10);

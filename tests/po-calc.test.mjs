@@ -318,7 +318,7 @@ test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () =>
   const h = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 1, 0, 0, 10]], jualMgg: { S1: 5 }, hierList: [['FOODS', 'SAUS', 'BANGO']], hierSku: { S1: 0 },
     itemAktif: [['20000001', 'X', 'Y', '', '', 'B1'], ['20000002', 'Y', 'Y', '', '', 'BX']] })));
   assert.deepEqual([h[0].bu, h[0].cat, h[0].brand], ['FOODS', 'SAUS', 'BANGO']);
-  assert.equal(h[1].bu, 'Tanpa kategori');
+  assert.equal(h[1].bu, 'Belum terpetakan');
 });
 
 test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas target', () => {
@@ -336,11 +336,11 @@ test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas 
 
 test('stokRingkas: BU > kategori > brand, jumlah kondisi, omzet dan kontribusi', () => {
   const r = (bu, cat, brand, kat) => ({ bu, cat, brand, kat });
-  const rows = [r('FOODS', 'SAUS', 'Bango', 'kritis'), r('Foods', 'Saus', 'BANGO', 'aman'), r('FOODS', 'SUP', 'ROYCO', 'kosong'), r('HOME CARE', 'FABRIC', 'RINSO', 'waspada'), r('Tanpa kategori', 'Tanpa kategori', 'Tanpa kategori', 'cek')];
+  const rows = [r('FOODS', 'SAUS', 'Bango', 'kritis'), r('Foods', 'Saus', 'BANGO', 'aman'), r('FOODS', 'SUP', 'ROYCO', 'kosong'), r('HOME CARE', 'FABRIC', 'RINSO', 'waspada'), r('Belum terpetakan', 'Belum terpetakan', 'Belum terpetakan', 'cek')];
   const omzet = [['FOODS', 'SAUS', 'BANGO', 600], ['FOODS', 'SUP', 'ROYCO', 100], ['FOODS', 'SUP', 'SARIWANGI', 100], ['HOME CARE', 'FABRIC', 'RINSO', 200]];
   const t = plain(C.stokRingkas(rows, omzet));
   assert.equal(t.total, 1000);
-  assert.deepEqual(t.tree.map(x => x.nama), ['FOODS', 'HOME CARE', 'TANPA KATEGORI']);
+  assert.deepEqual(t.tree.map(x => x.nama), ['FOODS', 'HOME CARE', 'BELUM TERPETAKAN']);
   const f = t.tree[0];
   assert.equal(f.n, 3); assert.equal(f.omzet, 800, 'BU: semua brand termasuk SARIWANGI'); assert.equal(f.kontribusi, 0.8);
   assert.deepEqual([f.kat.kritis, f.kat.aman, f.kat.kosong], [1, 1, 1]);
@@ -349,4 +349,27 @@ test('stokRingkas: BU > kategori > brand, jumlah kondisi, omzet dan kontribusi',
   assert.equal(f.anak[0].anak[0].n, 2, 'huruf besar/kecil disatukan');
   assert.equal(t.tree[2].kontribusi, 0);
   assert.equal(plain(C.stokRingkas(rows, [])).tree[0].kontribusi, null);
+});
+
+test('hierarki PLU: LAINNYA tidak menang, brand banyak kategori dipilih lewat nama barang, bukan kategori pertama', () => {
+  const brandKat = [['BW', 'HAIR CARE', 'LIFEBUOY'], ['PC', 'SKIN CLEANSING', 'LIFEBUOY'], ['HC', 'HOME & HYGIENE', 'LIFEBUOY'], ['PC', 'ORAL CARE', 'PEPSODENT'],
+    ['PC', 'DEODORANTS & FRAGRANCES', 'REXONA'], ['PC', 'DEODORANTS & FRAGRANCES', 'REXONA MEN'], ['BW', 'SKIN CARE', "POND'S"], ['HC', 'PROFESSIONAL CLEANING CATEGORY', 'SUNLIGHT'], ['HC', 'HOME & HYGIENE', 'SUNLIGHT']];
+  const item = ds => ds.map((d, i) => ['2000000' + i, d, 'Y', '', '', d[0] === '*' ? 'B1' : '']);
+  const r = plain(C.stokAktif(base({ brandKat, hierList: [['PC', 'ORAL CARE', 'PEPSODENT']], hierSku: { S2: 0 }, skuBc: { S1: 'B1', S2: 'B1' }, skuBrand: { S1: 'LIFEBUOY' }, pluMap: [],
+    itemAktif: item(['* APA SAJA', 'LIFEBUOY SABUN MANDI CAIR', 'LIFEBUOY SHAMPOO 170ml', 'LIFEBUOY PENCUCI PIRING', 'LIFEBUOY HADIAH', 'PEPSODENT KIDS', 'REXONA MEN ROLL ON', 'PONDS PEMBERSIH WAJAH', 'SUNLIGHT CONTAINER', 'MEREK ASING']) })));
+  const by = p => { const x = r.find(y => y.plu === '2000000' + p); return [x.bu, x.cat, x.brand, x.hierDari]; };
+  assert.deepEqual(by(0), ['PC', 'ORAL CARE', 'PEPSODENT', 'master'], 'SKU kedua yang punya hierarki dipakai');
+  assert.deepEqual(by(1).slice(0, 2), ['PC', 'SKIN CLEANSING']); assert.deepEqual(by(2).slice(0, 2), ['BW', 'HAIR CARE']); assert.deepEqual(by(3).slice(0, 2), ['HC', 'HOME & HYGIENE']);
+  assert.deepEqual(by(4), ['Belum terpetakan', 'Belum terpetakan', 'LIFEBUOY', ''], 'tidak menebak kategori pertama');
+  assert.deepEqual(by(5), ['PC', 'ORAL CARE', 'PEPSODENT', 'nama']); assert.equal(by(6)[2], 'REXONA MEN'); assert.deepEqual(by(7).slice(0, 2), ['BW', 'SKIN CARE']);
+  assert.deepEqual(by(8).slice(0, 2), ['HC', 'HOME & HYGIENE'], 'kategori professional tidak dipakai'); assert.equal(by(9)[0], 'Belum terpetakan');
+});
+
+test('stokRingkas: omzet LAINNYA dikembalikan bila brand berkategori tunggal; saringan tidak mengubah total', () => {
+  const data = { brandKat: [['PC', 'ORAL CARE', 'PEPSODENT'], ['PC', 'SKIN CLEANSING', 'DOVE'], ['BW', 'HAIR CARE', 'DOVE']] };
+  const om = [['PC', 'ORAL CARE', 'PEPSODENT', 700], ['LAINNYA', 'LAINNYA', 'PEPSODENT', 100], ['LAINNYA', 'LAINNYA', 'DOVE', 200]], rows = [{ bu: 'PC', cat: 'ORAL CARE', brand: 'PEPSODENT', kat: 'aman' }];
+  let t = plain(C.stokRingkas(rows, om, data));
+  assert.deepEqual(t.tree.map(x => [x.nama, x.omzet]), [['PC', 800], ['BELUM TERPETAKAN', 200]]);
+  t = plain(C.stokRingkas(rows, om, data, o => o[0] === 'PC'));
+  assert.deepEqual(t.tree.map(x => x.nama), ['PC']); assert.equal(t.total, 1000); assert.equal(t.tree[0].kontribusi, 0.8);
 });

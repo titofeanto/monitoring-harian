@@ -288,13 +288,41 @@
   const WC_BATAS = { kritis: 3, aman: 5, lebih: 13 };
   const KAT_STOK = ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'];
   function katWc(wc) { return wc < WC_BATAS.kritis ? 'kritis' : wc < WC_BATAS.aman ? 'waspada' : wc <= WC_BATAS.lebih ? 'aman' : 'lebih'; }
+  /* Hierarki satu PLU. 1) hierarki terbanyak di antara SKU-nya ('master'); 2) brand pricelist atau brand di nama barang: bila brand
+     hanya punya satu kategori dipakai langsung, bila banyak dipilih lewat kata di nama barang dan hanya di antara kategori brand itu
+     ('nama'); 3) BU saja bila semua kategori brand itu satu BU; 4) belum terpetakan. Tidak pernah mengambil kategori pertama begitu saja. */
+  const TANPA = 'Belum terpetakan';
+  const KATA = [[/PASTA GIGI|SIKAT GIGI|MOUTHWASH/, 'ORAL CARE'], [/DEODORAN|ROLL ON|BODY SPRAY|\bDEO\b|COLOGNE/, 'DEODORANTS & FRAGRANCES'], [/PENCUCI PIRING|KARBOL|PEMBERSIH LANTAI/, 'HOME & HYGIENE'],
+    [/PELEMBUT|PEWANGI/, 'FABRIC ENHANCERS'], [/DETERJEN/, 'FABRIC CLEANING'], [/SABUN|BODY WASH|BABY BATH|HAND ?WASH|FACIAL WASH/, 'SKIN CLEANSING'],
+    [/SHAMPOO|CONDITIONER|HAIR/, 'HAIR CARE'], [/LOTION|CREAM|\bCRM\b|PELEMBAB|SERUM|POWDER|PEMBERSIH W/, 'SKIN CARE']];
+  const KAT_KHUSUS = /^(PROFESSIONAL CLEANING|NON CORPORATE)/i;     // bukan barang toko: tidak dipakai menebak
+  const rata = v => String(v == null ? '' : v).toUpperCase().replace(/['’.]/g, '').replace(/\s+/g, ' ').trim();
+  function hierBaca(data) {
+    const hl = data.hierList || [], hs = data.hierSku || {}, sb = data.skuBrand || {}, per = {};
+    (data.brandKat || hl).forEach(b => { if (!KAT_KHUSUS.test(b[1])) (per[rata(b[2])] = per[rata(b[2])] || []).push(b); });
+    const nama = Object.keys(per).sort((a, b) => b.length - a.length);   // terpanjang dulu: REXONA MEN sebelum REXONA
+    return (skus, deskripsi) => {
+      const suara = {};
+      skus.forEach(k => { if (has(hs, k)) suara[hs[k]] = (suara[hs[k]] || 0) + 1; });
+      const top = Object.keys(suara).sort((a, b) => suara[b] - suara[a] || a - b)[0];
+      if (top !== undefined) return { h: hl[top], dari: 'master' };
+      const d = ' ' + rata(deskripsi) + ' ', dariPl = skus.map(k => rata(sb[k])).find(b => per[b]);
+      const b = dariPl || nama.find(n => d.indexOf(' ' + n + ' ') >= 0);
+      if (!b) return { h: [TANPA, TANPA, TANPA], dari: '' };
+      const c = per[b];
+      if (c.length === 1) return { h: c[0], dari: 'nama' };
+      const kt = KATA.find(k => k[0].test(d) && c.some(x => x[1].toUpperCase() === k[1])), kena = kt && c.find(x => x[1].toUpperCase() === kt[1]);
+      if (kena) return { h: kena, dari: 'nama' };
+      return c.every(x => x[0] === c[0][0]) ? { h: [c[0][0], TANPA, c[0][2]], dari: 'nama' } : { h: [TANPA, TANPA, c[0][2]], dari: '' };
+    };
+  }
   function stokAktif(data) {
     const map = buildMap(data), skuBc = data.skuBc || {}, jual = data.jualMgg || {};
     const bcSku = {};
     Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
     const stokSku = {}, isiSku = {};
     (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
-    const hl = data.hierList || [], hs = data.hierSku || {};
+    const hier = hierBaca(data);
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
       // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT
@@ -303,13 +331,13 @@
       const skus = [];
       bcs.forEach(bc => (bcSku[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
       let stokPcs = 0, jualMgg = 0, isi = 0;
-      const hk = skus.find(k => has(hs, k)), hier = hk ? hl[hs[hk]] : null;
+      const h = hier(skus, deskripsi);
       skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; });
       if (!isi) bcs.forEach(bc => (map.hargaBc[bc] || []).forEach(h => { if (!isi && +h.isi > 0) isi = +h.isi; }));
       const bcCocok = bcs.find(bc => bcSku[bc]) || bcs[0] || '';
       const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
         jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '',
-        bu: hier ? hier[0] : TANPA, cat: hier ? hier[1] : TANPA, brand: hier ? hier[2] : TANPA };
+        bu: h.h[0], cat: h.h[1], brand: h.h[2], hierDari: h.dari };
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
       else if (!(jualMgg > 0)) r.alasan = stokPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
@@ -324,9 +352,13 @@
   /* ---- Ringkasan Stock SKU Aktif per BU > kategori > brand (seperti Dashboard Performa).
      Jumlah PLU per kondisi dari baris stokAktif; omzet IDM per brand dari data.idmOmzet.rows [division, category, brand, gsv].
      Kontribusi = omzet simpul / total omzet IDM semua brand (bukan hanya yang tersaring). */
-  const TANPA = 'Tanpa kategori';
-  function stokRingkas(rows, omzet) {
-    const nodes = {}, top = [], tot = (omzet || []).reduce((t, r) => t + (+r[3] || 0), 0);
+  function stokRingkas(rows, omzet, data, tampil) {
+    const per = {}, punya = tampil || (() => true);
+    ((data && data.brandKat) || []).forEach(b => { if (!KAT_KHUSUS.test(b[1])) (per[rata(b[2])] = per[rata(b[2])] || []).push(b); });
+    // Omzet LAINNYA: brand berkategori tunggal dikembalikan ke kategorinya, sisanya Belum terpetakan
+    const rapi = o => { if (!/^(LAINNYA|TANPA KATEGORI)$/i.test(String(o[0]).trim())) return o; const c = per[rata(o[2])]; return c && c.length === 1 ? [c[0][0], c[0][1], c[0][2], o[3]] : [TANPA, TANPA, o[2], o[3]]; };
+    omzet = (omzet || []).map(rapi);
+    const nodes = {}, top = [], tot = omzet.reduce((t, r) => t + (+r[3] || 0), 0);
     const node = (path, lvl) => {
       const key = path.join('\u0001');
       if (!nodes[key]) {
@@ -338,10 +370,10 @@
     const up = v => v == null ? '' : String(v).trim().toUpperCase();
     rows.forEach(r => { const p = [up(r.bu) || TANPA.toUpperCase(), up(r.cat) || TANPA.toUpperCase(), up(r.brand) || TANPA.toUpperCase()];
       [0, 1, 2].forEach(l => { const x = node(p.slice(0, l + 1), l); x.n++; x.kat[r.kat]++; }); });
-    (omzet || []).forEach(o => { const p = [up(o[0]), up(o[1]), up(o[2])], v = +o[3] || 0;
+    omzet.filter(punya).forEach(o => { const p = [up(o[0]), up(o[1]), up(o[2])], v = +o[3] || 0;
       // BU dan kategori: omzet semua brandnya; baris brand hanya untuk brand yang punya PLU aktif
       [0, 1, 2].forEach(l => { const k = p.slice(0, l + 1).join('\u0001'); if (l < 2) node(p.slice(0, l + 1), l).omzet += v; else if (nodes[k]) nodes[k].omzet += v; }); });
-    const fin = list => { list.forEach(x => { x.kontribusi = tot > 0 ? x.omzet / tot : null; fin(x.anak); }); list.sort((a, b) => b.omzet - a.omzet || (b.kat.kosong + b.kat.kritis) - (a.kat.kosong + a.kat.kritis) || (a.nama < b.nama ? -1 : 1)); };
+    const fin = list => { list.forEach(x => { x.kontribusi = tot > 0 ? x.omzet / tot : null; fin(x.anak); }); list.sort((a, b) => (a.nama === TANPA.toUpperCase()) - (b.nama === TANPA.toUpperCase()) || b.omzet - a.omzet || (b.kat.kosong + b.kat.kritis) - (a.kat.kosong + a.kat.kritis) || (a.nama < b.nama ? -1 : 1)); };
     fin(top);
     return { tree: top, total: tot };
   }

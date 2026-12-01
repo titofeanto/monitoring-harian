@@ -1352,40 +1352,82 @@ details.how>summary{color:var(--ink);font-weight:500}
 .po-nu input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--ink)}
 .po-rkf{margin:0 0 12px}
 
-/* IDM Stock SKU aktif: ringkasan per kondisi WC (tombol saring) dan daftar PLU. HP = blok bertumpuk, >= 900px = baris tabel. */
-.st-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
-@media (min-width:600px){.st-sum{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (min-width:1100px){.st-sum{grid-template-columns:repeat(6,minmax(0,1fr))}}
-.st-sum button{display:grid;gap:2px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface);color:var(--ink);cursor:pointer;min-height:44px;font:inherit}
-.st-sum b{font-size:22px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
-.st-sum span{font-size:13px;font-weight:600}
-.st-sum small{font-size:12px;color:var(--ink-2)}
-.st-sum button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-.st-sum .k-kosong b,.st-sum .k-kritis b{color:var(--minus)}
-.st-sum .k-waspada b{color:var(--warn-ink)}
-.st-sum .k-aman b{color:var(--ok)}
-.st-card{padding:0;overflow:hidden}
-.st-card .empty{padding:16px}
+/* IDM Stock SKU Aktif. Warna kondisi hanya di titik dan batang; teks memakai tiga tingkat tinta. Jarak kelipatan 4. */
+.po .k-kosong{--k:var(--minus)} .po .k-kritis{--k:color-mix(in srgb,var(--minus) 50%,var(--surface))} .po .k-waspada{--k:var(--amb)}
+.po .k-aman{--k:color-mix(in srgb,var(--ok) 72%,var(--surface))} .po .k-lebih{--k:var(--ink-3)} .po .k-cek{--k:color-mix(in srgb,var(--ink-3) 45%,var(--surface))}
+.st-dot{width:8px;height:8px;border-radius:4px;background:var(--k);flex:none}
+.st-top,.st-rk,.st-card{display:block;padding:20px}
+.st-h h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.st-h p{margin:4px 0 0;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.st-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
+.st-seg button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer;padding:0 4px}
+.st-seg small{font-size:12px;font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.st-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.st-sl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.st-sl #stBu,.st-sl .btn{grid-column:1/-1}
+.st-sl select{width:100%;min-width:0;height:44px;min-height:44px;padding:0 32px 0 12px;border:1px solid var(--line);border-radius:10px;background-color:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;font-weight:400;text-overflow:ellipsis;
+  -webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(-45deg,transparent 50%,var(--ink-2) 50%);background-position:right 16px top 20px,right 12px top 20px;background-size:4px 4px;background-repeat:no-repeat}
+.st-sl select.on{color:var(--ink);font-weight:500;border-color:var(--ink-3)}
+.st-sl .btn{min-height:44px}
+.st-big{display:flex;align-items:center;gap:16px;margin:24px 0 16px}
+.st-big>b{font-size:44px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
+.st-big>span{font-size:15px;font-weight:500;line-height:1.35}
+.st-big small{display:block;margin-top:4px;font-size:13px;font-weight:400;line-height:1.4;color:var(--ink-2)}
+.st-bar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden}
+.st-bar i{flex:0 1 0;min-width:4px;background:var(--k)}
+.st-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;margin-top:8px}
+.st-sum button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px;margin:0 -8px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.st-sum span{flex:1;min-width:0}
+.st-sum b{font-weight:600;font-variant-numeric:tabular-nums}
+.st-sum button[aria-pressed="true"]{background:var(--surface-2);box-shadow:0 0 0 1px var(--line)}
+.st-ingat{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;font-size:13px;line-height:1.4;color:var(--warn-ink)}
+.st-ingat svg{width:16px;height:16px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.st-cat{margin:16px 0 0;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.rk-tree,.rk-tree ul{list-style:none;margin:0;padding:0}
+.rk-tree{margin-top:16px}
+.rk-n{display:grid;grid-template-columns:20px minmax(0,1fr) auto;column-gap:8px;row-gap:4px;align-items:baseline;width:100%;padding:12px 0;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;text-align:left}
+button.rk-n{cursor:pointer}
+.rk-nm{grid-column:2;grid-row:1;font-size:14px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.rk-pc{grid-column:3;grid-row:1;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+.rk-bar{grid-column:2/-1;grid-row:2;display:block;height:4px;border-radius:2px;background:var(--surface-2);overflow:hidden}
+.rk-bar i{display:block;height:100%;border-radius:2px;background:var(--ink-3)}
+.rk-n.l0 .rk-bar i{background:var(--amb)}
+.rk-m,.rk-j{grid-row:3;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.rk-m{grid-column:2} .rk-j{grid-column:3;text-align:right}
+.rk-j.ada{color:var(--minus)}
+.rk-ch{width:16px;height:16px;fill:none;stroke:var(--ink-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s cubic-bezier(.2,0,0,1)}
+.rk-n .rk-ch{grid-column:1;grid-row:1;align-self:center}
+[aria-expanded="true"]>.rk-ch{transform:rotate(90deg)}
+.rk-tree ul .rk-n{padding-left:16px} .rk-tree ul ul .rk-n{padding-left:32px}
+.rk-n.l1 .rk-nm,.rk-n.l2 .rk-nm,.rk-n.l1 .rk-pc,.rk-n.l2 .rk-pc{font-weight:400}
+.st-card{padding:20px 0 0;overflow:hidden}
+.st-card .empty{padding:16px 20px}
+.st-lh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;align-items:center;padding:0 20px 16px}
+.st-lh .sbox{grid-column:1/-1;margin:0;max-width:none;height:44px}
+.st-gh{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 20px;border:0;border-top:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.st-gh>span{flex:1;min-width:0}
+.st-gh b{display:block;font-size:14px;font-weight:500}
+.st-gh small{display:block;font-size:12px;color:var(--ink-2)}
+.st-gh em{font-style:normal;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+.st-th{display:none}
 .st-list{list-style:none;margin:0;padding:0}
-.st-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 16px;border-top:1px solid var(--line);align-items:start}
-.st-row:first-child{border-top:0}
-.st-i{min-width:0}
-.st-i b{display:block;font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.st-n{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
-.st-n div{min-width:0}
-.st-n dt{font-size:12px;color:var(--ink-2)}
-.st-n dd{margin:0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.st-n dd small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}
-.st-k{grid-column:2;grid-row:1;justify-self:end;text-align:right;font-size:12px;font-weight:600;border-radius:6px;padding:4px 8px;background:var(--surface-2);color:var(--ink-2);max-width:140px}
-.st-k small{display:block;font-weight:400;margin-top:2px}
-.k-kosong .st-k,.k-kritis .st-k{background:var(--minus-bg);color:var(--minus)}
-.k-waspada .st-k{background:var(--warn-bg);color:var(--warn-ink)}
-.k-aman .st-k{background:var(--ok-bg);color:var(--ok)}
-@media (min-width:900px){
-  .st-row{grid-template-columns:minmax(0,1fr) 380px 150px;align-items:center}
-  .st-n{grid-column:auto}
-  .st-k{grid-column:auto;grid-row:auto}
+.st-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;padding:12px 20px;border-top:1px solid var(--line)}
+.st-i{grid-column:1;grid-row:1;min-width:0}
+.st-i b{display:block;font-size:14px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.st-i span{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.st-w{grid-column:2;grid-row:1;font-size:14px;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-s,.st-j{grid-row:2;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-s{grid-column:1} .st-j{grid-column:2;text-align:right}
+.st-row i{font-style:normal}
+@media (min-width:700px){
+  .st-sl{grid-template-columns:repeat(3,minmax(0,1fr))} .st-sl #stBu{grid-column:auto} .st-sl .btn{justify-self:start}
+  .st-seg{max-width:420px} .st-sum{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .st-lh{grid-template-columns:minmax(0,1fr) minmax(200px,320px) auto} .st-lh .sbox{grid-column:2;grid-row:1} .st-lh .btn{grid-column:3}
+  .st-th,.st-row{display:grid;grid-template-columns:minmax(0,1fr) 104px 120px 88px;gap:16px;align-items:center;padding:12px 20px}
+  .st-th{padding:8px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)} .st-th span+span{text-align:right}
+  .st-i,.st-s,.st-j,.st-w{grid-column:auto;grid-row:auto} .st-s,.st-j{font-size:14px;color:var(--ink);text-align:right} .st-row span i{display:none}
 }
+@media (min-width:1100px){.st-sum{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 /* IDM Barkos: tren mingguan (batang, garis target) dan sorotan barkos berulang */
 .bk-tsum{margin:0 0 12px;font-size:14px}
@@ -1410,7 +1452,9 @@ details.how>summary{color:var(--ink);font-weight:500}
 /* Laci HP gaya aplikasi Claude (assets/nav.js): --navp 0..1 menggeser panel #appScreen ke kanan, mengecilkan dan
    membulatkan sudutnya; menu diam di bawah dengan sedikit paralaks. Kurva pegas iOS. Laptop (>= 900 px) tidak terpengaruh. */
 @property --navp{syntax:'<number>';inherits:true;initial-value:0}
-.nav-hap{position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9px;top:0}
+.nav-hap{position:fixed;left:0;top:0;width:1px;height:1px;min-height:0;margin:0;opacity:0;pointer-events:none}
+.menu-btn,.side-x{position:relative}
+.nav-hapl{position:absolute;inset:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 @media (max-width:899px){
   html{--navw:min(300px,86vw)}
   html.nav-anim{transition:--navp .44s cubic-bezier(.32,.72,0,1)}
@@ -1428,28 +1472,3 @@ details.how>summary{color:var(--ink);font-weight:500}
   html.nav-anim{transition-duration:.12s}
   html.nav-on #appScreen,.nav-scrim,.nav-scrim.drag{transform:translateX(calc(var(--navp) * var(--navw)))}
 }
-
-/* Stock SKU Aktif: pengingat periode data, slicer BU/kategori/brand, ringkasan bertingkat */
-.st-ingat{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn-ink);font-size:13px;line-height:1.4}
-.st-ingat svg{width:16px;height:16px;flex:none;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.st-sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0 0;align-items:end}
-.st-sl .po-f{margin:0}
-.st-sl select{width:100%;min-height:44px}
-.st-sl .btn{min-height:44px}
-.rk-tree,.rk-tree ul{list-style:none;margin:0;padding:0}
-.rk-tree ul{margin-left:12px;padding-left:12px;border-left:1px solid var(--line)}
-.rk-n{position:relative;display:grid;gap:4px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;padding:12px 32px 12px 0;cursor:pointer;min-height:44px}
-.rk-n.l2{padding-right:0}
-.rk-n:hover{background:var(--surface-2)}
-.rk-t{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.rk-nm{font-size:14px;font-weight:600;overflow-wrap:anywhere}
-.rk-n.l1 .rk-nm,.rk-n.l2 .rk-nm{font-weight:500}
-.rk-pc{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.rk-bar{display:block;height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden}
-.rk-bar i{display:block;height:100%;background:var(--ink-3);border-radius:4px}
-.rk-n.l0 .rk-bar i{background:var(--brand)}
-.rk-m{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.rk-m b{font-weight:600}
-.rk-m .wr{color:var(--warn-ink)}
-.rk-ch{position:absolute;right:4px;top:14px;width:18px;height:18px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
-.rk-n[aria-expanded="true"] .rk-ch{transform:rotate(90deg)}

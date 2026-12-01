@@ -210,29 +210,28 @@ test('IDM 3 halaman: menu IDM, PO Monitoring tanpa tab Barkos', { skip }, async 
   } finally { srv.close(); }
 });
 
-test('Stock SKU aktif: kondisi WC, status Y bawaan, filter N, saring Kritis', { skip }, async () => {
+test('Stock SKU aktif: kondisi WC, status Y bawaan, kelompok lipat, drill tidak menyaring, dropdown menyaring', { skip }, async () => {
   const srv = await startServer(8858, 'light');
   try {
-    let h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok');
-    assert.match(h, /<a[^>]*href="idm-stok\.html"[^>]*aria-current="page"/);
-    assert.ok(!/id="__errs"/.test(h));
-    assert.ok(/id="poTabs"[^>]*hidden/.test(h), 'tanpa baris tab'); assert.ok(/id="poHead"[^>]*hidden/.test(h), 'tanpa unggah PO');
-    const rows = () => [...h.matchAll(/<li class="st-row k-(\w+)">/g)].map(m => m[1]);
-    assert.deepEqual(rows(), ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'], 'status Y bawaan, urut terburuk dulu');
-    assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Barcode tidak cocok ke SKU DT/);
-    assert.match(text(h), /Januari – September 2026/); assert.match(text(h), /Data penjualan baru sampai September 2026\. Belum closing Oktober – November 2026/);
-    assert.match(text(h), /Ringkasan per BU/); assert.match(text(h), /Data omzet IDM baru sampai Oktober 2026\. Belum closing November 2026/);
-    const bu = [...h.matchAll(/<button type="button" class="rk-n l0"[^>]*>[\s\S]*?<span class="rk-nm">([^<]+)<\/span><span class="rk-pc">([^<]+)</g)].map(m => m[1] + ' ' + m[2]);
-    assert.deepEqual(bu, ['FOODS 80%', 'HOME CARE 20%', 'TANPA KATEGORI 0%']);
-    assert.match(text(h), /Status Y \(6\)/); assert.match(text(h), /Status N \(1\)/);
-    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-st="N"]'));
-    assert.deepEqual(rows(), ['aman']); assert.match(text(h), /NONAKTIF/);
-    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-sk="kritis"]'));
-    assert.deepEqual(rows(), ['kritis']);
-    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-rk="FOODS"]'));
-    assert.match(h, /data-rk="FOODS" aria-expanded="true"/); assert.match(text(h), /SAUS/); assert.match(text(h), /SUP/);
-    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]|[data-rkb]'));
-    assert.deepEqual(rows(), ['kritis', 'waspada'], 'brand MEREK SAUS: dua PLU'); assert.match(text(h), /Hapus filter/);
+    const U = '/idm-stok.html?fx=dummy-poidm-stok';
+    let h = await dom(8858, U);
+    const grp = () => [...h.matchAll(/data-sg="(\w+)" aria-expanded="(true|false)"/g)].map(m => m[1] + (m[2] === 'true' ? '+' : '-'));
+    const rows = () => (h.match(/<li class="st-row"/g) || []).length, opsi = id => new RegExp('id="' + id + '"[^>]*class="on"').test(h);
+    assert.match(h, /<a[^>]*href="idm-stok\.html"[^>]*aria-current="page"/); assert.ok(!/id="__errs"/.test(h));
+    assert.ok(/id="poTabs"[^>]*hidden/.test(h)); assert.ok(/id="poHead"[^>]*hidden/.test(h));
+    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-']); assert.equal(rows(), 2);
+    assert.match(text(h), /2 dari 6 PLU perlu dijaga/); assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Jan–Sep 2026/);
+    assert.match(text(h), /Data penjualan baru sampai September 2026, omzet IDM baru sampai Oktober 2026\. Closing November 2026 belum masuk/);
+    assert.equal((h.match(/class="st-ingat"/g) || []).length, 1, 'satu pengingat saja');
+    const bu = [...h.matchAll(/class="rk-n l0"[^>]*>[\s\S]*?<span class="rk-nm">([^<]+)<\/span><span class="rk-pc">([^<]+)</g)].map(m => m[1] + ' ' + m[2]);
+    assert.deepEqual(bu, ['Foods 80%', 'Home Care 20%', 'Belum Terpetakan 0%']);
+    h = await dom(8858, U + click('[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]'));
+    assert.match(h, /data-rk="FOODS \/ SAUS" aria-expanded="true"/); assert.match(text(h), /Merek Saus/);
+    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-'], 'drill tidak mengubah daftar'); assert.equal(rows(), 2);
+    assert.ok(!opsi('stBu') && !/data-rkb/.test(h) && !/Hapus filter/.test(text(h)), 'drill tidak memasang filter');
+    h = await dom(8858, U + click('[data-sg="cek"]')); assert.match(text(h), /Barcode tidak cocok ke SKU DT/); assert.equal(rows(), 3);
+    h = await dom(8858, U + click('[data-st="N"]')); assert.deepEqual(grp(), ['aman-']);
+    h = await dom(8858, U + click('[data-sk="waspada"]')); assert.deepEqual(grp(), ['waspada+']); assert.equal(rows(), 1);
   } finally { srv.close(); }
 });
 

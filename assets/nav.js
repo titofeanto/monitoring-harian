@@ -103,18 +103,18 @@
     clearTimeout(offT);
     offT = setTimeout(() => { if (open || t) return; root.classList.remove('nav-on', 'nav-anim'); scrim.hidden = true; ['--navp', '--navsy', '--navsb'].forEach(k => root.style.removeProperty(k)); }, 460);
   }
-  /* Getar ringan. Android: navigator.vibrate. iPhone (Safari 18+): tidak punya vibrate, tapi menekan saklar
-     <input type=checkbox switch> memberi haptic sistem, jadi saklar tersembunyi ditekan lewat labelnya. */
-  let hapL = null;
-  function haptic() {
-    try { if (navigator.vibrate && navigator.vibrate(8)) return; } catch (e) { /* tidak didukung */ }
-    try {
-      if (!hapL) {
-        hapL = document.createElement('label'); hapL.setAttribute('aria-hidden', 'true'); hapL.className = 'nav-hap';
-        const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; hapL.appendChild(i); document.body.appendChild(hapL);
-      }
-      hapL.click();
-    } catch (e) { /* tanpa getar */ }
+  /* Getar ringan. Android: navigator.vibrate (ketuk dan geser). iPhone: tidak ada vibrate, dan sejak iOS 26.5 saklar yang ditekan lewat
+     skrip tidak bergetar; hanya ketukan jari asli pada <label> milik <input type=checkbox switch> yang memberi haptic. Karena itu di Safari
+     label transparan ditaruh di atas tombol menu, tombol tutup, dan scrim. Saklarnya di luar tombol supaya klik bawaan label tidak
+     memicu tombol dua kali. Geseran di iPhone tidak bisa bergetar dari web. */
+  function haptic() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* tidak didukung */ } }
+  function hapLabel(el) {
+    if (!el || !('switch' in HTMLInputElement.prototype)) return;
+    let i = document.getElementById('navHap');
+    if (!i) {
+      i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.id = 'navHap'; i.className = 'nav-hap'; i.tabIndex = -1; i.setAttribute('aria-hidden', 'true'); document.body.appendChild(i);
+    }
+    const l = document.createElement('label'); l.htmlFor = 'navHap'; l.className = 'nav-hapl'; l.setAttribute('aria-hidden', 'true'); el.appendChild(l);
   }
   // Layar lebar: tombol menu menyembunyikan/menampilkan sidebar (isi halaman jadi penuh). Disimpan di perangkat ini.
   const MINI_KEY = 'mh_nav_min';
@@ -165,7 +165,7 @@
     if (mq.matches || dlg.open || app.hidden || e.touches.length !== 1) return;
     const p = e.touches[0];
     if (!open && p.clientX > EDGE) return;
-    if (open && !nav.contains(e.target) && e.target !== scrim) return;
+    if (open && !nav.contains(e.target) && !scrim.contains(e.target)) return;
     t = { x0: p.clientX, y0: p.clientY, t0: Date.now(), on: false, base: open ? w() : 0, x: open ? w() : 0 };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
@@ -194,6 +194,7 @@
   document.addEventListener('touchcancel', endDrag);
   const onMq = () => { if (mq.matches && open) open = false; place(); sync(); };
   if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
+  [menuBtn, document.getElementById('navClose'), scrim].forEach(hapLabel);
   place();
   sync();
 })();
