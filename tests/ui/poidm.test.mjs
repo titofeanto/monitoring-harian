@@ -125,7 +125,7 @@ test('tab Belum dipetakan: tombol Petakan membuka form (barcode PO terisi), cent
   } finally { srv.close(); }
 });
 
-test('slicer Tanggal unggah dan No PO: sama bentuk, ada kolom cari, centang menyaring daftar', { skip }, async () => {
+test('slicer Tanggal PO dan No PO: sama bentuk, ada kolom cari, centang menyaring daftar', { skip }, async () => {
   const srv = await startServer(8848, 'light');
   try {
     const ids = h => [...h.matchAll(/<article class="[^"]*po-card[^"]*" data-no="([^"]+)"/g)].map(m => m[1]);
