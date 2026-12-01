@@ -94,7 +94,7 @@ test('dummy: ringkas lengkap 1 kurang 1 expired 1', () => {
   assert.deepEqual(view.po.find(p => p.no_po === 'RHBQ90001').lines.map(l => l.harga.status), ['sesuai', 'sesuai']);
   const kat = C.barkosMatch(JSON.parse(JSON.stringify(resp)), view).map(x => x.kategori).sort();
   assert.deepEqual(kat, ['belum_map', 'po_aktif', 'stok_ada', 'stok_kosong']);
-  for (const p of resp.po) assert.match(p.no_po, /^[A-Z]{4}\d{5}$/);
+  for (const p of resp.po) assert.match(p.no_po, /^[A-Z0-9]{4}\d{5}$/);
 });
 
 test('simpanPoIdm melewati no_po yang sudah ada', () => {
@@ -108,6 +108,13 @@ test('simpanPoIdm melewati no_po yang sudah ada', () => {
   assert.equal(r2.baru, 0); assert.equal(r2.sudahAda, 2); assert.equal(tab(ds, 'PO_IDM').length, n0 + 1);
   assert.ok(get(ctx, { code: SRG, view: 'poidm' }).po.some(p => p.no_po === 'RHBQ90010'));
   assert.ok(!JSON.stringify(tab(ds, 'PO_IDM')).includes('dummy-'));
+});
+
+test('simpanPoIdm menerima no_po berawalan angka (format IDM baru, mis. 1HCQ02591)', () => {
+  const ctx = server(buildDummy());
+  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('1HCQ90001'), poRec('1hcq90002')] });
+  assert.equal(r.baru, 1);
+  assert.deepEqual(r.ditolak, ['1hcq90002']);
 });
 
 test('simpanPoIdm: pusat menulis ke DT pilihan dengan oleh pusat:', () => {

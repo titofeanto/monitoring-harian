@@ -2433,7 +2433,7 @@ function respondPoIdm_(me, reg, dtWanted) {
 
 /** Satu PoRecord valid? true bila no_po, tanggal, angka (finite >= 0), dan minimal satu baris benar. */
 function poRecordOk_(p) {
-  if (!p || typeof p !== 'object' || !/^[A-Z]{4}\d{5}$/.test(str_(p.no_po))) return false;
+  if (!p || typeof p !== 'object' || !/^[A-Z0-9]{4}\d{5}$/.test(str_(p.no_po))) return false;
   if (!validDay_(p.tgl_po) || !validDay_(p.tgl_expired)) return false;
   if (!poFin_(p.top) || !(p.total === null || p.total === undefined || p.total === '' || poFin_(p.total))) return false;
   if (!Array.isArray(p.lines) || !p.lines.length) return false;
@@ -2471,7 +2471,7 @@ function konfirmasiKirimPo_(body) {
   const no = str_(body.no_po).trim(), mode = str_(body.mode);
   if (['lengkap', 'sebagian', 'kosong', 'batal'].indexOf(mode) < 0) return { error: 'bad_request', message: 'mode harus lengkap, sebagian, kosong, atau batal.' };
   if (mode === 'batal' && a.me.peran !== 'pusat') return { error: 'forbidden', message: 'Hanya kode pusat yang boleh membatalkan konfirmasi.' };
-  if (!/^[A-Z]{4}\d{5}$/.test(no)) return { error: 'bad_request', message: 'no_po tidak valid.' };
+  if (!/^[A-Z0-9]{4}\d{5}$/.test(no)) return { error: 'bad_request', message: 'no_po tidak valid.' };
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
