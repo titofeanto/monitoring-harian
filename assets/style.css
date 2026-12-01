@@ -1781,3 +1781,11 @@ body[data-page="rank"] .rk.sel{box-shadow:inset 0 0 0 9999px var(--surface-2);ma
 @media (max-width:359px){.rd-f{grid-template-columns:minmax(0,1fr)}}
 .jl{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;justify-content:space-between;padding:0 4px;font-size:13px;line-height:1.4;color:var(--ink-2)} .jl span{flex:1 1 240px} .jl b,.rd-j b{font-weight:500;color:var(--ink)} .jl a{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--ink);text-decoration:underline;text-decoration-color:var(--ink-3);text-underline-offset:4px}
 .rd-j{margin:0 0 12px;font-size:13px;line-height:1.4;color:var(--ink-2)}
+
+/* Keterangan "Masuk sebagai" di kaki menu: tiga baris, tanpa kartu bertingkat */
+.side-who{display:grid;gap:2px;padding:4px 12px 8px;min-width:0}
+.side-who[hidden]{display:none}
+.side-who small{font-size:12px;font-weight:400;color:var(--shell-ink-3)}
+.side-who b{font-size:14px;font-weight:600;color:var(--shell-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-who span{font-size:13px;font-weight:400;color:var(--shell-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-who span:empty{display:none}

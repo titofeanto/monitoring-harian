@@ -511,7 +511,7 @@ if (typeof module !== 'undefined') {
     for (let i = 0; i < 4; i++) {
       try {
         const res = await fetch(apiUrl(code, dt));
-        if (res.ok) return await res.json();
+        if (res.ok) return (window.MHWho ? window.MHWho.set(await res.json()) : await res.json());
         last = new Error('http_' + res.status);
       } catch (err) { last = err; }
       await new Promise(r => setTimeout(r, 1500 * (i + 1)));

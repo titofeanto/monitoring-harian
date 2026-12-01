@@ -3,7 +3,9 @@
  *
  * Skrip ini terpasang di Sheet PUSAT (hanya pemilik). Tab DAFTAR_DT berisi
  * satu baris per kode akses:
- *   kode_akses | peran (dt / pusat) | dt_kode | nama_dt | sheet_id | aktif
+ *   kode_akses | peran (dt / pusat) | dt_kode | nama_dt | sheet_id | aktif | jabatan (opsional)
+ *   jabatan hanya label yang tampil di halaman (mis. Supervisor); hak akses tetap ditentukan peran.
+ *   Akun Supervisor DT = baris peran dt dengan dt_kode, nama_dt, sheet_id yang sama dengan DT-nya dan kode_akses sendiri.
  * Tiap DT punya Sheet data mentah sendiri (sheet_id), diisi admin DT itu.
  * Sheet DT harus dibagikan ke akun pemilik skrip ini.
  *
@@ -122,23 +124,23 @@ function doGet(e) {
     const reg = readRegistry_();
     const me = reg.find(r => r.kode_akses === code);
     if (!me) { noteBadCode_(); return jsonOut({ error: 'invalid_code' }); }
-    if (p.view === 'gs') return jsonOut(respondGs_(me, reg, String(p.dt || '').trim()));
-    if (p.view === 'stok') return jsonOut(respondStok_(me, reg, String(p.dt || '').trim()));
-    if (p.view === 'hadir') return jsonOut(respondHadir_(me, reg, String(p.dt || '').trim()));
-    if (p.view === 'rank') return jsonOut(respondRank_(me, reg));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
-    if (p.view === 'poidm') return jsonOut(respondPoIdm_(me, reg, String(p.dt || '').trim(), String(p.hal || '')));   // halaman PO IDM: hanya DT di PO_IDM_DTS
-    if (p.view === 'kategori') return jsonOut(respondKategori_(me, reg));   // menu Kategori (plan 034): peran pusat semua DT, peran dt hanya DT sendiri
+    if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
+    if (p.view === 'stok') return jsonMe_(me, respondStok_(me, reg, String(p.dt || '').trim()));
+    if (p.view === 'hadir') return jsonMe_(me, respondHadir_(me, reg, String(p.dt || '').trim()));
+    if (p.view === 'rank') return jsonMe_(me, respondRank_(me, reg));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
+    if (p.view === 'poidm') return jsonMe_(me, respondPoIdm_(me, reg, String(p.dt || '').trim(), String(p.hal || '')));   // halaman PO IDM: hanya DT di PO_IDM_DTS
+    if (p.view === 'kategori') return jsonMe_(me, respondKategori_(me, reg));   // menu Kategori (plan 034): peran pusat semua DT, peran dt hanya DT sendiri
 
     if (me.peran === 'pusat') {
       const dts = reg.filter(r => r.peran === 'dt' && r.sheet_id);
       const want = String(p.dt || '').trim();
-      if (!want) return jsonOut({ mode: 'pusat', dts: dts.map(r => ({ kode: r.dt_kode, nama: r.nama_dt })) });
+      if (!want) return jsonMe_(me, { mode: 'pusat', dts: dts.map(r => ({ kode: r.dt_kode, nama: r.nama_dt })) });
       const r = dts.find(x => x.dt_kode === want);
-      if (!r) return jsonOut({ error: 'unknown_dt' });
-      return jsonOut(respond_(r, p));
+      if (!r) return jsonMe_(me, { error: 'unknown_dt' });
+      return jsonMe_(me, respond_(r, p));
     }
-    if (!me.sheet_id) return jsonOut({ error: 'server_error', message: 'sheet_id kosong di DAFTAR_DT' });
-    return jsonOut(respond_(me, p));
+    if (!me.sheet_id) return jsonMe_(me, { error: 'server_error', message: 'sheet_id kosong di DAFTAR_DT' });
+    return jsonMe_(me, respond_(me, p));
   } catch (err) {
     return jsonOut({ error: 'server_error', message: String(err) });
   }
@@ -157,6 +159,7 @@ function readRegistry_() {
     nama_dt: String(r[col('nama_dt')] || '').trim(),
     sheet_id: String(r[col('sheet_id')] || '').trim(),
     aktif: String(r[col('aktif')]).toUpperCase() !== 'FALSE',
+    jabatan: col('jabatan') < 0 ? '' : String(r[col('jabatan')] || '').trim().slice(0, 40),
   })).filter(r => r.kode_akses && r.aktif);
 }
 
@@ -189,6 +192,15 @@ function validDay_(t) {
 }
 /** Periode bulan yang sah: yyyy-MM dengan bulan 1-12. */
 function validMonth_(t) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(t)); }
+
+/** Siapa yang masuk, untuk keterangan "Masuk sebagai" di halaman. Tidak pernah berisi kode akses atau sheet_id. */
+function masukOf_(me) {
+  return { peran: me.peran, jabatan: me.jabatan || '', dt_kode: me.dt_kode || '', nama_dt: me.nama_dt || '' };
+}
+/** jsonOut untuk balasan setelah kode dikenali: menambah bidang masuk. Balasan bukan objek biasa dibiarkan. */
+function jsonMe_(me, obj) {
+  return jsonOut(obj && typeof obj === 'object' && !Array.isArray(obj) && !obj.error ? Object.assign({}, obj, { masuk: masukOf_(me) }) : obj);
+}
 
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))

@@ -17,7 +17,7 @@
     const url = base + (base.includes('?') ? '&' : '?') + 'view=rank&code=' + encodeURIComponent(code);
     let last;
     for (let i = 0; i < 4; i++) { // Apps Script kadang membalas 404 sesaat
-      try { const res = await fetch(url); if (res.ok) return await res.json(); last = new Error('http_' + res.status); } catch (err) { last = err; }
+      try { const res = await fetch(url); if (res.ok) return (window.MHWho ? window.MHWho.set(await res.json()) : await res.json()); last = new Error('http_' + res.status); } catch (err) { last = err; }
       await new Promise(r => setTimeout(r, 1500 * (i + 1)));
     }
     throw last;

@@ -55,7 +55,32 @@
     `<button type="button" class="side-x" id="navClose" aria-label="Tutup menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` +
     GROUPS.map((g, gi) => `<div class="side-g${punya(g) ? ' here' : ''}"><button type="button" class="side-gt" id="sg${gi}" data-ng="${gi}" aria-expanded="${buka(g)}" aria-controls="sgl${gi}"><span>${g.t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` +
       `<div class="side-gl" id="sgl${gi}" role="group" aria-labelledby="sg${gi}"${buka(g) ? '' : ' hidden'}>${g.items.map(it => item(g, it)).join('')}</div></div>`).join('') +
-    `<div class="side-foot"><button type="button" class="side-out" id="sideLogout">${ico('out')}<span>Ganti akun / Keluar</span></button></div>`;
+    `<div class="side-foot"><div class="side-who" id="sideWho" hidden><small>Masuk sebagai</small><b></b><span></span></div><button type="button" class="side-out" id="sideLogout">${ico('out')}<span>Ganti akun / Keluar</span></button></div>`;
+
+  /* Keterangan "Masuk sebagai". Server mengirim masuk {peran, jabatan, nama_dt} di tiap balasan; disimpan di perangkat ini
+     supaya langsung tampil di muatan berikutnya, dan dihapus saat keluar. Tidak pernah berisi kode akses. */
+  const WHO_KEY = 'mh_who';
+  const whoText = m => {
+    if (!m || !m.peran) return null;
+    if (m.peran === 'pusat') return { a: m.jabatan || 'Pusat', b: 'Semua DT' };
+    return { a: m.jabatan || 'Akun DT', b: m.nama_dt || m.dt_kode || '' };
+  };
+  const whoPaint = m => {
+    const el = document.getElementById('sideWho'), t = whoText(m);
+    if (!el) return;
+    el.hidden = !t;
+    if (!t) return;
+    el.querySelector('b').textContent = t.a; el.querySelector('span').textContent = t.b;
+    el.title = 'Masuk sebagai ' + t.a + (t.b ? ' · ' + t.b : '');
+  };
+  window.MHWho = {
+    text: whoText,
+    set(d) {
+      if (d && d.masuk) { try { localStorage.setItem(WHO_KEY, JSON.stringify(d.masuk)); } catch (e) { /* mode privat */ } whoPaint(d.masuk); }
+      return d;
+    },
+  };
+  try { whoPaint(JSON.parse(localStorage.getItem(WHO_KEY) || 'null')); } catch (e) { /* salinan rusak */ }
 
   /* Dialog konfirmasi keluar. Tombol "Keluar" memakai id logoutBtn supaya handler logout tiap halaman (gs.js, app.js, stok.js, hadir.js)
      tetap satu-satunya tempat yang menghapus kode dan salinan data; di sini dialog hanya ditutup lebih dulu. */
@@ -79,7 +104,7 @@
     document.getElementById('logoutCancel').focus();
   });
   document.getElementById('logoutCancel').addEventListener('click', closeDlg);
-  document.getElementById('logoutBtn').addEventListener('click', () => { if (dlg.open) dlg.close(); });
+  document.getElementById('logoutBtn').addEventListener('click', () => { try { localStorage.removeItem(WHO_KEY); } catch (e) { /* mode privat */ } if (dlg.open) dlg.close(); });
   dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
   dlg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDlg(); } });
   dlg.addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });

@@ -102,7 +102,7 @@
   const ST = { rank: '', hadir: '', data: {}, at: {}, code: '' };
   const KEY = { rank: 'mh_rank_cache', hadir: 'mh_hadir_cache' };
   /* Apps Script kadang membalas 404 sesaat */
-  const ambil = (url, n) => fetch(url).then(r => { if (!r.ok) throw new Error('http_' + r.status); return r.json(); }).catch(e => { if (n <= 1) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(() => ambil(url, n - 1)); });
+  const ambil = (url, n) => fetch(url).then(r => { if (!r.ok) throw new Error('http_' + r.status); return r.json(); }).then(d => window.MHWho ? window.MHWho.set(d) : d).catch(e => { if (n <= 1) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(() => ambil(url, n - 1)); });
   function muat(code, view, selesai) {
     if (ST.code !== code) { ST.code = code; ST.rank = ST.hadir = ''; ST.data = {}; ST.at = {}; }
     if (ST[view] === 'muat' || Date.now() - (ST.at[view] || 0) < (ST[view] === 'gagal' ? 15e3 : 3e5)) return;   // gagal dicoba lagi, data lebih dari 5 menit diambil ulang
