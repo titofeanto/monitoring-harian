@@ -3,9 +3,10 @@
  *
  * Skrip ini terpasang di Sheet PUSAT (hanya pemilik). Tab DAFTAR_DT berisi
  * satu baris per kode akses:
- *   kode_akses | peran (dt / pusat) | dt_kode | nama_dt | sheet_id | aktif | jabatan (opsional)
- *   jabatan hanya label yang tampil di halaman (mis. Supervisor); hak akses tetap ditentukan peran.
- *   Akun Supervisor DT = baris peran dt dengan dt_kode, nama_dt, sheet_id yang sama dengan DT-nya dan kode_akses sendiri.
+ *   kode_akses | peran (dt / spv / pusat) | dt_kode | nama_dt | sheet_id | aktif | jabatan (opsional)
+ *   jabatan hanya label yang tampil di halaman; hak akses tetap ditentukan peran.
+ *   peran spv = Supervisor DT: melihat data yang sama dengan DT-nya, tetapi barisnya bukan DT tersendiri
+ *   (jangan pakai peran dt untuk baris supervisor). dt_kode, nama_dt, sheet_id disalin dari baris DT.
  * Tiap DT punya Sheet data mentah sendiri (sheet_id), diisi admin DT itu.
  * Sheet DT harus dibagikan ke akun pemilik skrip ini.
  *
@@ -122,7 +123,7 @@ function doGet(e) {
     if (!code) return jsonOut({ error: 'missing_code' });
 
     const reg = readRegistry_();
-    const me = reg.find(r => r.kode_akses === code);
+    const me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut({ error: 'invalid_code' }); }
     if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
     if (p.view === 'stok') return jsonMe_(me, respondStok_(me, reg, String(p.dt || '').trim()));
@@ -146,6 +147,14 @@ function doGet(e) {
   }
 }
 
+/** Pemilik kode akses. Selain pusat selalu dibatasi ke DT-nya (peran dt), jadi peran yang salah ketik tidak membuka semua DT. */
+function findMe_(reg, code) {
+  const r = reg.find(x => x.kode_akses === code);
+  if (!r || r.peran === 'pusat') return r;
+  const spv = r.peran === 'spv';
+  return Object.assign({}, r, { peran: 'dt', spv: spv, jabatan: r.jabatan || (spv ? 'Supervisor' : '') });
+}
+
 /** Baris aktif tab DAFTAR_DT di Sheet pusat. */
 function readRegistry_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REG_TAB);
@@ -160,7 +169,9 @@ function readRegistry_() {
     sheet_id: String(r[col('sheet_id')] || '').trim(),
     aktif: String(r[col('aktif')]).toUpperCase() !== 'FALSE',
     jabatan: col('jabatan') < 0 ? '' : String(r[col('jabatan')] || '').trim().slice(0, 40),
-  })).filter(r => r.kode_akses && r.aktif);
+  })).filter(r => r.kode_akses && r.aktif)
+    // Baris supervisor yang telanjur diisi peran dt tidak boleh menggandakan DT-nya.
+    .map(r => r.peran === 'dt' && /^(supervisor|spv)\b/i.test(r.jabatan) ? Object.assign(r, { peran: 'spv' }) : r);
 }
 
 function respond_(r, p) {
@@ -429,7 +440,7 @@ function doPost(e) {
 function resolveTarget_(code, dtWanted) {
   if (!code) return { error: 'missing_code' };
   const reg = readRegistry_();
-  const me = reg.find(r => r.kode_akses === code);
+  const me = findMe_(reg, code);
   if (!me) { noteBadCode_(); return { error: 'invalid_code' }; }
   if (me.peran === 'pusat') {
     if (!dtWanted) return { error: 'bad_request', message: 'Kode pusat wajib menyertakan dt.' };
@@ -2426,7 +2437,7 @@ function poIdmScope_(me, reg, dtWanted) {
 function poIdmAuth_(body, pusatSaja) {
   const code = String(body.code || '').trim();
   if (!code) return { error: 'missing_code' };
-  const reg = readRegistry_(), me = reg.find(r => r.kode_akses === code);
+  const reg = readRegistry_(), me = findMe_(reg, code);
   if (!me) { noteBadCode_(); return { error: 'invalid_code' }; }
   if (pusatSaja) return me.peran === 'pusat' ? { me, reg } : { error: 'forbidden', message: 'Hanya kode pusat yang boleh melakukan ini.' };
   const scope = poIdmScope_(me, reg, String(body.dt || '').trim());
