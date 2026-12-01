@@ -357,6 +357,8 @@ test('simpanItemAktif: hanya pusat, ganti total; view=poidm mengirim itemAktif d
   assert.deepEqual(r.itemAktif, [['20000001', 'BARANG 20000001', 'Y', '12/CTN', '', '8990000000011'], ['20000002', 'BARANG 20000002', 'N', '12/CTN', '', '8990000000011']]);
   const skus = Object.keys(r.jualMgg);
   assert.ok(skus.length > 0, 'jualMgg terisi');
-  assert.ok(skus.every(k => typeof r.jualMgg[k] === 'number' && r.jualMgg[k] >= 0));
+  assert.ok(skus.every(k => typeof r.jualMgg[k] === 'number' && r.jualMgg[k] > 0));
+  assert.equal(r.jualTahun, +r.today.slice(0, 4) - 1);
+  assert.ok(Array.isArray(r.jualBaru) && r.jualBaru.every(k => k in r.jualMgg), 'jualBaru: SKU dengan rata-rata 3 bulan');
   noCodes(r);
 });

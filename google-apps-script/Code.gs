@@ -36,7 +36,8 @@
  *                                           DT-nya; kode pusat memilih lewat &dt=.
  *
  *   {action:'simpanItemAktif', code, rows:[{plu,deskripsi,status,frac,supplier,barcode}]}   hanya pusat; ganti total IDM_ITEM_AKTIF
- *     (daftar SKU aktif IDM satu cabang). view=poidm mengirim itemAktif, jualMgg (pcs/minggu per SKU DT) dan barkosHist.
+ *     (daftar SKU aktif IDM satu cabang). view=poidm mengirim itemAktif, jualMgg (pcs/minggu per SKU DT, rata-rata tahun lalu;
+ *     jualBaru = SKU tanpa jual tahun lalu, memakai 3 bulan terakhir), jualTahun dan barkosHist.
  *   {action:'simpanPoIdm', code, dt?, kodeZip, po:[PoRecord]}      PO baru saja; no_po yang sudah ada dilewati
  *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'kosong'|'batal', lines?:[{plu,qty}]}   batal hanya pusat;
  *     kosong = PO Mati dikonfirmasi tidak terpenuhi (stok kosong), hanya untuk PO yang sudah lewat tgl_expired
@@ -1941,8 +1942,9 @@ function simpanStok_(body) {
  * return [{ parent, skus, stokPcs, ratePcsMgg, wc }] untuk parent dengan rate > 0, urut wc menurun.
  */
 /**
- * Rata-rata jual per SKU dalam pcs per minggu: GSV 3 bulan terakhir JUAL_SKU (bulan terakhir data DT) dibagi harga
- * karton ex PPN HARGA_PL, dikali isi. in_ = { harga, jual, stok, today }. SKU tanpa harga tidak masuk.
+ * Rata-rata jual per SKU dalam pcs per minggu: GSV JUAL_SKU dibagi harga karton ex PPN HARGA_PL, dikali isi.
+ * Periode bawaan 3 bulan terakhir data DT; in_.tahun (mis. 2025) = Januari s.d. Desember tahun itu.
+ * in_ = { harga, jual, stok, today, tahun? }. SKU tanpa harga tidak masuk.
  */
 function jualMggPerSku_(in_) {
   const today = String(in_.today || '');
@@ -1961,8 +1963,9 @@ function jualMggPerSku_(in_) {
   const rateOf = Object.create(null);   // sku -> pcs per minggu
   if (JL < 0) return rateOf;
   const monthDays = idx => new Date(Date.UTC(Math.floor(idx / 12), idx % 12 + 1, 0)).getUTCDate();
+  const tahun = +in_.tahun || 0, I0 = tahun ? tahun * 12 : JL - 2, I1 = tahun ? tahun * 12 + 11 : JL;
   let hari = 0;
-  for (let i = JL - 2; i <= JL; i++) hari += monthDays(i);
+  for (let i = I0; i <= I1; i++) hari += monthDays(i);
   const minggu = hari / 7;
   rec.forEach(r => {
     const h = hargaBy[r.sku];
@@ -1972,7 +1975,7 @@ function jualMggPerSku_(in_) {
     if (!hp) return;
     const price = hp / 1.11, isi = +h.isi || isiOf[r.sku] || 1;
     let kartonTot = 0;
-    r.v.forEach((g, k) => { const idx = r.i0 + k; if (idx >= JL - 2 && idx <= JL) kartonTot += (+g || 0) * 1000 / price; });
+    r.v.forEach((g, k) => { const idx = r.i0 + k; if (idx >= I0 && idx <= I1) kartonTot += (+g || 0) * 1000 / price; });
     rateOf[r.sku] = (rateOf[r.sku] || 0) + kartonTot / minggu * (isiOf[r.sku] || isi);
   });
   return rateOf;
@@ -2463,17 +2466,20 @@ function respondPoIdm_(me, reg, dtWanted) {
   bk.forEach(r => { const m = +r.minggu; if (!(m > 0)) return; const t = str_(r.diunggah_pada), h = hist[m] || (hist[m] = { minggu: m, pada: '', plu: [] });
     if (t > h.pada) h.pada = t; h.plu.push(str_(r.plu)); });
   const barkosHist = Object.keys(hist).map(k => hist[k]).sort((a, b) => a.pada < b.pada ? -1 : a.pada > b.pada ? 1 : a.minggu - b.minggu).slice(-PO_BARKOS_HIST);
-  // Stock SKU aktif: daftar item aktif IDM (unggahan pusat) dan rata-rata jual DT per SKU (pcs/minggu, 3 bulan terakhir)
+  // Stock SKU aktif: daftar item aktif IDM (unggahan pusat) dan rata-rata jual DT per SKU (pcs/minggu) sepanjang tahun lalu
+  // (pemilik: 3 bulan terakhir bisa rendah karena stok kosong). SKU tanpa jual tahun lalu (SKU baru) memakai 3 bulan terakhir -> jualBaru.
   const itemAktif = readObjs_(ss, PO_TABS.item).map(r => [str_(r.plu), str_(r.deskripsi), str_(r.status), str_(r.frac), str_(r.supplier), str_(r.barcode)]);
-  const jualMgg = Object.create(null);
+  const jualMgg = Object.create(null), jualBaru = [], jualTahun = +today.slice(0, 4) - 1;
   if (itemAktif.length) {
     const jual = readObjs_(ss, 'JUAL_SKU').filter(r => str_(r.dt_kode) === sc.dt_kode).map(r => ({ sku: str_(r.sku), bkt: str_(r.bkt), mulai: str_(r.mulai), v: str_(r.v) }));
-    const rate = jualMggPerSku_({ harga: stokWcHarga_(readObjs_(ss, 'HARGA_PL'), iso), jual: jual, stok: stok.map(x => ({ sku: x[0], isi: x[4] })), today: today });
-    Object.keys(rate).forEach(k => { jualMgg[k] = Math.round(rate[k] * 10) / 10; });
+    const base = { harga: stokWcHarga_(readObjs_(ss, 'HARGA_PL'), iso), jual: jual, stok: stok.map(x => ({ sku: x[0], isi: x[4] })), today: today };
+    const rateThn = jualMggPerSku_(Object.assign({ tahun: jualTahun }, base)), rate3 = jualMggPerSku_(base);
+    Object.keys(rateThn).forEach(k => { if (rateThn[k] > 0) jualMgg[k] = Math.round(rateThn[k] * 10) / 10; });
+    Object.keys(rate3).forEach(k => { if (!(k in jualMgg) && rate3[k] > 0) { jualMgg[k] = Math.round(rate3[k] * 10) / 10; jualBaru.push(k); } });
   }
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   return { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, jualMgg: jualMgg };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, jualMgg: jualMgg, jualBaru: jualBaru, jualTahun: jualTahun };
 }
 
 /** Nomor PO apa adanya dari file IDM (tanpa aturan format), cukup tidak kosong dan wajar panjangnya. */

@@ -220,6 +220,7 @@ test('Stock SKU aktif: kondisi WC, status Y bawaan, filter N, saring Kritis', { 
     const rows = () => [...h.matchAll(/<li class="st-row k-(\w+)">/g)].map(m => m[1]);
     assert.deepEqual(rows(), ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'], 'status Y bawaan, urut terburuk dulu');
     assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Barcode tidak cocok ke SKU DT/);
+    assert.match(text(h), /sepanjang 2025/); assert.equal((h.match(/<small>3 bulan terakhir<\/small>/g) || []).length, 1, 'SKU baru ditandai');
     assert.match(text(h), /Status Y \(6\)/); assert.match(text(h), /Status N \(1\)/);
     h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-st="N"]'));
     assert.deepEqual(rows(), ['aman']); assert.match(text(h), /NONAKTIF/);

@@ -87,3 +87,11 @@ test('jualMggPerSku_: rate per SKU sama dengan computeStokWc_, tanpa jual -> obj
   near(r['200'], 9 / (92 / 7) * 24, '200');
   assert.equal(Object.keys(gs.jualMggPerSku_({ stok: [], harga: [], jual: [], today: TODAY })).length, 0);
 });
+
+test('jualMggPerSku_ tahun: Januari s.d. Desember tahun itu dibagi 365/7 minggu', () => {
+  // 2025: 12 bulan x 300 ribu = 36 karton (harga karton ex PPN 100000) / (365/7) minggu x isi 12
+  const v12 = Array(12).fill(300).join(',');
+  const r = gs.jualMggPerSku_({ stok: [], harga: [harga('100', 12), harga('200', 12)], jual: [jual('100', v12 + ',0,0,0', '2025-01'), jual('200', '300,300,300', '2026-08')], today: TODAY, tahun: 2025 });
+  near(r['100'], 36 / (365 / 7) * 12, '100');
+  assert.equal(r['200'], 0, 'tanpa jual 2025');
+});

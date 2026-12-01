@@ -315,6 +315,8 @@ test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () =>
   const k = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 0, 0, 29, 10]], jualMgg: { S1: 10 }, itemAktif: [['20000001', 'X', 'Y', '', '', 'B1']] })));
   assert.equal(k[0].kat, 'kritis'); assert.equal(k[0].wc, 2.9);
   assert.deepEqual(plain(C.stokAktif(base())), []);
+  const nb = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 1, 0, 0, 10]], jualMgg: { S1: 5 }, jualBaru: ['S1'], itemAktif: [['20000001', 'X', 'Y', '', '', 'B1']] })));
+  assert.equal(nb[0].baru, true); assert.equal(nb[0].wc, 2);
 });
 
 test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas target', () => {
