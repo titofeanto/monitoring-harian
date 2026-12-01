@@ -5,9 +5,11 @@
 (function () {
   const U = window.MHUtil, esc = U.esc, nf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
   const BATAS = '09:00';
-  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+(?=\d)/, '');   // 022 = 22
   const p0 = v => v == null || !isFinite(v) ? '–' : nf.format(Math.round(v * 100)) + '%';
 
+  const BL = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tglData = m => { const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(m.lastUploadDate || m.tanggalData || ''); return x ? (+x[3]) + ' ' + BL[+x[2]] : 'terakhir'; };
   /** Kehadiran satu salesman pada satu bulan: aturan sama dengan halaman Kehadiran. null bila salesman tidak ada di data. */
   function hadirOf(data, dt, d, periode, dtNama) {
     if (!data || !Array.isArray(data.rows)) return null;
@@ -18,12 +20,12 @@
     const ids = new Set((data.sales || []).filter(s => s[0] === dt && (norm(s[1]) === norm(d.kode) || (norm(s[2]) && norm(s[2]) === norm(d.nama)))).map(s => s[1]));
     if (rows.some(r => norm(r[1]) === norm(d.kode))) ids.add(rows.find(r => norm(r[1]) === norm(d.kode))[1]);
     if (!ids.size) return null;
-    const hari = new Set(rows.map(r => r[2]));
+    const hari = new Set(rows.map(r => r[2])), punya = new Set([...ids].map(norm));
     let tot = 0, ok = 0;
     hari.forEach(iso => {
       if (new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getDay() === 0) return;
       tot++;
-      const r = rows.find(x => x[2] === iso && ids.has(x[1]));
+      const r = rows.find(x => x[2] === iso && punya.has(norm(x[1])));
       if (r && r[3] <= BATAS && r[4]) ok++;
     });
     return { ok, tot, pct: tot ? ok / tot : null };
@@ -57,9 +59,9 @@
     const tunggu = k => st[k] === 'muat' ? MUAT : NIHIL;
     /* ---- kepala ---- */
     const kalimat = s => s.id === 'eco' ? s.text + ' lagi bertransaksi' : s.id === 'asrt' ? s.text + ' lagi' : 'SS ' + s.text + ' lagi';
-    let h = '<section class="card st-top js-top"><p class="st-big col"><b>' + rf(v.c.total) + '</b><span>insentif ' + esc(d.nama) + ' sampai hari ini<small>Bisa sampai ' + rf(v.maks) + ' kalau semua JUARA. Sisa ' + nf.format(model.hkLeft) + ' hari kerja.</small></span></p>' + pita(v.maks ? v.c.total / v.maks : 0) + '</section>';
-    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Kerjakan dulu</h2><p>Paling dekat menambah insentif</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
-      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol><button type="button" class="btn plain js-go" data-ke="sim">Coba di Simulator</button>' : '<p class="kt-empty">Semua tier sudah tercapai</p>') + '</section>';
+    let h = '<section class="card st-top js-top"><p class="st-big col"><b>' + rf(v.c.total) + '</b><span>insentif ' + esc(d.nama) + ' sampai data ' + tglData(model) + '<small>Bisa sampai ' + rf(v.maks) + ' kalau semua JUARA. Sisa ' + nf.format(model.hkLeft) + ' hari kerja.</small></span></p>' + pita(v.maks ? v.c.total / v.maks : 0) + '</section>';
+    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Kerjakan dulu</h2><p>Urut dari yang paling ringan</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
+      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : s.id === 'asrt' && model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + ' lines per hari' : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol><button type="button" class="btn plain js-go" data-ke="sim">Coba di Simulator</button>' : '<p class="kt-empty">Semua tier sudah tercapai</p>') + '</section>';
     if (v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
     /* ---- Jasper ---- */
     const ssA = v.c.ach.ss, pl = v.q.pastiLaku, pu = v.q.pastiUntung, pupl = pl.tot + pu.tot, pa = pl.ach + pu.ach, fk = v.q.fokus, kw = d.kuartal, kA = kw.lengkap && kw.totalTarget ? kw.totalAktual / kw.totalTarget : null;
@@ -89,7 +91,7 @@
   }
 
   function teks(x) {
-    const { M, model, d } = x, v = hitung(x), rf = M.rpFull, L = ['*JASPER SAYA* ' + d.nama, 'Insentif sampai hari ini ' + rf(v.c.total) + ', sisa ' + model.hkLeft + ' hari kerja', ''];
+    const { M, model, d } = x, v = hitung(x), rf = M.rpFull, L = ['*JASPER SAYA* ' + d.nama, 'Insentif sampai data ' + tglData(model) + ' ' + rf(v.c.total) + ', sisa ' + model.hkLeft + ' hari kerja', ''];
     if (v.langkah.length) { L.push('Kerjakan dulu:'); v.langkah.forEach((s, i) => L.push((i + 1) + '. ' + s.comp + ': ' + s.text + ' lagi ke ' + s.name + ' (+' + rf(s.gain) + ')')); L.push(''); }
     L.push('SSV ' + p0(v.c.ach.ss) + (v.hadir ? ', kehadiran ' + p0(v.hadir.pct) : ''));
     if (v.k) [['fop', 'Weekly FOP'], ['banded', 'Banded'], ['asrt', 'Assortment'], ['ps', 'Perfect Store']].forEach(n => { const z = v.k[n[0]]; if (z && !z.tanpaData) L.push(n[1] + ' ' + p0(z.pct) + ', membantu ' + U.JALUR[n[0]][1]); });

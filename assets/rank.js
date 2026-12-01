@@ -60,7 +60,10 @@
   const keepDt = r => !S.scope || r.dt_kode === S.scope;
   const bus = () => (DATA && DATA.bu) || {};
   const rankOf = r => S.scope ? r.rankDt : r.rank;
-  const semuaDsr = () => hasTotal() ? DATA.total.rows.concat(DATA.total.belumCukup) : [];
+  /* Kode di extract yang bukan DSR aktif tidak punya KPI sama sekali: tidak ditampilkan. */
+  const adaKpi = r => TK.some(c => r.kpi && r.kpi[c[0]] && !noData(r.kpi[c[0]]));
+  const lemah = () => DATA.total.belumCukup.filter(adaKpi);
+  const semuaDsr = () => hasTotal() ? DATA.total.rows.concat(lemah()) : [];
 
   /** Nilai satu KPI satu salesman: { v (pecahan untuk urutan), t (teks besar), m (keterangan), bar, target } atau null bila tanpa data. */
   function nilai(r, key) {
@@ -88,7 +91,7 @@
   function papan(key) {
     if (key === 'total') {
       const a = DATA.total.rows.filter(keepDt); if (S.scope) a.sort((x, y) => x.rankDt - y.rankDt);
-      return { rows: a.map(r => ({ r, rank: rankOf(r), nl: { v: r.skor / 100, t: sc1(r.skor), m: nf(r.n) + ' toko' } })), low: DATA.total.belumCukup.filter(keepDt) };
+      return { rows: a.map(r => ({ r, rank: rankOf(r), nl: { v: r.skor / 100, t: sc1(r.skor), m: nf(r.n) + ' toko' } })), low: lemah().filter(keepDt) };
     }
     if (S.grup === 'non' && S.bu && bus()[S.bu] && BUKPI.includes(key)) {
       const b = bus()[S.bu], isi = r => key === 'asrt' ? { v: r.nilai, t: nf1(r.nilai), m: 'lines per toko, ' + nf(r.toko) + ' dari ' + nf(r.n) + ' toko aktif' } : { v: r.nilai, t: p0(r.nilai), m: (key === 'fop' ? nf(r.weekly) + ' dari ' + nf(r.n) + ' toko WEEKLY, SPM ' + nf(r.spm.weekly) + ' dari ' + nf(r.spm.n) : nf(r.hit) + ' dari ' + nf(r.n) + ' toko') };
@@ -96,7 +99,7 @@
     }
     const dasar = NON.some(x => x[0] === key) ? DATA.total.rows : semuaDsr(), low = [];
     const isi = dasar.filter(keepDt).map(r => ({ r, nl: nilai(r, key) })).filter(x => x.nl || (low.push(x.r), false));
-    if (dasar === DATA.total.rows) DATA.total.belumCukup.filter(keepDt).forEach(r => low.push(r));
+    if (dasar === DATA.total.rows) lemah().filter(keepDt).forEach(r => low.push(r));
     isi.sort((a, b) => (Math.abs(a.nl.v - b.nl.v) < 1e-9 ? 0 : b.nl.v - a.nl.v) || b.r.n - a.r.n || (a.r.nama < b.r.nama ? -1 : 1));
     let prev = null; isi.forEach((x, i) => { x.rank = prev && Math.abs(prev.nl.v - x.nl.v) < 1e-9 ? prev.rank : i + 1; prev = x; });
     return { rows: isi, low };
@@ -124,7 +127,7 @@
     const pil = S.grup === 'jasper' ? chips('rkKpi', 'Pilih KPI Jasper', JAS, key) : S.grup === 'non' ? chips('rkKpi', 'Pilih KPI non Jasper', total ? NON : NON.filter(c => BUKPI.includes(c[0])), key) : '';
     const bu = bisaBu ? '<label class="rkx-bu"><span>BU</span><select id="rkBu">' + (total ? [['', 'Semua BU']] : []).concat(Object.keys(bus()).map(k => [k, bus()[k].label])).map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === S.bu ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>' : '';
     const tunggu = key === 'hadir' && !HADIR && HST !== 'gagal' && HST !== 'ok';
-    const kosong = tunggu ? 'Memuat kehadiran…' : key === 'hadir' ? 'Data kehadiran belum ada' : key === 'total' ? 'Belum ada data cukup untuk peringkat total. Minimal 3 KPI dan ' + nf(DATA.minToko) + ' toko.' : S.scope ? 'Belum ada salesman di DT ini yang cukup data. Pilih Semua DT.' : 'Belum ada salesman yang cukup data di KPI ini.';
+    const kosong = tunggu ? 'Memuat kehadiran…' : key === 'hadir' ? 'Data kehadiran belum ada' : key === 'total' ? 'Belum ada data cukup untuk peringkat total. Minimal 3 KPI dan ' + nf(DATA.minToko) + ' toko. Upload Toko monitoring dan Perfect Stores di tool upload.' : S.scope ? 'Belum ada salesman di DT ini yang cukup data. Pilih Semua DT.' : S.grup === 'non' ? 'Belum ada salesman yang cukup data di KPI ini. Upload Toko monitoring dan Perfect Stores di tool upload.' : 'Belum ada salesman yang cukup data di KPI ini.';
     const failed = DATA.dts.filter(d => d.status === 'error').map(d => d.nama);
     const bob = total ? TK.filter(c => DATA.total.bobot && DATA.total.bobot[c[0]] != null).map(c => c[2] + ' ' + DATA.total.bobot[c[0]]).join(', ') : '';
     const cara = key === 'total' ? 'Skor 0-100 dari lima KPI berbobot (' + esc(bob) + '). Angka merah: di bawah 70%. Minimal ' + nf(DATA.minToko) + ' toko untuk dapat peringkat.'
@@ -231,6 +234,7 @@
     if (S.scope && !d.dts.some(x => x.kode === S.scope)) S.scope = '';
     window.MHBoot.done();
     $('loginScreen').hidden = true; $('appScreen').hidden = false;
+    if (!enter.siap && hasTotal()) { enter.siap = true; if (!d.total.rows.length && lemah().length) S.grup = 'jasper'; }   // skor total belum ada: mulai dari Jasper
     muatHadir(); render();
   }
   async function login(code, silent, noCache) {

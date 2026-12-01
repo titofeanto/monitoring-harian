@@ -27,7 +27,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     assert.ok(!/NaN|undefined|Infinity|Memuat/.test(h));
     assert.match(h, /href="great-sales\.html#fop"/); assert.match(h, /Membantu <b>BU Partnership<\/b>/); assert.ok(!/TOP 100/.test(h));
     const b = panel(await dom(U + '&click=' + encodeURIComponent('#dsrChips [data-i="2"]') + '#jas'));
-    assert.match(b, /insentif Salesman Timika 3 sampai hari ini/); assert.notEqual(b, h);
+    assert.match(b, /insentif Salesman Timika 3 sampai data 17 Nov/); assert.notEqual(b, h);
   } finally { srv.close(); }
 });
 test('tanpa Ranking dan Kehadiran: ditulis belum ada, tombol Simulator berpindah tab', { skip }, async () => {
@@ -46,4 +46,12 @@ test('tanpa gulir mendatar di 360, 390, 820, 1280', { skip }, async () => {
     const u = U + '&probe=1#jas', sw = h => /data-sw="(\d+)\/(\d+)"/.exec(h).slice(1).map(Number);
     for (const w of [820, 1280]) { const r = sw(await dom(u, w)); assert.ok(r[0] <= r[1], w + ': ' + r); }
   } finally { srv.close(); }
+});
+
+test('kode kehadiran 022 cocok dengan DSR 22; kode lain tidak ikut', () => {
+  const ctx = { window: { MHUtil: { esc: String, JALUR: {}, jalur: () => '' } } };
+  new Function('window', fs.readFileSync(new URL('../../assets/jasper.js', import.meta.url), 'utf8'))(ctx.window);
+  const data = { dts: [{ kode: 'D1', nama: 'DT' }], sales: [['D1', '022', 'AUSTIN']], rows: [['D1', '022', '2026-11-02', '08:00', 1, 3], ['D1', '022', '2026-11-03', '09:30', 1, 3], ['D1', '021', '2026-11-04', '08:00', 1, 3]] };
+  assert.deepEqual(ctx.window.MHJasper.hadirOf(data, 'D1', { kode: '22', nama: 'AUSTIN DANDURU' }, '2026-11'), { ok: 1, tot: 3, pct: 1 / 3 });
+  assert.equal(ctx.window.MHJasper.hadirOf(data, 'D1', { kode: '2', nama: 'LAIN' }, '2026-11'), null);
 });

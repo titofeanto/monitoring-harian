@@ -109,3 +109,16 @@ test('akun DT: kehadiran dan tautan halaman hanya untuk salesman DT sendiri; Ran
     assert.ok(!/Buka |Jasper Saya/.test(det(await dom(u + click('[data-sel$="~201"]'), 1280))));
   } finally { fs.rmSync(f, { force: true }); srv.close(); }
 });
+
+test('skor total kosong: mulai dari Jasper; kode tanpa KPI tidak tampil', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(PORT, 'light');
+  const f = new URL('./fixtures/zz-rank-kosong.json', import.meta.url);
+  try {
+    const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dummy-rank.json', import.meta.url), 'utf8'));
+    const kosong = { tanpaData: true, pct: null, skor: 0, bobot: 10, n: 0 };
+    fx.total.belumCukup = fx.total.rows.map(r => Object.assign(r, { rank: null, skor: null, n: 0, kpi: Object.assign({}, r.kpi, { ps: kosong, fop: kosong, asrt: kosong, banded: kosong }) })).concat([{ kode: '0', nama: 'KODEASING', dt_kode: 'D01', dt_nama: 'Dummy Timika', n: 0, rank: null, skor: null, kpi: { ps: kosong, fop: kosong, asrt: kosong, banded: kosong, r2g: kosong } }]);
+    fx.total.rows = []; fs.writeFileSync(f, JSON.stringify(fx));
+    const h = await dom('/ranking.html?fx=zz-rank-kosong&multi=hadir', 1280);
+    assert.match(h, /data-grup="jasper" aria-pressed="true"/); assert.equal(list(h).length, 5); assert.ok(!/KODEASING/.test(h)); assert.ok(!/NaN|undefined/.test(h.slice(h.indexOf('id="rkCard"'), h.indexOf('id="toast"'))));
+  } finally { fs.rmSync(f, { force: true }); srv.close(); }
+});
