@@ -142,3 +142,15 @@ test('slicer Tanggal PO dan No PO: sama bentuk, ada kolom cari, centang menyarin
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });
+
+test('rekap loss: daftar SKU perlu follow up dan tombol salin ringkasan; PO diedit diberi tanda', { skip }, async () => {
+  const srv = await startServer(8849, 'light');
+  try {
+    const h = await dom(8849, '/po-idm.html?fx=dummy-poidm-loss');
+    const fu = /<div class="po-fu">[\s\S]*?<\/button><\/div>/.exec(h);
+    assert.ok(fu, 'blok follow up ada'); assert.match(text(fu[0]), /SKU perlu follow up/); assert.match(text(fu[0]), /1x loss · \d+ ctn · Rp/);
+    assert.match(fu[0], /data-act="x-salin"/);
+    assert.match(text(h), /Diedit 1x/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});

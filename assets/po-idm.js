@@ -18,7 +18,7 @@
   const oleh = o => { const m = /^(dt|pusat):(.*)$/.exec(String(o || '')); return m ? (m[1] === 'pusat' ? 'pusat' : 'DT ' + m[2]) : String(o || ''); };
   const ICO = {
     box: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>',
-    down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', l: '<path d="M15 6l-6 6 6 6"/>', r: '<path d="M9 6l6 6-6 6"/>',
+    down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', l: '<path d="M15 6l-6 6 6 6"/>', r: '<path d="M9 6l6 6-6 6"/>',
     warn: '<path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
     up: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
     ok: '<path d="M5 12l5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
@@ -251,8 +251,31 @@
       '<div class="po-rk-big"><small>Total loss</small><b' + (r.totalLoss > 0 ? '' : ' class="nol"') + '>' + rp(r.totalLoss) + '</b><span class="po-k">' + (r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '% dari nilai PO diunggah') + '</span></div>' +
       '<div class="po-stack" role="img" aria-label="' + seg.map(x => x[2] + ' ' + pc(x[1]) + ' persen').join(', ') + '">' + seg.filter(x => x[1] > 0).map(x => '<i class="' + x[0] + '" style="width:' + pc(x[1]) + '%"></i>').join('') + '</div>' +
       '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati (stok kosong)', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
-      (LS.rekap.length ? '<p class="po-k">' + LS.rekap.length + ' SKU pernah loss. Paling sering: ' + LS.rekap.slice(0, 3).map(x => esc(x.nama) + ' (' + x.kali + 'x)').join(', ') + '. Rincian per SKU ada di Ekspor Excel.</p>' : '') +
-      '<p class="hint">Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN. PO Mati yang belum dijawab DT belum dihitung loss.</p>', false, 'po-rekap');
+      lossFuHtml() +
+      '<p class="hint">Nilai = karton x HRG SAT, sebelum diskon dan PPN. PO Mati belum dijawab belum dihitung.</p>', false, 'po-rekap');
+  }
+  /* SKU loss perlu follow up: poin ringkas (paling sering loss dulu) + teks siap kirim ke line manager. */
+  const FU_N = 5;
+  function lossFuHtml() {
+    const xs = LS.rekap; if (!xs.length) return '';
+    const top = xs.slice(0, FU_N);
+    return '<div class="po-fu"><div class="po-fu-h"><b>SKU perlu follow up</b><span class="po-k">' + xs.length + ' SKU loss</span></div><ol class="po-fu-l">' +
+      top.map(x => '<li><span class="po-fu-n">' + esc(x.nama) + '</span><span class="po-fu-m"><b class="' + (x.kali > 1 ? 'neg' : '') + '">' + x.kali + 'x loss</b> · ' + nf(x.qty_loss) + ' ctn · ' + rp(x.nilai) + '</span></li>').join('') + '</ol>' +
+      (xs.length > FU_N ? '<p class="po-k">+' + (xs.length - FU_N) + ' SKU lain ada di Ekspor Excel (sheet Rekap SKU).</p>' : '') +
+      '<button type="button" class="btn plain sm ic" data-act="x-salin">' + svg('copy') + 'Salin ringkasan untuk line manager</button></div>';
+  }
+  function lossFuTxt() {
+    const r = REKAP, pc = r.pctLoss == null ? '' : ' (' + (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '%)';
+    const L = ['Loss PO IDM ' + (DATA.dt.nama || DATA.dt.kode) + ', per ' + tgl(DATA.today, 1), '- Total loss ' + rp(r.totalLoss) + pc + ' dari ' + rp(r.upload.nilai) + ', ' + r.upload.n + ' PO',
+      '- Kirim sebagian: ' + r.lossSebagian.n + ' PO, ' + rp(r.lossSebagian.nilai), '- PO Mati stok kosong: ' + r.lossMati.n + ' PO, ' + rp(r.lossMati.nilai)];
+    if (r.matiBelum.n) L.push('- PO Mati belum dijawab: ' + r.matiBelum.n + ' PO, ' + rp(r.matiBelum.nilai));
+    if (LS.rekap.length) { L.push('', 'SKU perlu follow up:'); LS.rekap.slice(0, FU_N).forEach((x, i) => L.push((i + 1) + '. ' + x.nama + ': ' + x.kali + 'x loss, ' + nf(x.qty_loss) + ' ctn, ' + rp(x.nilai))); if (LS.rekap.length > FU_N) L.push('+' + (LS.rekap.length - FU_N) + ' SKU lain di file Excel'); }
+    return L.join('\n');
+  }
+  async function salinFu() {
+    const txt = lossFuTxt();
+    try { await navigator.clipboard.writeText(txt); toast('Ringkasan disalin'); }
+    catch (e) { const a = document.createElement('textarea'); a.value = txt; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (er) { ok = false; } a.remove(); toast(ok ? 'Ringkasan disalin' : 'Gagal menyalin. Salin manual dari Ekspor Excel.'); }
   }
   function pHarga() {
     const rows = BEDA, lo = rows.filter(x => x.jenis === 'po_rendah'), sum = lo.reduce((s, x) => s + (x.total || 0), 0);
@@ -643,6 +666,7 @@
     'h3-next': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: t.clientWidth * 0.8, behavior: 'smooth' }); },
     'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); if (k === 'po') pickSave(); S.more = 60; render(); },
     'sl-none': (k) => { slSet(k).clear(); if (k === 'po') pickSave(); S.more = 60; render(); },
+    'x-salin': () => salinFu(),
     'x-harga': () => eksporHarga(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-x': () => { S.bk = null; render(); },
