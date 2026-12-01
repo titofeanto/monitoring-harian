@@ -5,8 +5,8 @@
   const LS_CODE = 'mh_code', CACHE_KEY = 'mh_po_cache';   // kode sama dengan halaman lain, tanpa login ulang
   const $ = id => document.getElementById(id);
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
-  const S = { tab: 'po', f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false }, slq: { tg: '', po: '' }, um: new Set() };
-  let DATA = null, VIEW = null, SUM = null, BK = [], CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] };
+  const S = { tab: 'po', f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false }, slq: { tg: '', po: '', jn: '', bl: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
+  let DATA = null, VIEW = null, SUM = null, BK = [], CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
   const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -80,7 +80,7 @@
   const RANK = { terkirim: 2, mati_kosong: 2, expired_belum: 1 };
   function compute() {
     VIEW = C.allocate(DATA, DATA.today); SUM = C.ringkas(VIEW);
-    HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW);
+    HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW); RJ = C.rekapJenis(VIEW);
     BK = DATA.barkos ? C.barkosMatch(DATA, VIEW) : [];
     VIEW.po.sort((a, b) => (RANK[a.status] || 0) - (RANK[b.status] || 0) || (a.aktif ? (a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1 : a.tgl_po < b.tgl_po ? -1 : 1) : (a.tgl_expired > b.tgl_expired ? -1 : 1)));
   }
@@ -94,6 +94,18 @@
      Pilihan NO PO disimpan di perangkat ini per DT; kosong = semua PO. */
   const poDay = p => String(p.tgl_po || '').slice(0, 10);   // filter tanggal = tanggal terbit PO (bukan tanggal unggah)
   const tgOk = p => !S.tg.size || S.tg.has(poDay(p));
+  const jnOk = p => !S.jn.size || S.jn.has(p.jenis);
+  const blOk = p => !S.bl.size || S.bl.has(poDay(p).slice(0, 7));          // bulan terbit PO (YYYY-MM)
+  const nuOk = p => !S.hideNu || p.status !== 'non_uli';                    // PO yang seluruh barangnya bukan Unilever
+  /* Rekap loss, pemenuhan per jenis, dan SKU follow up ikut filter Bulan, Tanggal, Jenis, dan NO PO (bukan chip status/cari). */
+  const rkOk = p => blOk(p) && tgOk(p) && jnOk(p) && pickOk(p);
+  const rkFiltered = () => S.bl.size || S.tg.size || S.jn.size || S.pick.size;
+  function recalcRekap() { const v = { po: VIEW.po.filter(rkOk) }; REKAP = C.rekap(v); LS = C.lossSku(v); RJ = C.rekapJenis(v); }
+  const NU_KEY = 'mh_po_hidenu';
+  try { const v = localStorage.getItem(NU_KEY); if (v != null) S.hideNu = v === '1'; } catch (e) { /* mode privat */ }
+  /* Jenis PO: reguler (umur 6-7 hari), CMO (1-2 hari), lain = ditandai non reguler lain, cek = umur lain, diparkir menunggu tanda. */
+  const JN = { reguler: 'Reguler', cmo: 'CMO', lain: 'Non reguler lain', cek: 'Jenis belum jelas' };
+  const umurTxt = p => p.umur == null ? 'umur ?' : 'umur ' + p.umur + ' hari';
   const pickOk = p => !S.pick.size || S.pick.has(p.no_po);
   const pickKey = () => 'mh_po_pick_' + (DATA && DATA.dt ? DATA.dt.kode : '');
   function pickLoad() { S.pick = new Set(); try { const a = JSON.parse(localStorage.getItem(pickKey()) || '[]'); if (Array.isArray(a)) a.forEach(n => { if (VIEW.po.some(p => p.no_po === n)) S.pick.add(n); }); } catch (e) { /* penyimpanan tidak tersedia */ } }
@@ -137,12 +149,16 @@
   }
   function chipsHtml() {
     return '<div class="chips po-chips" id="poFilter" role="group" aria-label="Filter PO">' + FILTERS.map(f => {
-      const n = VIEW.po.filter(tgOk).filter(f[2]).length;
+      const n = VIEW.po.filter(nuOk).filter(blOk).filter(tgOk).filter(jnOk).filter(f[2]).length;
       return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (S.f === f[0]) + '"' + (n ? '' : ' class="z"') + '>' + f[1] + '<b>' + n + '</b></button>';
     }).join('') + '</div>';
   }
   const editTag = p => p.kirim && p.kirim.edit > 0 ? ' <span class="tag a">Diedit ' + p.kirim.edit + 'x</span>' : '';
   function poTag(p) {
+    const jt = p.jenis === 'reguler' ? '' : '<span class="tag ' + (p.jenis === 'cek' ? 'a' : 'b') + '">' + (p.jenis === 'cek' ? 'Cek jenis' : JN[p.jenis]) + '</span> ';
+    return jt + poTag0(p);
+  }
+  function poTag0(p) {
     if (p.status === 'terkirim') return '<span class="tag g">Terkirim</span>' + editTag(p);
     if (p.status === 'mati_kosong') return '<span class="tag r">Tidak terpenuhi</span>' + editTag(p);
     if (p.flags.expired) return '<span class="tag r">PO Mati</span>';
@@ -210,7 +226,7 @@
     const ico = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'x' : 'clock', siCls = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'neg' : 'warn';
     return '<article class="rk po-card' + (open ? ' open' : '') + '" data-no="' + esc(p.no_po) + '">' +
       '<div class="rk-h"><span class="si ' + siCls + '" role="img" aria-label="' + st[2] + '">' + svg(ico) + '</span>' +
-      '<div class="it-i"><b class="nm">' + esc(p.no_po) + '</b><span class="po-k">' + ['Terbit ' + tgl(p.tgl_po, 1), 'berlaku s.d. ' + tgl(p.tgl_expired), 'H+6 ' + tgl(p.flags.tglH6)].map(x => '<span class="po-nw">' + x + '</span>').join(' · ') + '</span></div>' + poTag(p) + '</div>' +
+      '<div class="it-i"><b class="nm">' + esc(p.no_po) + '</b><span class="po-k">' + ['Terbit ' + tgl(p.tgl_po, 1), 'berlaku s.d. ' + tgl(p.tgl_expired), p.jenis === 'reguler' ? 'H+6 ' + tgl(p.flags.tglH6) : JN[p.jenis] + ', ' + umurTxt(p)].map(x => '<span class="po-nw">' + x + '</span>').join(' · ') + '</span></div>' + poTag(p) + '</div>' +
       '<div class="rk-s"><div class="' + st[1] + '"><small>Kelengkapan</small><b>' + st[2] + '</b><em>' + slTxt + '</em></div>' +
       '<div class="' + (p.nilaiHilang > 0 ? 'neg' : '') + '"><small>Nilai hilang</small><b>' + nf(p.nilaiHilang) + '</b><em>Rupiah</em></div>' +
       '<div class="' + (p.hargaBeda ? 'amb' : '') + '"><small>Harga beda</small><b>' + p.hargaBeda + '</b><em>baris' + (none ? ', ' + none + ' belum dipetakan' : '') + '</em></div></div>' +
@@ -220,7 +236,7 @@
   }
   function listHtml() {
     if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip dari web PO IDM.</p></div>';
-    const all = VIEW.po.filter(fOf(S.f)).filter(tgOk).filter(pickOk).filter(qOk), shown = all.slice(0, S.more);
+    const all = VIEW.po.filter(nuOk).filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk), shown = all.slice(0, S.more);
     const meta = '<div class="tb-meta"><span>' + (S.f === 'kirim' || S.f === 'semua' ? '' : 'Hanya PO pada filter ini') + (S.pick.size ? (S.f === 'kirim' || S.f === 'semua' ? '' : ' · ') + 'Hanya NO PO yang dicentang' : '') + '</span><span>' + all.length + ' PO</span></div>';
     if (!all.length) return meta + '<div class="card"><p class="empty">Tidak ada PO pada filter ini' + (S.q ? ' dan pencarian "' + esc(S.q) + '"' : '') + '.</p></div>';
     return meta + '<div class="rk-list po-list">' + shown.map(cardHtml).join('') + '</div>' +
@@ -241,17 +257,45 @@
           '<button type="button" class="btn main" data-act="buka" data-no="' + esc(p.no_po) + '">Konfirmasi kirim</button></article>';
       }).join('') + '</div></section>';
   }
+  /* PO dengan umur di luar reguler (6-7 hari) dan CMO (1-2 hari) diparkir di sini sampai ditandai jenisnya. */
+  function jenisHtml() {
+    const cek = VIEW.po.filter(p => p.jenis === 'cek'), man = VIEW.po.filter(p => p.jenisManual);
+    if (!cek.length && !man.length) return '';
+    const dis = S.busy ? ' disabled' : '', m = S.msg.jn;
+    const btn = (no, j, l, main) => '<button type="button" class="btn ' + (main ? '' : 'plain ') + 'sm" data-act="jn-set" data-no="' + esc(no) + '" data-j="' + j + '"' + dis + '>' + (S.busy === 'jn:' + no + ':' + j ? 'Menyimpan…' : l) + '</button>';
+    const it = (p, act) => '<li><div><b>' + esc(p.no_po) + '</b><span class="po-k">Terbit ' + tgl(p.tgl_po, 1) + ' · s.d. ' + tgl(p.tgl_expired) + ' · <b>' + umurTxt(p) + '</b> · ' + (STAT[p.status] || STAT.kurang)[2] + ' · ' + rp(p.nilaiPo) + '</span></div><div class="po-act">' + act + '</div></li>';
+    const body = (cek.length ? '<p class="hint">Umur PO = tanggal berlaku s.d. dikurangi tanggal terbit. Reguler 6-7 hari, CMO 1-2 hari. PO di bawah ini umurnya lain: pilih jenisnya supaya pemenuhan reguler dan CMO terpisah dengan benar.</p><ul class="po-ul po-um po-jn">' +
+        cek.map(p => it(p, btn(p.no_po, 'reguler', 'Reguler') + btn(p.no_po, 'cmo', 'CMO') + btn(p.no_po, 'lain', 'Non reguler lain'))).join('') + '</ul>' : '') +
+      (man.length ? '<p class="po-k po-jn-t">Sudah ditandai manual (' + man.length + ')</p><ul class="po-ul po-um po-jn">' + man.map(p => it(p, '<span class="tag b">' + JN[p.jenis] + '</span>' + btn(p.no_po, 'batal', 'Batalkan tanda'))).join('') + '</ul>' : '') +
+      (m ? '<p class="po-msg' + (m.bad ? ' bad' : '') + '" role="' + (m.bad ? 'alert' : 'status') + '">' + esc(m.text) + '</p>' : '');
+    return fold('jenis', 'Cek jenis PO', cek.length ? '<b class="neg">' + cek.length + ' PO</b> umurnya bukan reguler atau CMO' : man.length + ' PO ditandai manual', body, cek.length > 0, 'po-jenis');
+  }
+  async function tandaiJenis(no, j) {
+    S.busy = 'jn:' + no + ':' + j; S.msg.jn = null; render();
+    try { await post('tandaiJenisPo', { items: [no], jenis: j }); toast(j === 'batal' ? 'Tanda jenis PO ' + no + ' dibatalkan' : 'PO ' + no + ' ditandai ' + JN[j]); await reload(); }
+    catch (e) { S.msg.jn = { bad: true, text: 'Gagal menyimpan: ' + e.message }; }
+    finally { S.busy = ''; render(); }
+  }
+  /* Pemenuhan per jenis PO: nilai dikirim dibanding nilai PO yang sudah final (terkirim + loss). */
+  const pcF = v => v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('id-ID') + '%';
+  function jenisRkHtml() {
+    if (!RJ.length) return '';
+    return '<div class="po-jr"><div class="po-fu-h"><b>Pemenuhan per jenis PO</b><span class="po-k">nilai dikirim / nilai PO final</span></div><div class="scroll"><table class="po-tbl"><thead><tr><th>Jenis</th><th class="n">PO</th><th class="n">Pemenuhan</th><th class="n">Dikirim</th><th class="n">Loss</th><th class="n">Berjalan</th></tr></thead><tbody>' +
+      RJ.map(x => '<tr><td><b>' + JN[x.jenis] + '</b></td><td class="n">' + x.r.upload.n + '</td><td class="n ' + (x.pemenuhan != null && x.pemenuhan < 1 ? 'neg' : '') + '"><b>' + pcF(x.pemenuhan) + '</b></td><td class="n">' + rp(x.r.terkirim.nilai) + '</td><td class="n ' + (x.r.totalLoss > 0 ? 'neg' : '') + '">' + rp(x.r.totalLoss) + '</td><td class="n">' + (x.r.berjalan.n + x.r.matiBelum.n) + ' PO</td></tr>').join('') +
+      '</tbody></table></div></div>';
+  }
   function rekapHtml() {
-    const r = REKAP; if (!r || !r.upload.n) return '';
+    const r = REKAP; if (!r) return '';
+    if (!r.upload.n) return rkFiltered() ? fold('rekap', 'Rekap loss', 'Tidak ada PO pada filter ini', '<p class="empty">Tidak ada PO barang Unilever pada filter ' + esc(filterTxt()) + '.</p>', false, 'po-rekap') : '';
     const seg = [['terkirim', r.terkirim.nilai, 'Terkirim'], ['sebagian', r.lossSebagian.nilai, 'Loss kirim sebagian'], ['mati', r.lossMati.nilai, 'Loss PO Mati'], ['belum', r.matiBelum.nilai, 'PO Mati belum dijawab'], ['jalan', r.berjalan.nilai, 'Masih berjalan']];
     const tot = r.upload.nilai || 1, pc = v => Math.round(v / tot * 1000) / 10;
     const row = (k, l, g, loss) => '<li><span class="po-dot ' + k + '" aria-hidden="true"></span><span>' + l + ' <span class="po-k">' + g.n + ' PO</span></span><b class="' + (loss && g.nilai > 0 ? 'neg' : '') + '">' + rp(g.nilai) + '</b></li>';
     const pcTxt = r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '%';
-    return fold('rekap', 'Rekap loss', 'Total loss <b' + (r.totalLoss > 0 ? ' class="neg"' : '') + '>' + rp(r.totalLoss) + '</b>' + (pcTxt ? ' · ' + pcTxt : '') + ' dari ' + r.upload.n + ' PO', '<div class="po-fa"><span class="po-k">Nilai PO diunggah ' + rp(r.upload.nilai) + '</span><button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button></div>' +
+    return fold('rekap', 'Rekap loss', 'Total loss <b' + (r.totalLoss > 0 ? ' class="neg"' : '') + '>' + rp(r.totalLoss) + '</b>' + (pcTxt ? ' · ' + pcTxt : '') + ' dari ' + r.upload.n + ' PO' + (rkFiltered() ? ' (sesuai filter)' : '') + RJ.filter(x => x.jenis !== 'cek' && x.pemenuhan != null).map(x => ' · ' + JN[x.jenis] + ' ' + pcF(x.pemenuhan)).join(''), (rkFiltered() ? '<p class="po-msg po-rkf" role="status">Mengikuti filter: ' + esc(filterTxt()) + '</p>' : '') + '<div class="po-fa"><span class="po-k">Nilai PO diunggah ' + rp(r.upload.nilai) + '</span><button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button></div>' +
       '<div class="po-rk-big"><small>Total loss</small><b' + (r.totalLoss > 0 ? '' : ' class="nol"') + '>' + rp(r.totalLoss) + '</b><span class="po-k">' + (r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '% dari nilai PO diunggah') + '</span></div>' +
       '<div class="po-stack" role="img" aria-label="' + seg.map(x => x[2] + ' ' + pc(x[1]) + ' persen').join(', ') + '">' + seg.filter(x => x[1] > 0).map(x => '<i class="' + x[0] + '" style="width:' + pc(x[1]) + '%"></i>').join('') + '</div>' +
       '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati (stok kosong)', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
-      lossFuHtml() +
+      jenisRkHtml() + lossFuHtml() +
       '<p class="hint">Nilai = karton x HRG SAT, sebelum diskon dan PPN. PO Mati belum dijawab belum dihitung.</p>', false, 'po-rekap');
   }
   /* SKU loss perlu follow up: poin ringkas (paling sering loss dulu) + teks siap kirim ke line manager. */
@@ -266,9 +310,11 @@
   }
   function lossFuTxt() {
     const r = REKAP, pc = r.pctLoss == null ? '' : ' (' + (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '%)';
-    const L = ['Loss PO IDM ' + (DATA.dt.nama || DATA.dt.kode) + ', per ' + tgl(DATA.today, 1), '- Total loss ' + rp(r.totalLoss) + pc + ' dari ' + rp(r.upload.nilai) + ', ' + r.upload.n + ' PO',
+    const L = ['Loss PO IDM ' + (DATA.dt.nama || DATA.dt.kode) + ', per ' + tgl(DATA.today, 1) + (rkFiltered() ? ' (' + filterTxt() + ')' : ''), '- Total loss ' + rp(r.totalLoss) + pc + ' dari ' + rp(r.upload.nilai) + ', ' + r.upload.n + ' PO',
       '- Kirim sebagian: ' + r.lossSebagian.n + ' PO, ' + rp(r.lossSebagian.nilai), '- PO Mati stok kosong: ' + r.lossMati.n + ' PO, ' + rp(r.lossMati.nilai)];
     if (r.matiBelum.n) L.push('- PO Mati belum dijawab: ' + r.matiBelum.n + ' PO, ' + rp(r.matiBelum.nilai));
+    const pj = RJ.filter(x => x.pemenuhan != null);
+    if (pj.length) { L.push('', 'Pemenuhan per jenis PO:'); pj.forEach(x => L.push('- ' + JN[x.jenis] + ': ' + pcF(x.pemenuhan) + ' (' + x.r.upload.n + ' PO, loss ' + rp(x.r.totalLoss) + ')')); }
     if (LS.rekap.length) { L.push('', 'SKU perlu follow up:'); LS.rekap.slice(0, FU_N).forEach((x, i) => L.push((i + 1) + '. ' + x.nama + ': ' + x.kali + 'x loss, ' + nf(x.qty_loss) + ' ctn, ' + rp(x.nilai))); if (LS.rekap.length > FU_N) L.push('+' + (LS.rekap.length - FU_N) + ' SKU lain di file Excel'); }
     return L.join('\n');
   }
@@ -315,56 +361,76 @@
   function eksporRekap() {
     const r = REKAP, g = (l, x) => [l, x.n, Math.round(x.nilai)];
     unduh('PO-IDM-rekap-loss', [
-      ['Rekap', [['Kategori', 'Jumlah PO', 'Nilai (Rp)'], g('PO diunggah', r.upload), g('Terkirim (nilai dikirim)', r.terkirim), g('Loss kirim sebagian', r.lossSebagian), g('Loss PO Mati (stok kosong)', r.lossMati), g('PO Mati belum dijawab', r.matiBelum), g('Masih berjalan', r.berjalan), ['Total loss', r.lossSebagian.n + r.lossMati.n, Math.round(r.totalLoss)], ['Loss / nilai diunggah', '', r.pctLoss == null ? '' : Math.round(r.pctLoss * 10000) / 100 + '%'], [], ['Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN.']], [30, 12, 16]],
-      ['Per PO', [['No PO', 'Tgl PO', 'Berlaku s.d.', 'Status', 'Nilai PO', 'Nilai dikirim', 'Loss', 'Service level']]
-        .concat(VIEW.po.map(p => [p.no_po, p.tgl_po, p.tgl_expired, LBL[p.status] || p.status, Math.round(p.nilaiPo), Math.round(p.nilaiKirim || 0), Math.round(p.nilaiHilang || 0), p.sl == null ? '' : Math.round(p.sl * 1000) / 10 + '%'])), [12, 11, 11, 28, 14, 14, 14, 12]],
+      ['Rekap', [['Kategori', 'Jumlah PO', 'Nilai (Rp)'], g('PO diunggah', r.upload), g('Terkirim (nilai dikirim)', r.terkirim), g('Loss kirim sebagian', r.lossSebagian), g('Loss PO Mati (stok kosong)', r.lossMati), g('PO Mati belum dijawab', r.matiBelum), g('Masih berjalan', r.berjalan), ['Total loss', r.lossSebagian.n + r.lossMati.n, Math.round(r.totalLoss)], ['Loss / nilai diunggah', '', r.pctLoss == null ? '' : Math.round(r.pctLoss * 10000) / 100 + '%'], [], ['Filter: ' + (rkFiltered() ? filterTxt() : 'semua PO')], ['Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN.']], [30, 12, 16]],
+      ['Per jenis PO', [['Jenis PO', 'Jumlah PO', 'Nilai PO (Rp)', 'Nilai dikirim (Rp)', 'Loss (Rp)', 'Pemenuhan', 'PO berjalan / belum dijawab']]
+        .concat(RJ.map(x => [JN[x.jenis], x.r.upload.n, Math.round(x.r.upload.nilai), Math.round(x.r.terkirim.nilai), Math.round(x.r.totalLoss), x.pemenuhan == null ? '' : Math.round(x.pemenuhan * 10000) / 100 + '%', x.r.berjalan.n + x.r.matiBelum.n]))
+        .concat([[], ['Reguler = umur PO 6-7 hari, CMO = 1-2 hari (umur = berlaku s.d. - terbit), kecuali ditandai manual. Pemenuhan = nilai dikirim / (dikirim + loss).']]), [22, 10, 16, 16, 14, 11, 16]],
+      ['Per PO', [['No PO', 'Jenis PO', 'Umur (hari)', 'Tgl PO', 'Berlaku s.d.', 'Status', 'Nilai PO', 'Nilai dikirim', 'Loss', 'Service level']]
+        .concat(VIEW.po.filter(rkOk).map(p => [p.no_po, JN[p.jenis] + (p.jenisManual ? ' (manual)' : ''), p.umur == null ? '' : p.umur, p.tgl_po, p.tgl_expired, LBL[p.status] || p.status, Math.round(p.nilaiPo), Math.round(p.nilaiKirim || 0), Math.round(p.nilaiHilang || 0), p.sl == null ? '' : Math.round(p.sl * 1000) / 10 + '%'])), [12, 18, 8, 11, 11, 28, 14, 14, 14, 12]],
       ['Rekap SKU', [['PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Berapa kali loss (PO)', 'Total karton loss', 'Total nilai loss (Rp)', 'No PO yang loss']]
         .concat(LS.rekap.map(x => [x.plu, x.nama, x.barcode, x.sku, x.kali, x.qty_loss, Math.round(x.nilai), x.po.join(', ')])), [10, 40, 16, 12, 12, 12, 16, 40]],
-      ['Detail SKU', [['No PO', 'Tgl terbit', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Qty PO (ctn)', 'Qty dikirim (ctn)', 'Qty loss (ctn)', 'HRG SAT per ctn', 'Nilai loss (Rp)']]
-        .concat(LS.detail.map(d => [d.no_po, d.tgl_po, d.tgl_expired, LBL[d.statusPo] || d.statusPo, d.plu, d.nama, d.barcode, d.sku, d.qty_po, d.qty_kirim, d.qty_loss, Math.round(d.hrg), Math.round(d.nilai)])), [12, 11, 11, 26, 10, 40, 16, 12, 10, 12, 10, 14, 14]],
+      ['Detail SKU', [['No PO', 'Jenis PO', 'Tgl terbit', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Qty PO (ctn)', 'Qty dikirim (ctn)', 'Qty loss (ctn)', 'HRG SAT per ctn', 'Nilai loss (Rp)']]
+        .concat(LS.detail.map(d => [d.no_po, JN[d.jenisPo] || '', d.tgl_po, d.tgl_expired, LBL[d.statusPo] || d.statusPo, d.plu, d.nama, d.barcode, d.sku, d.qty_po, d.qty_kirim, d.qty_loss, Math.round(d.hrg), Math.round(d.nilai)])), [12, 16, 11, 11, 26, 10, 40, 16, 12, 10, 12, 10, 14, 14]],
     ]);
   }
 
   function tgOpts() {
-    const n = new Map(); VIEW.po.forEach(p => { const d = poDay(p); if (d) n.set(d, (n.get(d) || 0) + 1); });
+    const n = new Map(); VIEW.po.filter(nuOk).filter(blOk).forEach(p => { const d = poDay(p); if (d) n.set(d, (n.get(d) || 0) + 1); });
     return [...n.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1);
   }
-  const pickBase = () => VIEW.po.filter(fOf(S.f)).filter(tgOk).slice().sort((a, b) => a.no_po < b.no_po ? -1 : 1);
+  const pickBase = () => VIEW.po.filter(nuOk).filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).slice().sort((a, b) => a.no_po < b.no_po ? -1 : 1);
   /* Slicer: tombol dropdown sama ukuran, isi = kolom cari + daftar centang. Kosong = semua. */
   function slicer(k, label, items, sel, allTxt, unit) {
     const n = [...sel].filter(v => items.some(x => x.v === v)).length, q = S.slq[k];
     const sum = n ? n + ' ' + unit + ' dicentang' : allTxt;
     return '<details class="po-sl" id="sl-' + k + '" data-sl="' + k + '"' + (S.sl[k] ? ' open' : '') + '><summary><span class="po-sl-l">' + label + '</span><b id="slSum-' + k + '">' + esc(sum) + '</b></summary><div class="po-sl-b">' +
-      '<div class="sbox po-sl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="po-slq" data-sl="' + k + '" autocomplete="off" placeholder="' + (k === 'po' ? 'Cari NO PO' : 'Cari tanggal, mis. 1 Des') + '" aria-label="Cari ' + label + '" value="' + esc(q) + '"></div>' +
+      '<div class="sbox po-sl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="po-slq" data-sl="' + k + '" autocomplete="off" placeholder="' + (k === 'po' ? 'Cari NO PO' : k === 'jn' ? 'Cari jenis, mis. CMO' : k === 'bl' ? 'Cari bulan, mis. Desember' : 'Cari tanggal, mis. 1 Des') + '" aria-label="Cari ' + label + '" value="' + esc(q) + '"></div>' +
       '<div class="po-sl-a"><button type="button" class="btn plain sm" data-act="sl-all" data-no="' + k + '">Centang semua (' + items.length + ')</button><button type="button" class="btn plain sm" data-act="sl-none" data-no="' + k + '">Kosongkan</button></div>' +
       (items.length ? '<ul class="po-sl-list">' + items.map(x => '<li data-t="' + esc((x.t + ' ' + x.s).toLowerCase()) + '"' + (q && (x.t + ' ' + x.s).toLowerCase().indexOf(q.toLowerCase()) < 0 ? ' hidden' : '') + '><label><input type="checkbox" class="po-slc" data-sl="' + k + '" value="' + esc(x.v) + '"' + (sel.has(x.v) ? ' checked' : '') + '><span><b>' + esc(x.t) + '</b><small>' + esc(x.s) + '</small></span></label></li>').join('') + '</ul>'
         : '<p class="empty">Tidak ada pilihan pada filter ini.</p>') + '</div></details>';
   }
   const slItems = {
+    bl: () => { const n = new Map(); VIEW.po.filter(nuOk).forEach(p => { const m = poDay(p).slice(0, 7); if (m) n.set(m, (n.get(m) || 0) + 1); });
+      return [...n.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).map(([m, c]) => ({ v: m, t: BULAN[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4), s: c + ' PO terbit' })); },
     tg: () => tgOpts().map((d, i) => ({ v: d[0], t: tgl(d[0], 1) + (i === 0 ? ' (terbaru)' : ''), s: d[1] + ' PO terbit' })),
+    jn: () => ['reguler', 'cmo', 'lain', 'cek'].map(j => ({ v: j, t: JN[j], s: VIEW.po.filter(nuOk).filter(blOk).filter(tgOk).filter(p => p.jenis === j).length + ' PO' + (j === 'reguler' ? ' · umur 6-7 hari' : j === 'cmo' ? ' · umur 1-2 hari' : j === 'cek' ? ' · umur lain, perlu ditandai' : ' · ditandai manual') })),
     po: () => pickBase().map(p => ({ v: p.no_po, t: p.no_po, s: 'Terbit ' + tgl(p.tgl_po) + ' · s.d. ' + tgl(p.tgl_expired) + ' · ' + (STAT[p.status] || STAT.kurang)[2] })),
   };
-  const slSet = k => k === 'tg' ? S.tg : S.pick;
+  const slSet = k => k === 'tg' ? S.tg : k === 'jn' ? S.jn : k === 'bl' ? S.bl : S.pick;
+  const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   function pickBarHtml() {
-    return '<div class="po-fbar">' + slicer('tg', 'Tanggal PO', slItems.tg(), S.tg, 'Semua tanggal', 'tanggal') + slicer('po', 'No PO', slItems.po(), S.pick, 'Semua NO PO', 'NO PO') + '</div>';
+    return '<div class="po-fbar">' + slicer('bl', 'Bulan PO', slItems.bl(), S.bl, 'Semua bulan', 'bulan') + slicer('tg', 'Tanggal PO', slItems.tg(), S.tg, 'Semua tanggal', 'tanggal') + slicer('jn', 'Jenis PO', slItems.jn(), S.jn, 'Semua jenis', 'jenis') + slicer('po', 'No PO', slItems.po(), S.pick, 'Semua NO PO', 'NO PO') + '</div>';
+  }
+  /* Teks filter aktif untuk rekap, salinan line manager, dan Excel. */
+  function filterTxt() {
+    const L = [];
+    if (S.bl.size) L.push('bulan ' + [...S.bl].sort().map(m => BULAN[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4)).join(', '));
+    if (S.tg.size) L.push('tanggal terbit ' + [...S.tg].sort().map(d => tgl(d)).join(', '));
+    if (S.jn.size) L.push('jenis ' + [...S.jn].map(j => JN[j]).join(', '));
+    if (S.pick.size) L.push(S.pick.size + ' NO PO dicentang');
+    return L.join('; ');
+  }
+  function nuToggle() {
+    const n = VIEW.po.filter(p => p.status === 'non_uli').length;
+    return n ? '<label class="po-nu"><input type="checkbox" id="poHideNu"' + (S.hideNu ? ' checked' : '') + '><span>Sembunyikan PO Non ULI (' + n + ' PO tanpa barang Unilever). PO ini tidak dihitung di ringkasan dan rekap loss.</span></label>' : '';
   }
   function slChanged(k) {
     S.more = 60;
-    if (k === 'po') { pickSave(); renderList(); const it = slItems.po(), s = $('slSum-po'), n = [...S.pick].filter(v => it.some(x => x.v === v)).length; if (s) s.textContent = n ? n + ' NO PO dicentang' : 'Semua NO PO'; return; }
-    // tanggal mengubah isi daftar NO PO: gambar ulang bar filter, fokus kembali ke slicer tanggal
+    if (k === 'po') pickSave();
+    // filter mengubah rekap loss dan isi slicer lain: gambar ulang, fokus kembali ke centang yang sama
     const f = document.activeElement, fv = f && f.classList && f.classList.contains('po-slc') ? f.value : '';
     render();
-    const back = fv ? document.querySelector('#sl-tg .po-slc[value="' + fv + '"]') : null; if (back) back.focus();
+    const back = fv ? document.querySelector('#sl-' + k + ' .po-slc[value="' + fv + '"]') : null; if (back) back.focus();
   }
 
   function pPo() {
     const s = SUM, nostok = DATA.stokTanggal ? '' : '<p class="notice">Stok gudang DT belum ada. Kelengkapan PO belum bisa dihitung sampai stok harian diunggah di aplikasi SBA.</p>';
     const ringkas = [s.aktif + ' aktif', s.lengkap + ' lengkap', s.kurang ? '<b class="neg">' + s.kurang + ' kurang</b>' : '0 kurang', s.expiredBelum ? '<b class="neg">' + s.expiredBelum + ' PO Mati</b>' : ''].filter(Boolean).join(' · ');
-    return h3Html() + nostok +
+    return h3Html() + nostok + jenisHtml() +
       fold('sum', 'Ringkasan PO', ringkas, '<p class="po-k">' + esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '') + '</p>' + sumHtml() +
         '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
       rekapHtml() +
-      '<section class="card po-top">' + chipsHtml() + '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari NO PO, PLU, atau nama barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' + pickBarHtml() + '</section>' +
+      '<section class="card po-top">' + chipsHtml() + '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari NO PO, PLU, atau nama barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' + pickBarHtml() + nuToggle() + '</section>' +
       '<div id="poList" class="sec">' + listHtml() + '</div>';
   }
 
@@ -468,6 +534,7 @@
     const tb = $('poTabs'); tb.hidden = false;
     tb.innerHTML = tabs.map(t => '<button type="button" role="tab" id="po-t-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="poPanel" aria-selected="' + (t[0] === S.tab) + '" tabindex="' + (t[0] === S.tab ? 0 : -1) + '">' + t[1] + '</button>').join('');
     $('poPanel').setAttribute('aria-labelledby', 'po-t-' + S.tab);
+    recalcRekap();
     $('poPanel').innerHTML = S.tab === 'barkos' ? pBarkos() : S.tab === 'mati' ? pMati() : S.tab === 'harga' ? pHarga() : S.tab === 'belum' ? pMap() : S.tab === 'master' ? pMaster() : pPo();
   }
   function renderList() { const l = $('poList'); if (l) l.innerHTML = listHtml(); }
@@ -667,6 +734,7 @@
     'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); if (k === 'po') pickSave(); S.more = 60; render(); },
     'sl-none': (k) => { slSet(k).clear(); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
+    'jn-set': (no, b) => tandaiJenis(no, b.dataset.j),
     'x-harga': () => eksporHarga(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-x': () => { S.bk = null; render(); },
@@ -723,6 +791,7 @@
     else if (e.target.classList && e.target.classList.contains('po-slc')) {
       const k = e.target.dataset.sl, s = slSet(k); e.target.checked ? s.add(e.target.value) : s.delete(e.target.value); slChanged(k);
     }
+    else if (id === 'poHideNu') { S.hideNu = e.target.checked; try { localStorage.setItem(NU_KEY, S.hideNu ? '1' : '0'); } catch (er) { /* mode privat */ } S.more = 60; render(); const n = $('poHideNu'); if (n) n.focus(); }
     else if (id === 'poBkSel') { try { bkParse(e.target.value); S.msg.bk = null; } catch (err) { S.msg.bk = { bad: true, text: err.message }; } render(); const n = $('poBkSel'); if (n) n.focus(); }
   });
   $('poTabs').addEventListener('keydown', e => {   // panah kiri/kanan antar tab (pola tablist)

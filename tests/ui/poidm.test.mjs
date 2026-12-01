@@ -125,13 +125,13 @@ test('tab Belum dipetakan: tombol Petakan membuka form (barcode PO terisi), cent
   } finally { srv.close(); }
 });
 
-test('slicer Tanggal PO dan No PO: sama bentuk, ada kolom cari, centang menyaring daftar', { skip }, async () => {
+test('slicer Tanggal PO, Jenis PO, dan No PO: sama bentuk, ada kolom cari, centang menyaring daftar', { skip }, async () => {
   const srv = await startServer(8848, 'light');
   try {
     const ids = h => [...h.matchAll(/<article class="[^"]*po-card[^"]*" data-no="([^"]+)"/g)].map(m => m[1]);
     let h = await dom(8848, '/po-idm.html?fx=dummy-poidm');
-    assert.equal((h.match(/<details class="po-sl"/g) || []).length, 2, 'dua slicer seragam');
-    assert.equal((h.match(/class="po-slq"/g) || []).length, 2, 'kolom cari di tiap slicer');
+    assert.equal((h.match(/<details class="po-sl"/g) || []).length, 4, 'empat slicer seragam (bulan, tanggal, jenis, NO PO)');
+    assert.equal((h.match(/class="po-slq"/g) || []).length, 4, 'kolom cari di tiap slicer');
     assert.match(text(h), /16 Nov 2026 \(terbaru\)/);
     assert.equal((h.match(/class="po-slc" data-sl="po"/g) || []).length, 3, '3 NO PO bisa dicentang');
     h = await dom(8848, '/po-idm.html?fx=dummy-poidm' + click('#sl-tg summary|#sl-tg .po-slc[value="2026-11-16"]'));
@@ -151,6 +151,50 @@ test('rekap loss: daftar SKU perlu follow up dan tombol salin ringkasan; PO died
     assert.ok(fu, 'blok follow up ada'); assert.match(text(fu[0]), /SKU perlu follow up/); assert.match(text(fu[0]), /1x loss · \d+ ctn · Rp/);
     assert.match(fu[0], /data-act="x-salin"/);
     assert.match(text(h), /Diedit 1x/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
+
+test('jenis PO: umur bukan reguler/CMO diparkir untuk ditandai; pemenuhan reguler dan CMO terpisah; slicer jenis', { skip }, async () => {
+  const srv = await startServer(8850, 'light');
+  try {
+    let h = await dom(8850, '/po-idm.html?fx=dummy-poidm-jenis');
+    const jn = /<section class="card po-fold po-jenis"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(jn, 'kartu Cek jenis PO ada');
+    assert.match(text(jn[0]), /1 PO umurnya bukan reguler atau CMO/);
+    assert.match(jn[0], /data-act="jn-set" data-no="RHBQ90005" data-j="cmo"/);
+    assert.ok(!/data-no="RHBQ90001" data-j=/.test(jn[0]), 'PO reguler tidak diparkir');
+    assert.match(text(jn[0]), /Sudah ditandai manual \(1\)[\s\S]*RHBQ90006[\s\S]*Non reguler lain/);
+    assert.match(text(h), /RHBQ90004[\s\S]*?CMO, umur 1 hari/);
+    const rk = /<div class="po-jr">[\s\S]*?<\/table>/.exec(h);
+    assert.ok(rk, 'tabel pemenuhan per jenis ada');
+    assert.match(text(rk[0]), /Reguler \d+ –/);                 // reguler belum ada PO final
+    assert.match(text(rk[0]), /CMO 1 100%/);
+    assert.match(text(h), /dari 6 PO · CMO 100%/);
+    h = await dom(8850, '/po-idm.html?fx=dummy-poidm-jenis' + click('#sl-jn summary|#sl-jn .po-slc[value="cmo"]'));
+    assert.deepEqual((h.match(/<article class="[^"]*\bpo-card\b[^"]*" data-no="([^"]+)"/g) || []).map(x => x.replace(/.*data-no="/, '').replace('"', '')), ['RHBQ90004']);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
+
+test('rekap loss ikut filter (bulan, jenis); PO Non ULI disembunyikan bawaan, bisa ditampilkan, tidak masuk rekap', { skip }, async () => {
+  const srv = await startServer(8856, 'light');
+  try {
+    const ids = h => [...h.matchAll(/<article class="[^"]*po-card[^"]*" data-no="([^"]+)"/g)].map(m => m[1]);
+    let h = await dom(8856, '/po-idm.html?fx=dummy-poidm-jenis');
+    assert.ok(!ids(h).includes('RHBQ90007'), 'PO Non ULI tersembunyi');
+    assert.match(text(h), /Sembunyikan PO Non ULI \(1 PO tanpa barang Unilever\)/);
+    assert.match(text(h), /Rekap loss Total loss Rp 0 · 0% dari 6 PO ·/);
+    assert.match(text(h), /Bulan PO Semua bulan Centang semua \(1\) Kosongkan November 2026 6 PO terbit/);   // bulan yang isinya hanya PO Non ULI ikut tersembunyi
+    h = await dom(8856, '/po-idm.html?fx=dummy-poidm-jenis' + click('#poHideNu'));
+    assert.ok(ids(h).includes('RHBQ90007'), 'PO Non ULI tampil setelah centang dilepas');
+    assert.match(text(h), /dari 6 PO ·/, 'Non ULI tetap tidak masuk rekap');
+    h = await dom(8856, '/po-idm.html?fx=dummy-poidm-jenis' + click('#sl-jn summary|#sl-jn .po-slc[value="cmo"]'));
+    assert.match(text(h), /dari 1 PO \(sesuai filter\)/);
+    assert.match(text(h), /Mengikuti filter: jenis CMO/);
+    h = await dom(8856, '/po-idm.html?fx=dummy-poidm-jenis' + click('#sl-bl summary|#sl-bl .po-slc[value="2026-11"]'));
+    assert.match(text(h), /dari 6 PO \(sesuai filter\)/);
+    assert.match(text(h), /Mengikuti filter: bulan November 2026/);
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });

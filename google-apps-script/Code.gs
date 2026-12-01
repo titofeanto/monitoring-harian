@@ -45,6 +45,8 @@
  *     batal = hapus tanda non_uli
  *   {action:'petakanPlu', code, dt?, jenis:'non_uli', items:[{plu, nama?}]}   tandai banyak PLU sekaligus (maks 500);
  *     PLU yang sudah dipetakan ke barang Unilever dilewati (balasan dilewati)
+ *   {action:'tandaiJenisPo', code, dt?, items:[no_po], jenis:'reguler'|'cmo'|'lain'|'batal'}   DT berhak atau pusat (maks 200 PO);
+ *     tanda manual jenis PO untuk PO yang umurnya bukan 6-7 hari (reguler) atau 1-2 hari (CMO); batal = kembali ke jenis dari umur
  *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
  *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
  *   Skrip hanya menyimpan dan membaca; halaman yang menghitung. Kolom "oleh" berisi peran:dt_kode saja, tidak pernah kode akses.
@@ -385,6 +387,7 @@ function doPost(e) {
     if (body.action === 'konfirmasiKirimPo') return jsonOut(konfirmasiKirimPo_(body));
     if (body.action === 'simpanPluMap') return jsonOut(simpanPluMap_(body));
     if (body.action === 'petakanPlu') return jsonOut(petakanPlu_(body));
+    if (body.action === 'tandaiJenisPo') return jsonOut(tandaiJenisPo_(body));
     if (body.action === 'simpanHargaIdm') return jsonOut(simpanHargaIdm_(body));
     if (body.action === 'simpanBarkos') return jsonOut(simpanBarkos_(body));
     if (body.action !== 'simpanHasil') return jsonOut({ error: 'unknown_action' });
@@ -2334,13 +2337,14 @@ function katStok_(ss, mine, cat) {
 
 // ====== PO IDM ======
 // Halaman PO IDM (spec docs/superpowers/specs/2026-11-27-po-idm-design.md): skrip hanya menyimpan dan membaca, perhitungan di halaman.
-const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS' };
+const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS' };
 const PO_HEADERS = {
   PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
   PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
   PO_IDM_KIRIM: ['no_po', 'plu', 'qty_kirim_ctn', 'mode', 'oleh', 'pada'],
   PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada', 'jenis', 'oleh'],
   HARGA_IDM: ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'],
+  PO_IDM_JENIS: ['no_po', 'dt_kode', 'jenis', 'oleh', 'pada'],
   BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
 };
 const PO_MAX_PO = 300, PO_MAX_LINES = 6000, PO_MAX_MAP = 20000, PO_MAX_BARKOS = 2000, PO_WINDOW_DAYS = 60;
@@ -2419,6 +2423,9 @@ function respondPoIdm_(me, reg, dtWanted) {
     const k = kirim[no] || (kirim[no] = { mode: str_(r.mode), oleh: str_(r.oleh), pada: str_(r.pada), edit: Object.keys(grup[no]).length - 1, lines: {} });
     if (str_(r.plu)) k.lines[str_(r.plu)] = poNum_(r.qty_kirim_ctn);
   });
+  // jenis: tanda manual jenis PO (reguler/cmo/lain) per no_po; tanpa tanda = halaman menentukan dari umur PO
+  const jenis = Object.create(null);
+  readObjs_(ss, PO_TABS.jenis).forEach(r => { const no = str_(r.no_po); if (ok[no] && str_(r.dt_kode) === sc.dt_kode) jenis[no] = str_(r.jenis); });
   // stok: laporan terbaru DT ini
   const stokAll = readObjs_(ss, 'STOK_GUDANG').filter(r => str_(r.dt_kode) === sc.dt_kode);
   let stokTanggal = '';
@@ -2438,7 +2445,7 @@ function respondPoIdm_(me, reg, dtWanted) {
     stock_oh: numOrNull_(r.stock_oh), stock_it: numOrNull_(r.stock_it), remarks_cf: str_(r.remarks_cf), lama: numOrNull_(r.lama) })) } : null;
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   return { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis };
 }
 
 /** Nomor PO apa adanya dari file IDM (tanpa aturan format), cukup tidak kosong dan wajar panjangnya. */
@@ -2604,6 +2611,29 @@ function petakanPlu_(body) {
     writeObjs_(ss, PO_TABS.map, PO_HEADERS.PLU_MAP, rest.concat(keep));
   } finally { lock.releaseLock(); }
   return { ok: true, plu: plu, jenis: jenis };
+}
+
+/** Tanda manual jenis PO dari halaman PO IDM (DT berhak atau pusat). Hanya PO milik DT sendiri. */
+function tandaiJenisPo_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const jenis = str_(body.jenis), items = body.items;
+  if (['reguler', 'cmo', 'lain', 'batal'].indexOf(jenis) < 0) return { error: 'bad_request', message: 'jenis harus reguler, cmo, lain, atau batal.' };
+  if (!Array.isArray(items) || !items.length || items.length > 200) return { error: 'bad_request', message: 'items harus 1 sampai 200 no_po.' };
+  const nos = Object.create(null);
+  for (let i = 0; i < items.length; i++) { const no = str_(items[i]).trim(); if (!poNoOk_(no)) return { error: 'bad_request', message: 'no_po kosong di baris ' + (i + 1) + '.' }; nos[no] = true; }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), dt = a.scope.dt_kode, milik = Object.create(null);
+    poRowsOf_(ss, PO_TABS.po).forEach(r => { if (str_(r[0]) in nos) milik[str_(r[0])] = str_(r[1]); });
+    const asing = Object.keys(nos).filter(no => milik[no] !== dt);
+    if (asing.length) return { error: 'forbidden', message: 'PO tidak ditemukan atau bukan milik DT Anda: ' + asing.join(', ') + '.' };
+    const pada = poNow_(), oleh = poOleh_(a.me);
+    const rows = poRowsOf_(ss, PO_TABS.jenis).filter(r => !(str_(r[0]) in nos && str_(r[1]) === dt));
+    if (jenis !== 'batal') Object.keys(nos).forEach(no => rows.push([no, dt, jenis, oleh, pada]));
+    writeObjs_(ss, PO_TABS.jenis, PO_HEADERS.PO_IDM_JENIS, rows);
+    return { ok: true, jenis: jenis, n: Object.keys(nos).length };
+  } finally { lock.releaseLock(); }
 }
 
 function simpanHargaIdm_(body) {

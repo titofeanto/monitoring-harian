@@ -1328,3 +1328,26 @@ details.how>summary{color:var(--ink);font-weight:500}
 .po-fu-m b.neg{color:var(--minus)}
 .po-fu .btn{justify-self:start}
 .po-fu+.hint{margin-top:8px}
+
+/* PO IDM: jenis PO (reguler / CMO) dan pemenuhan per jenis */
+.po-jn li>div:first-child{flex:1 1 260px;min-width:0}
+.po-jn .po-act{gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.po-jn li .po-k b{display:inline}
+.po-um.po-jn li>.po-act{padding-left:0}
+@media (min-width:761px){.po-jn .po-act>.btn{flex:0 0 auto;min-width:120px}}
+.po-jn .po-act>.tag{align-self:center}
+.po-jn-t{margin:16px 0 4px}
+.po-jr{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.po-jr .po-tbl{min-width:480px}
+.po-jr .po-fu-h{margin-bottom:8px}
+
+/* Layar lebar: menu kiri bisa disembunyikan supaya isi halaman penuh. Pilihan disimpan di perangkat. */
+@media (min-width:900px){
+  .menu-btn{display:grid;margin:0 4px 0 -8px;color:var(--shell-ink)}
+  html.nav-min #appScreen{grid-template-columns:0 minmax(0,1fr)}
+  html.nav-min #appScreen>.side{visibility:hidden;width:0;padding:0;overflow:hidden}
+  html.nav-min #appScreen>main,html.nav-min #appScreen>.banner{margin-left:12px!important}
+}
+.po-nu{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:13px;color:var(--ink-2);cursor:pointer;min-height:44px;padding-top:10px}
+.po-nu input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--ink)}
+.po-rkf{margin:0 0 12px}

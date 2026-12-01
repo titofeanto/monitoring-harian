@@ -251,3 +251,17 @@ Keputusan yang diambil pembangun desain (bisa dikoreksi pemilik): urutan penggan
 sama; H+6 = tanggal PO + 6; PO expired tanpa konfirmasi keluar dari alokasi; Barkos boleh diunggah salesman
 dan kode pusat; PLU mapping hanya kode pusat; zip ganda dilewati; aturan Sesuai untuk barcode dengan
 beberapa harga.
+
+## Tambahan 2026-12-01: jenis PO (reguler dan CMO)
+
+Pemilik: PO reguler berumur 6 hari, PO CMO berumur 1 hari, umur lain = PO non reguler yang diparkir untuk
+ditandai. Pemilik ingin melihat pemenuhan PO reguler dan PO CMO masing-masing.
+
+- Umur PO = `tgl_expired - tgl_po` (hari). File IDM asli: terbit 1 Des, berlaku s.d. 8 Des (umur 7, H+6 batas
+  aman). Karena itu umur 6 dan 7 sama-sama reguler; umur 1 dan 2 dianggap CMO (keputusan pembangun, bisa dikoreksi).
+- Umur lain: jenis "cek". PO tetap ikut alokasi stok, tetapi muncul di kartu "Cek jenis PO" sampai DT atau pusat
+  memilih Reguler, CMO, atau Non reguler lain. Tanda manual disimpan di tab `PO_IDM_JENIS`
+  (`no_po, dt_kode, jenis, oleh, pada`) lewat action `tandaiJenisPo`, dan selalu menang atas aturan umur.
+- Pemenuhan per jenis = nilai dikirim / (nilai dikirim + loss kirim sebagian + loss PO Mati). PO berjalan dan PO Mati
+  belum dijawab belum dihitung. Tampil di Rekap loss, teks salin untuk line manager, dan sheet Excel "Per jenis PO".
+- Daftar PO punya slicer "Jenis PO"; kartu PO non reguler diberi tag jenis dan umur.

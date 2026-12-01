@@ -59,9 +59,9 @@
         }
       }
     });
-    var side = d.querySelector('.side'), mb = d.querySelector('.menu-btn');
+    var side = d.querySelector('.side'), mb = d.querySelector('.menu-btn');   // >= 900 px: sidebar tampil; tombol menu boleh tampil (menyembunyikan sidebar)
     if (side) { var sr = side.getBoundingClientRect(), scs = w.getComputedStyle(side), shown = scs.visibility !== 'hidden' && sr.right > 0 && sr.width > 0;
-      out.side = { shown: shown, menuBtn: !!(mb && vis(mb)), ok: W >= 900 ? shown && !(mb && vis(mb)) : !shown && !!(mb && vis(mb)) }; }
+      out.side = { shown: shown, menuBtn: !!(mb && vis(mb)), ok: W >= 900 ? shown : !shown && !!(mb && vis(mb)) }; }
     var top = d.querySelector('.top'); if (top) out.headFrac = Math.round(top.getBoundingClientRect().height / w.innerHeight * 100) / 100;
     var main = d.querySelector('main'); if (main) { var mr = main.getBoundingClientRect(); out.main = { w: Math.round(mr.width), l: Math.round(mr.left) }; }
     function ncols(el) { return el && vis(el) ? w.getComputedStyle(el).gridTemplateColumns.split(' ').length : 0; }

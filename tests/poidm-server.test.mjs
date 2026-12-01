@@ -307,3 +307,25 @@ test('edit konfirmasi kirim: konfirmasi ulang menggantikan yang lama dan dihitun
   assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'EDIT00001', mode: 'lengkap' }).ok, true);
   assert.equal(k().edit, 2); assert.equal(k().mode, 'lengkap');
 });
+
+test('tandaiJenisPo: DT menandai jenis PO miliknya, batal menghapus; PO DT lain dan jenis asing ditolak', () => {
+  const ds = buildDummy({ poToday: witToday() }), ctx = server(ds);
+  const tj = (b, code = SRG) => post(ctx, Object.assign({ action: 'tandaiJenisPo', code }, b));
+  const nos = get(ctx, { code: SRG, view: 'poidm' }).po.map(p => p.no_po);
+  assert.ok(nos.length >= 2);
+  assert.deepEqual(tj({ items: [nos[0], nos[1], nos[0]], jenis: 'cmo' }), { ok: true, jenis: 'cmo', n: 2 });
+  assert.deepEqual(get(ctx, { code: SRG, view: 'poidm' }).jenis, { [nos[0]]: 'cmo', [nos[1]]: 'cmo' });
+  assert.equal(tj({ items: [nos[0]], jenis: 'lain' }).ok, true);            // tanda baru menggantikan, tidak dobel
+  assert.equal(tab(ds, 'PO_IDM_JENIS').length, 3);
+  assert.ok(tab(ds, 'PO_IDM_JENIS').slice(1).every(r => r[3] === 'dt:D02'));
+  assert.equal(tj({ items: [nos[1]], jenis: 'batal' }).ok, true);
+  assert.deepEqual(get(ctx, { code: SRG, view: 'poidm' }).jenis, { [nos[0]]: 'lain' });
+  assert.equal(tj({ items: [nos[1]], jenis: 'reguler', dt: 'D02' }, PUSAT).ok, true);   // pusat boleh, dengan dt
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).jenis[nos[1]], 'reguler');
+  assert.equal(tj({ items: ['TIDAKADA1'], jenis: 'cmo' }).error, 'forbidden');
+  assert.equal(tj({ items: [nos[0]], jenis: 'promo' }).error, 'bad_request');
+  assert.equal(tj({ items: [], jenis: 'cmo' }).error, 'bad_request');
+  assert.equal(tj({ items: [''], jenis: 'cmo' }).error, 'bad_request');
+  assert.equal(tj({ items: [nos[0]], jenis: 'cmo' }, TMK).error, 'forbidden');
+  noCodes(tab(ds, 'PO_IDM_JENIS'));
+});

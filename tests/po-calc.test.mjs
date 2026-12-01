@@ -243,3 +243,41 @@ test('lossSku: loss per PO per PLU dari kirim sebagian dan PO Mati; rekap menghi
   assert.deepEqual(ls.rekap.map(x => [x.plu, x.kali, x.qty_loss, x.nilai, x.po]), [['1', 2, 6, 6000, ['A', 'B']], ['2', 1, 3, 3000, ['B']]]);
   assert.equal(ls.detail.reduce((s, x) => s + x.nilai, 0), C.rekap(r).totalLoss, 'jumlah detail = total loss rekap');
 });
+
+test('jenis PO dari umur: 6-7 hari reguler, 1-2 hari CMO, lainnya cek; tanda manual menang', () => {
+  const d = base({ po: [
+    po('R7', '2026-12-04', [line('A')]),                          // terbit 27 Nov, s.d. 4 Des = 7 hari
+    po('R6', '2026-12-03', [line('A')]),
+    po('C1', '2026-11-28', [line('A')]),
+    po('C2', '2026-11-29', [line('A')]),
+    po('X4', '2026-12-01', [line('A')]),
+    po('X0', '2026-11-27', [line('A')]),
+    po('M4', '2026-12-01', [line('A')]),
+  ], jenis: { M4: 'cmo', R7: 'bukan-jenis' } });
+  const r = C.allocate(d, '2026-11-27');
+  const j = n => { const p = byNo(r, n); return plain([p.jenis, p.umur, p.jenisManual]); };
+  assert.deepEqual(j('R7'), ['reguler', 7, false]);
+  assert.deepEqual(j('R6'), ['reguler', 6, false]);
+  assert.deepEqual(j('C1'), ['cmo', 1, false]);
+  assert.deepEqual(j('C2'), ['cmo', 2, false]);
+  assert.deepEqual(j('X4'), ['cek', 4, false]);
+  assert.deepEqual(j('X0'), ['cek', 0, false]);
+  assert.deepEqual(j('M4'), ['cmo', 4, true]);
+  assert.equal(C.umurPo({ tgl_po: '', tgl_expired: '2026-12-01' }), null);
+  assert.equal(C.jenisPo({ no_po: 'Z', tgl_po: '', tgl_expired: '' }).jenis, 'cek');
+});
+
+test('rekapJenis: pemenuhan per jenis dari PO final saja; kelompok kosong dilewati', () => {
+  const d = base({ po: [
+    po('R1', '2026-12-04', [line('1', { qty_ctn: 4 })]),
+    po('R2', '2026-12-04', [line('1', { qty_ctn: 2 })]),
+    po('C1', '2026-11-28', [line('1', { qty_ctn: 2 })]),
+  ], kirim: { R1: { mode: 'sebagian', lines: { 1: 3 } }, C1: { mode: 'lengkap', lines: {} } } });
+  const rj = C.rekapJenis(C.allocate(d, '2026-11-27'));
+  assert.deepEqual(plain(rj.map(x => x.jenis)), ['reguler', 'cmo']);
+  const reg = rj[0];
+  assert.equal(reg.r.upload.n, 2); assert.equal(reg.r.berjalan.n, 1);
+  assert.equal(reg.pemenuhan, 0.75);                              // R1: 3 dari 4 karton; R2 masih berjalan, tidak dihitung
+  assert.equal(rj[1].pemenuhan, 1);
+  assert.equal(C.rekapJenis({ po: [] }).length, 0);
+});

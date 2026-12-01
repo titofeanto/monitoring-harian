@@ -68,7 +68,7 @@ test('HP (600 px): geser dari tepi kiri membuka laci, geser ke kiri menutup, ges
   } finally { srv.close(); }
 });
 
-test('desktop (1200 px): sidebar terlihat tanpa klik, tombol menu tersembunyi, tidak inert', { skip: !has && 'Chrome tidak ada' }, async () => {
+test('desktop (1200 px): sidebar terlihat tanpa klik, tidak inert', { skip: !has && 'Chrome tidak ada' }, async () => {
   const srv = await startServer(8783, 'light');
   try {
     const html = await dom(8783, 'great-sales', 1200, '');
@@ -78,6 +78,24 @@ test('desktop (1200 px): sidebar terlihat tanpa klik, tombol menu tersembunyi, t
     // klik item bekerja tanpa membuka laci
     const fop = await dom(8783, 'great-sales', 1200, '#tabsNav [data-tab="fop"]');
     assert.equal(panelShown(fop, 'tab-fop'), true);
+  } finally { srv.close(); }
+});
+
+test('desktop (1200 px): tombol menu menyembunyikan sidebar (isi penuh), klik lagi menampilkan', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(8799, 'light');
+  try {
+    const before = await dom(8799, 'great-sales', 1200, '');
+    assert.equal(attr(before, 'menuBtn', 'aria-expanded'), 'true');
+    assert.equal(attr(before, 'menuBtn', 'aria-label'), 'Sembunyikan menu');
+    assert.ok(!/<html[^>]*class="[^"]*\bnav-min\b/.test(before));
+    const hid = await dom(8799, 'great-sales', 1200, '#menuBtn');
+    assert.match(hid, /<html[^>]*class="[^"]*\bnav-min\b/);
+    assert.equal(attr(hid, 'menuBtn', 'aria-expanded'), 'false');
+    assert.equal(attr(hid, 'menuBtn', 'aria-label'), 'Tampilkan menu');
+    assert.notEqual(attr(hid, 'tabsNav', 'inert'), null);
+    const back = await dom(8799, 'great-sales', 1200, '#menuBtn|#menuBtn');
+    assert.ok(!/<html[^>]*class="[^"]*\bnav-min\b/.test(back));
+    assert.equal(attr(back, 'tabsNav', 'inert'), null);
   } finally { srv.close(); }
 });
 

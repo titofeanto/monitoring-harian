@@ -13,6 +13,18 @@
     return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
   }
 
+  /* Jenis PO dari umur = tgl_expired - tgl_po (hari). Reguler: file IDM memberi 7 hari (terbit 1, berlaku s.d. 8; H+6 batas aman),
+     pemilik menyebutnya "6 hari", jadi 6 dan 7 sama-sama reguler. CMO: umur 1 hari (2 bila dihitung dengan cara yang sama).
+     Umur lain: 'cek' (diparkir sampai DT/pusat menandai). Tanda manual (data.jenis) selalu menang. */
+  const JENIS_UMUR = { 6: 'reguler', 7: 'reguler', 1: 'cmo', 2: 'cmo' };
+  const JENIS = ['reguler', 'cmo', 'lain'];
+  const umurPo = po => po.tgl_po && po.tgl_expired ? Math.round((utc(po.tgl_expired) - utc(po.tgl_po)) / DAY) : null;
+  function jenisPo(po, manual) {
+    const umur = umurPo(po), m = manual && manual[po.no_po];
+    if (JENIS.indexOf(m) >= 0) return { jenis: m, umur, manual: true };
+    return { jenis: JENIS_UMUR[umur] || 'cek', umur, manual: false };
+  }
+
   function dateFlags(po, today) {
     const expired = today > po.tgl_expired;
     const tglH6 = addDays(po.tgl_po, 6);
@@ -141,7 +153,8 @@
         nilaiHilang = mapped.reduce((s, l) => s + l.kurangCtn * (+l.hrg_sat || 0), 0);
       }
       const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, lines: x.lines });
+      const j = jenisPo(x.po, data.jenis);
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines });
     });
     return { po: out, stokTanggal: data.stokTanggal };
   }
@@ -214,6 +227,16 @@
     return r;
   }
 
+  /** Pemenuhan per jenis PO (reguler, CMO, lain, cek): rekap() per kelompok + pemenuhan = nilai dikirim / nilai PO final
+      (terkirim + loss sebagian + loss PO Mati). PO yang masih berjalan atau PO Mati belum dijawab belum final. Kelompok kosong dilewati. */
+  function rekapJenis(view) {
+    return ['reguler', 'cmo', 'lain', 'cek'].map(jenis => {
+      const r = rekap({ po: view.po.filter(p => p.jenis === jenis) });
+      const fin = r.terkirim.nilai + r.totalLoss;
+      return { jenis, r, pemenuhan: fin > 0 ? r.terkirim.nilai / fin : null };
+    }).filter(x => x.r.upload.n > 0);
+  }
+
   /** Baris PO yang harganya beda dengan harga DT (atau harga DT tidak ada), untuk ekspor dan tabel. */
   function bedaHarga(view) {
     const out = [];
@@ -245,7 +268,7 @@
         const loss = x.ctn - kirim;
         if (loss <= 0) return;
         const hrg = x.ctn > 0 ? x.nilai / x.ctn : 0;
-        detail.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: x.plu, nama: x.nama, barcode: x.barcode, sku: x.sku,
+        detail.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, jenisPo: p.jenis, plu: x.plu, nama: x.nama, barcode: x.barcode, sku: x.sku,
           qty_po: x.ctn, qty_kirim: kirim, qty_loss: loss, hrg: hrg, nilai: loss * hrg });
       });
     });
@@ -258,5 +281,5 @@
     return { detail, rekap };
   }
 
-  window.MHPoCalc = { uli, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  window.MHPoCalc = { uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

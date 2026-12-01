@@ -1,6 +1,6 @@
 /* Navigasi samping bersama semua halaman. Satu daftar item di bawah; tambah KPI baru di sini.
    Di halaman Great Sales dan Monitoring Harian item bagiannya berupa tombol tab sungguhan (dibaca gs.js / app.js);
-   di halaman lain item yang sama berupa tautan. Layar >= 900 px: sidebar tetap. Di bawah itu: laci geser dari tombol menu.
+   di halaman lain item yang sama berupa tautan. Layar >= 900 px: sidebar tetap, bisa disembunyikan lewat tombol menu. Di bawah itu: laci geser dari tombol menu.
    Dimuat sebelum gs.js / app.js (skrip halaman). Tidak mengubah logika KPI. */
 (function () {
   const nav = document.getElementById('tabsNav'); if (!nav) return;
@@ -77,13 +77,18 @@
   nav.parentNode.insertBefore(scrim, nav.nextSibling);
   const mq = window.matchMedia('(min-width:900px)');
   let open = false;
+  // Layar lebar: tombol menu menyembunyikan/menampilkan sidebar (isi halaman jadi penuh). Disimpan di perangkat ini.
+  const MINI_KEY = 'mh_nav_min';
+  let mini = false; try { mini = localStorage.getItem(MINI_KEY) === '1'; } catch (e) { /* mode privat */ }
 
   function sync() {
     nav.classList.toggle('open', open);
     scrim.hidden = !open;
     document.documentElement.classList.toggle('nav-lock', open);
-    if (menuBtn) menuBtn.setAttribute('aria-expanded', String(open));
-    nav.inert = !mq.matches && !open;   // laci tertutup: tab-key tidak masuk
+    document.documentElement.classList.toggle('nav-min', mq.matches && mini);
+    const shown = mq.matches ? !mini : open;
+    if (menuBtn) { menuBtn.setAttribute('aria-expanded', String(shown)); menuBtn.setAttribute('aria-label', mq.matches ? (mini ? 'Tampilkan menu' : 'Sembunyikan menu') : 'Buka menu'); }
+    nav.inert = !shown;   // laci tertutup atau sidebar disembunyikan: tab-key tidak masuk
   }
   function setOpen(o, focus) {
     if (o === open) return;
@@ -92,7 +97,11 @@
     if (o) { const f = nav.querySelector('.side-i:not([hidden])'); if (f) f.focus(); }
     else if (menuBtn && !mq.matches) menuBtn.focus();
   }
-  if (menuBtn) menuBtn.addEventListener('click', () => setOpen(!open, true));
+  if (menuBtn) menuBtn.addEventListener('click', () => {
+    if (!mq.matches) { setOpen(!open, true); return; }
+    mini = !mini; try { localStorage.setItem(MINI_KEY, mini ? '1' : '0'); } catch (e) { /* mode privat */ }
+    sync();
+  });
   scrim.addEventListener('click', () => setOpen(false, true));
   document.getElementById('navClose').addEventListener('click', () => setOpen(false, true));
   nav.addEventListener('click', e => { if (e.target.closest('.side-i')) setOpen(false, true); });
