@@ -329,3 +329,34 @@ test('tandaiJenisPo: DT menandai jenis PO miliknya, batal menghapus; PO DT lain 
   assert.equal(tj({ items: [nos[0]], jenis: 'cmo' }, TMK).error, 'forbidden');
   noCodes(tab(ds, 'PO_IDM_JENIS'));
 });
+
+test('barkosHist: urut waktu unggah (W52 lalu W1), maks 12 minggu, PLU per minggu', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  let t = 0; ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + 2 * 86400000 + (++t) * 60000); } };
+  const row = plu => ({ cab: 'SON', plu, desc: 'D', barcode: '', stock_oh: 0, stock_it: 0, remarks_cf: '', lama: 1 });
+  assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 52, rows: [row('20000001'), row('20000002')] }).ok, true);
+  assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 1, rows: [row('20000001')] }).ok, true);
+  let h = get(ctx, { code: SRG, view: 'poidm' }).barkosHist;
+  assert.deepEqual(h.map(x => x.minggu), [47, 52, 1]);
+  assert.deepEqual(h[1].plu, ['20000001', '20000002']);
+  for (let m = 2; m <= 12; m++) assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: m, rows: [row('20000001')] }).ok, true);
+  h = get(ctx, { code: SRG, view: 'poidm' }).barkosHist;
+  assert.equal(h.length, 12); assert.equal(h[0].minggu, 1); assert.equal(h[11].minggu, 12);
+});
+
+test('simpanItemAktif: hanya pusat, ganti total; view=poidm mengirim itemAktif dan jualMgg', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const it = (plu, o = {}) => Object.assign({ plu, deskripsi: 'BARANG ' + plu, status: 'Y', frac: '12/CTN', supplier: '', barcode: '8990000000011' }, o);
+  assert.equal(post(ctx, { action: 'simpanItemAktif', code: SRG, rows: [it('20000001')] }).error, 'forbidden');
+  assert.equal(post(ctx, { action: 'simpanItemAktif', code: PUSAT, rows: [it('123')] }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'simpanItemAktif', code: PUSAT, rows: [] }).error, 'bad_request');
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).itemAktif.length, 0);
+  assert.deepEqual(post(ctx, { action: 'simpanItemAktif', code: PUSAT, rows: [it('20000001'), it('20000002', { status: 'n' }), it('20000003', { status: '' })] }), { ok: true, rows: 3 });
+  assert.deepEqual(post(ctx, { action: 'simpanItemAktif', code: PUSAT, rows: [it('20000001'), it('20000002', { status: 'n' })] }), { ok: true, rows: 2 });
+  const r = get(ctx, { code: SRG, view: 'poidm' });
+  assert.deepEqual(r.itemAktif, [['20000001', 'BARANG 20000001', 'Y', '12/CTN', '', '8990000000011'], ['20000002', 'BARANG 20000002', 'N', '12/CTN', '', '8990000000011']]);
+  const skus = Object.keys(r.jualMgg);
+  assert.ok(skus.length > 0, 'jualMgg terisi');
+  assert.ok(skus.every(k => typeof r.jualMgg[k] === 'number' && r.jualMgg[k] >= 0));
+  noCodes(r);
+});

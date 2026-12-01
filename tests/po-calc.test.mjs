@@ -281,3 +281,50 @@ test('rekapJenis: pemenuhan per jenis dari PO final saja; kelompok kosong dilewa
   assert.equal(rj[1].pemenuhan, 1);
   assert.equal(C.rekapJenis({ po: [] }).length, 0);
 });
+
+test('stokAktif: kategori WC, barcode dua SKU dijumlah, cek data, urutan', () => {
+  // isi 10; jual pcs/minggu per SKU; stok [sku, karton, lusin, pcs, isi]
+  const d = base({
+    skuBc: { S1: 'B1', S2: 'B1', S3: 'B3', S4: 'B4', S5: 'B5', S6: 'B6', S7: 'B7', S8: 'B8' },
+    stok: [['S1', 2, 0, 0, 10], ['S2', 1, 0, 0, 10], ['S3', 0, 0, 0, 10], ['S4', 3, 0, 0, 10], ['S5', 5, 0, 0, 10], ['S6', 0, 0, 131, 10], ['S8', 4, 0, 0, 10]],
+    jualMgg: { S1: 5, S2: 5, S3: 5, S4: 10, S5: 10, S6: 10, S7: 0, S8: 0 },
+    harga: [], pluMap: [['20000009', 'B4']],
+    itemAktif: [
+      ['20000001', 'DUA SKU', 'Y', '10', '', 'B1'],     // 30 pcs / 10 = 3,0 waspada
+      ['20000003', 'KOSONG', 'Y', '10', '', 'B3'],      // 0 stok, jual 5 -> kosong
+      ['20000004', 'KRITIS', 'Y', '10', '', ''],        // barcode dari PLU_MAP? tidak: PLU beda -> Barcode kosong
+      ['20000009', 'DARI MAP', 'N', '10', '', ''],      // PLU_MAP -> B4: 30/10 = 3,0 waspada
+      ['20000005', 'AMAN', 'Y', '10', 'SUP', 'B5'],     // 50/10 = 5 aman
+      ['20000006', 'LEBIH', 'Y', '10', '', 'B6'],       // 131/10 = 13,1 lebih
+      ['20000007', 'TANPA JUAL', 'Y', '10', '', 'B7'],  // jual 0, stok 0
+      ['20000008', 'STOK TANPA JUAL', 'Y', '10', '', 'B8'],
+      ['20000010', 'TAK COCOK', 'Y', '10', '', 'BX'],
+    ],
+  });
+  const r = plain(C.stokAktif(d)), by = p => r.find(x => x.plu === p);
+  assert.equal(by('20000001').stokPcs, 30); assert.equal(by('20000001').jualMgg, 10); assert.equal(by('20000001').wc, 3); assert.equal(by('20000001').kat, 'waspada');
+  assert.deepEqual(by('20000001').skus, ['S1', 'S2']); assert.equal(by('20000001').stokCtn, 3);
+  assert.equal(by('20000003').kat, 'kosong'); assert.equal(by('20000003').wc, 0);
+  assert.equal(by('20000004').kat, 'cek'); assert.equal(by('20000004').alasan, 'Barcode kosong');
+  assert.equal(by('20000009').kat, 'waspada'); assert.equal(by('20000009').barcode, 'B4');
+  assert.equal(by('20000005').kat, 'aman'); assert.equal(by('20000006').kat, 'lebih');
+  assert.equal(by('20000007').kat, 'cek'); assert.equal(by('20000008').alasan, 'Belum ada data jual');
+  assert.equal(by('20000010').alasan, 'Barcode tidak cocok ke SKU DT');
+  assert.deepEqual(r.map(x => x.kat), ['kosong', 'waspada', 'waspada', 'aman', 'lebih', 'cek', 'cek', 'cek', 'cek']);
+  const k = plain(C.stokAktif(base({ skuBc: { S1: 'B1' }, stok: [['S1', 0, 0, 29, 10]], jualMgg: { S1: 10 }, itemAktif: [['20000001', 'X', 'Y', '', '', 'B1']] })));
+  assert.equal(k[0].kat, 'kritis'); assert.equal(k[0].wc, 2.9);
+  assert.deepEqual(plain(C.stokAktif(base())), []);
+});
+
+test('barkosTren: 12 minggu terakhir, non ULI tidak dihitung, berulang, di atas target', () => {
+  const hist = Array.from({ length: 13 }, (_, i) => ({ minggu: i + 40, pada: '2026-0' + 1 + '-' + String(i + 10), plu: ['20000001'] }));
+  hist[12].plu = ['20000001', '20000002', '20000003', '20000004', '20000005', '20000006', '29999999'];
+  hist[11].plu = ['20000002', '20000002'];
+  const t = plain(C.barkosTren(base({ barkosHist: hist, pluMap: [['29999999', '', 'non_uli']] })));
+  assert.equal(t.minggu.length, 12); assert.equal(t.minggu[0].minggu, 41); assert.equal(t.minggu[11].minggu, 52);
+  assert.equal(t.minggu[11].n, 6); assert.equal(t.minggu[11].lebih, true);
+  assert.equal(t.minggu[10].n, 1); assert.equal(t.minggu[10].lebih, false);
+  assert.equal(t.ulang['20000001'], 11); assert.equal(t.ulang['20000002'], 2); assert.equal(t.ulang['29999999'], undefined);
+  assert.equal(t.target, 5); assert.equal(t.batasUlang, 3);
+  assert.deepEqual(plain(C.barkosTren(base())).minggu, []);
+});

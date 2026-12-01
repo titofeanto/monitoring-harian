@@ -92,3 +92,22 @@ test('parseBarkos isi lama dari kolom LAMA TIDAK KIRIM (HARI)', () => {
   const r = P.parseBarkos({ 'Feedback Barkos W47': bk(bkHdr.concat(['LAMA TIDAK KIRIM (HARI)']), [null, 14]) });
   assert.equal(r.rows[0].lama, 14);
 });
+
+test('parseItemAktif: header ganda dilewati, STATUS kosong jadi kosong, supplier dari kolom SUPPLIER CABANG', () => {
+  const aoa = [
+    ['PLU', 'DESKRIPSI', 'TAG', 'DEP', 'STATUS', 'FRAC', 'PRINCIPAL', 'SUPPLIER CABANG SORONG', 'BARCODE'],
+    ['PLU', 'DESKRIPSI', null, 'DEP', null, 'FRAC', 'PRINCIPAL', 'SUPPLIER CABANG X', 'ITEM BULKY'],
+    [20000001, 'BARANG  SATU', null, '7', 'Y', '36/CTN', 'PRINCIPAL DUMMY', 'SUPPLIER DUMMY', 8990000000011],
+    ['20000002', 'BARANG DUA', null, '7', 'n', '#N/A', 'PRINCIPAL DUMMY', null, '8990000000028'],
+    ['20000003', 'BARANG TIGA', null, '7', null, '12', null, null, ''],
+    [null, null, null, null, null, null, null, null, null],
+  ];
+  const r = plain(P.parseItemAktif(aoa));
+  assert.equal(r.dilewati, 1);
+  assert.deepEqual(r.rows, [
+    { plu: '20000001', deskripsi: 'BARANG SATU', status: 'Y', frac: '36/CTN', supplier: 'SUPPLIER DUMMY', barcode: '8990000000011' },
+    { plu: '20000002', deskripsi: 'BARANG DUA', status: 'N', frac: '#N/A', supplier: '', barcode: '8990000000028' },
+    { plu: '20000003', deskripsi: 'BARANG TIGA', status: '', frac: '12', supplier: '', barcode: '' },
+  ]);
+  assert.throws(() => P.parseItemAktif([['A', 'B']]), /Header PLU/);
+});

@@ -80,3 +80,10 @@ test('hanya 3 bulan terakhir dipakai (bulan lebih lama diabaikan)', () => {
   const r = gs.computeStokWc_({ stok: [stok('100', 10, 12)], harga: [harga('100', 12)], jual: [jual('100', '99999,300,300,300', '2026-07')], parentOf: {}, today: TODAY });
   near(r[0].ratePcsMgg, 8.217391);
 });
+
+test('jualMggPerSku_: rate per SKU sama dengan computeStokWc_, tanpa jual -> objek kosong', () => {
+  const r = gs.jualMggPerSku_({ stok: [stok('100', 10, 12)], harga: [harga('100', 12), harga('200', 24)], jual: [jual('100'), jual('200')], today: TODAY });
+  near(r['100'], 8.217391, '100');
+  near(r['200'], 0.684783 * 24, '200');
+  assert.equal(Object.keys(gs.jualMggPerSku_({ stok: [], harga: [], jual: [], today: TODAY })).length, 0);
+});

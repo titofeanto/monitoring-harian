@@ -35,6 +35,8 @@
  *                                           Script Property PO_IDM_DTS (dt_kode dipisah koma; kosong = tidak ada). Kode DT hanya
  *                                           DT-nya; kode pusat memilih lewat &dt=.
  *
+ *   {action:'simpanItemAktif', code, rows:[{plu,deskripsi,status,frac,supplier,barcode}]}   hanya pusat; ganti total IDM_ITEM_AKTIF
+ *     (daftar SKU aktif IDM satu cabang). view=poidm mengirim itemAktif, jualMgg (pcs/minggu per SKU DT) dan barkosHist.
  *   {action:'simpanPoIdm', code, dt?, kodeZip, po:[PoRecord]}      PO baru saja; no_po yang sudah ada dilewati
  *   {action:'konfirmasiKirimPo', code, dt?, no_po, mode:'lengkap'|'sebagian'|'kosong'|'batal', lines?:[{plu,qty}]}   batal hanya pusat;
  *     kosong = PO Mati dikonfirmasi tidak terpenuhi (stok kosong), hanya untuk PO yang sudah lewat tgl_expired
@@ -390,6 +392,7 @@ function doPost(e) {
     if (body.action === 'tandaiJenisPo') return jsonOut(tandaiJenisPo_(body));
     if (body.action === 'simpanHargaIdm') return jsonOut(simpanHargaIdm_(body));
     if (body.action === 'simpanBarkos') return jsonOut(simpanBarkos_(body));
+    if (body.action === 'simpanItemAktif') return jsonOut(simpanItemAktif_(body));
     if (body.action !== 'simpanHasil') return jsonOut({ error: 'unknown_action' });
 
     const target = resolveTarget_(String(body.code || '').trim(), String(body.dt || '').trim());
@@ -1937,9 +1940,12 @@ function simpanStok_(body) {
  * in_ = { stok:[{sku,karton,lusin,pcs,isi}], harga:[{sku,isi,mulai,h_new,h_old}], jual:[{sku,bkt,mulai,v}], parentOf:{sku:level9}, today:'YYYY-MM-DD' }
  * return [{ parent, skus, stokPcs, ratePcsMgg, wc }] untuk parent dengan rate > 0, urut wc menurun.
  */
-function computeStokWc_(in_) {
-  const parentOf = in_.parentOf || {}, today = String(in_.today || '');
-  const par = sku => parentOf[sku] || sku;
+/**
+ * Rata-rata jual per SKU dalam pcs per minggu: GSV 3 bulan terakhir JUAL_SKU (bulan terakhir data DT) dibagi harga
+ * karton ex PPN HARGA_PL, dikali isi. in_ = { harga, jual, stok, today }. SKU tanpa harga tidak masuk.
+ */
+function jualMggPerSku_(in_) {
+  const today = String(in_.today || '');
   const hargaBy = Object.create(null);
   (in_.harga || []).forEach(h => { const k = String(h.sku); if (!hargaBy[k]) hargaBy[k] = h; });
   const isiOf = Object.create(null);
@@ -1952,12 +1958,12 @@ function computeStokWc_(in_) {
     rec.push({ sku: String(r.sku), i0: i0, v: v });
     JL = Math.max(JL, i0 + v.length - 1);
   });
-  if (JL < 0) return [];
+  const rateOf = Object.create(null);   // sku -> pcs per minggu
+  if (JL < 0) return rateOf;
   const monthDays = idx => new Date(Date.UTC(Math.floor(idx / 12), idx % 12 + 1, 0)).getUTCDate();
   let hari = 0;
   for (let i = JL - 2; i <= JL; i++) hari += monthDays(i);
   const minggu = hari / 7;
-  const rateOf = Object.create(null);   // sku -> pcs per minggu
   rec.forEach(r => {
     const h = hargaBy[r.sku];
     if (!h) return;
@@ -1969,6 +1975,14 @@ function computeStokWc_(in_) {
     r.v.forEach((g, k) => { const idx = r.i0 + k; if (idx >= JL - 2 && idx <= JL) kartonTot += (+g || 0) * 1000 / price; });
     rateOf[r.sku] = (rateOf[r.sku] || 0) + kartonTot / minggu * (isiOf[r.sku] || isi);
   });
+  return rateOf;
+}
+
+function computeStokWc_(in_) {
+  const parentOf = in_.parentOf || {};
+  const par = sku => parentOf[sku] || sku;
+  if (!(in_.jual || []).length) return [];
+  const rateOf = jualMggPerSku_(in_);
   const by = Object.create(null);
   const slot = sku => { const p = par(sku); return by[p] || (by[p] = { parent: p, skus: [], stokPcs: 0, ratePcsMgg: 0, wc: null }); };
   (in_.stok || []).forEach(s => {
@@ -2337,7 +2351,7 @@ function katStok_(ss, mine, cat) {
 
 // ====== PO IDM ======
 // Halaman PO IDM (spec docs/superpowers/specs/2026-11-27-po-idm-design.md): skrip hanya menyimpan dan membaca, perhitungan di halaman.
-const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS' };
+const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS', item: 'IDM_ITEM_AKTIF' };
 const PO_HEADERS = {
   PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
   PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
@@ -2346,8 +2360,9 @@ const PO_HEADERS = {
   HARGA_IDM: ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'],
   PO_IDM_JENIS: ['no_po', 'dt_kode', 'jenis', 'oleh', 'pada'],
   BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
+  IDM_ITEM_AKTIF: ['plu', 'deskripsi', 'status', 'frac', 'supplier', 'barcode', 'diunggah_pada', 'oleh'],
 };
-const PO_MAX_PO = 300, PO_MAX_LINES = 6000, PO_MAX_MAP = 20000, PO_MAX_BARKOS = 2000, PO_WINDOW_DAYS = 60;
+const PO_MAX_PO = 300, PO_MAX_LINES = 6000, PO_MAX_MAP = 20000, PO_MAX_BARKOS = 2000, PO_MAX_ITEM = 3000, PO_WINDOW_DAYS = 60, PO_BARKOS_HIST = 12;
 const PO_TZ = 'Asia/Jayapura';   // WIT: "hari ini" halaman PO IDM
 const PO_FORBIDDEN = 'Halaman ini belum tersedia untuk DT Anda.';
 
@@ -2443,9 +2458,22 @@ function respondPoIdm_(me, reg, dtWanted) {
   bk.forEach(r => { const t = str_(r.diunggah_pada), m = +r.minggu; if (m > 0 && (t > terbaru || (t === terbaru && m > minggu))) { terbaru = t; minggu = m; } });
   const barkos = minggu ? { minggu: minggu, rows: bk.filter(r => +r.minggu === minggu).map(r => ({ cab: str_(r.cab), plu: str_(r.plu), desc: str_(r.desc), barcode: str_(r.barcode),
     stock_oh: numOrNull_(r.stock_oh), stock_it: numOrNull_(r.stock_it), remarks_cf: str_(r.remarks_cf), lama: numOrNull_(r.lama) })) } : null;
+  // Riwayat Barkos untuk tren: per minggu tersimpan, urut waktu unggah (nomor minggu tanpa tahun), maks PO_BARKOS_HIST terakhir
+  const hist = Object.create(null);
+  bk.forEach(r => { const m = +r.minggu; if (!(m > 0)) return; const t = str_(r.diunggah_pada), h = hist[m] || (hist[m] = { minggu: m, pada: '', plu: [] });
+    if (t > h.pada) h.pada = t; h.plu.push(str_(r.plu)); });
+  const barkosHist = Object.keys(hist).map(k => hist[k]).sort((a, b) => a.pada < b.pada ? -1 : a.pada > b.pada ? 1 : a.minggu - b.minggu).slice(-PO_BARKOS_HIST);
+  // Stock SKU aktif: daftar item aktif IDM (unggahan pusat) dan rata-rata jual DT per SKU (pcs/minggu, 3 bulan terakhir)
+  const itemAktif = readObjs_(ss, PO_TABS.item).map(r => [str_(r.plu), str_(r.deskripsi), str_(r.status), str_(r.frac), str_(r.supplier), str_(r.barcode)]);
+  const jualMgg = Object.create(null);
+  if (itemAktif.length) {
+    const jual = readObjs_(ss, 'JUAL_SKU').filter(r => str_(r.dt_kode) === sc.dt_kode).map(r => ({ sku: str_(r.sku), bkt: str_(r.bkt), mulai: str_(r.mulai), v: str_(r.v) }));
+    const rate = jualMggPerSku_({ harga: stokWcHarga_(readObjs_(ss, 'HARGA_PL'), iso), jual: jual, stok: stok.map(x => ({ sku: x[0], isi: x[4] })), today: today });
+    Object.keys(rate).forEach(k => { jualMgg[k] = Math.round(rate[k] * 10) / 10; });
+  }
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   return { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, jualMgg: jualMgg };
 }
 
 /** Nomor PO apa adanya dari file IDM (tanpa aturan format), cukup tidak kosong dan wajar panjangnya. */
@@ -2652,6 +2680,25 @@ function simpanHargaIdm_(body) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.harga, PO_HEADERS.HARGA_IDM, out); } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length };
+}
+
+/** Daftar item aktif IDM (sheet satu cabang, mis. SORONG) dari web. Hanya pusat. Mengganti total tab IDM_ITEM_AKTIF. */
+function simpanItemAktif_(body) {
+  const a = poIdmAuth_(body, true); if (a.error) return a;
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > PO_MAX_ITEM) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_ITEM + ').' };
+  const pada = poNow_(), out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || typeof r !== 'object' || !/^\d{8}$/.test(str_(r.plu).trim())) return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid (PLU 8 digit wajib).' };
+    const st = str_(r.status).trim().toUpperCase();
+    out.push([str_(r.plu).trim(), poTxt_(r.deskripsi), st === 'Y' || st === 'N' ? st : '', poTxt_(r.frac, 20), poTxt_(r.supplier, 80), poTxt_(r.barcode, 40).trim(), pada, 'pusat']);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.item, PO_HEADERS.IDM_ITEM_AKTIF, out); } finally { lock.releaseLock(); }
   return { ok: true, rows: out.length };
 }
 

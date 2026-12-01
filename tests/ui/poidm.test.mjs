@@ -198,3 +198,48 @@ test('rekap loss ikut filter (bulan, jenis); PO Non ULI disembunyikan bawaan, bi
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });
+
+test('IDM 3 halaman: menu IDM, PO Monitoring tanpa tab Barkos', { skip }, async () => {
+  const srv = await startServer(8857, 'light');
+  try {
+    const h = await dom(8857, '/po-idm.html?fx=dummy-poidm-stok');
+    ['po-idm.html', 'idm-stok.html', 'idm-barkos.html'].forEach(f => assert.match(h, new RegExp('href="' + f.replace('.', '\\.') + '"'), 'menu ' + f));
+    assert.match(text(h), /PO Monitoring/); assert.match(text(h), /Stock SKU Aktif/);
+    assert.doesNotMatch(h, /data-tab="barkos"/, 'tab Barkos pindah ke halaman sendiri');
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
+
+test('Stock SKU aktif: kondisi WC, status Y bawaan, filter N, saring Kritis', { skip }, async () => {
+  const srv = await startServer(8858, 'light');
+  try {
+    let h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok');
+    assert.match(h, /<a[^>]*href="idm-stok\.html"[^>]*aria-current="page"/);
+    assert.ok(!/id="__errs"/.test(h));
+    assert.ok(/id="poTabs"[^>]*hidden/.test(h), 'tanpa baris tab'); assert.ok(/id="poHead"[^>]*hidden/.test(h), 'tanpa unggah PO');
+    const rows = () => [...h.matchAll(/<li class="st-row k-(\w+)">/g)].map(m => m[1]);
+    assert.deepEqual(rows(), ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'], 'status Y bawaan, urut terburuk dulu');
+    assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Barcode tidak cocok ke SKU DT/);
+    assert.match(text(h), /Status Y \(6\)/); assert.match(text(h), /Status N \(1\)/);
+    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-st="N"]'));
+    assert.deepEqual(rows(), ['aman']); assert.match(text(h), /NONAKTIF/);
+    h = await dom(8858, '/idm-stok.html?fx=dummy-poidm-stok' + click('[data-sk="kritis"]'));
+    assert.deepEqual(rows(), ['kritis']);
+  } finally { srv.close(); }
+});
+
+test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { skip }, async () => {
+  const srv = await startServer(8859, 'light');
+  try {
+    const h = await dom(8859, '/idm-barkos.html?fx=dummy-poidm-stok');
+    assert.match(h, /<a[^>]*href="idm-barkos\.html"[^>]*aria-current="page"/);
+    assert.ok(!/id="__errs"/.test(h));
+    assert.equal((h.match(/<div class="bt-c/g) || []).length, 12);
+    assert.equal((h.match(/<div class="bt-c over"/g) || []).length, 3, 'W39, W42, W46 di atas 5'); assert.match(text(h), /3 dari 12 minggu di atas target/);
+    assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /Minggu ini 4 barkos/);
+    const seg = /<section class="card bk-seg"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(seg, 'kartu Segera penuhi');
+    assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
+    assert.match(seg[0], /data-act="bk-salin"/);
+  } finally { srv.close(); }
+});

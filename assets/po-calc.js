@@ -281,5 +281,52 @@
     return { detail, rekap };
   }
 
-  window.MHPoCalc = { uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  /* ---- Stock SKU aktif IDM: weeks cover (WC) per PLU = stok DT (pcs) / rata-rata jual DT per minggu (pcs, 3 bulan terakhir).
+     PLU -> barcode (kolom BARCODE item aktif, cadangan PLU_MAP) -> SKU DT (skuBc). Satu barcode bisa beberapa SKU: dijumlah.
+     Ambang = target WC Papua (Power BI): kritis < 3, waspada 3 s.d. < 5, aman 5 s.d. 13, kelebihan > 13 minggu. */
+  const WC_BATAS = { kritis: 3, aman: 5, lebih: 13 };
+  const KAT_STOK = ['kosong', 'kritis', 'waspada', 'aman', 'lebih', 'cek'];
+  function katWc(wc) { return wc < WC_BATAS.kritis ? 'kritis' : wc < WC_BATAS.aman ? 'waspada' : wc <= WC_BATAS.lebih ? 'aman' : 'lebih'; }
+  function stokAktif(data) {
+    const map = buildMap(data), skuBc = data.skuBc || {}, jual = data.jualMgg || {};
+    const bcSku = {};
+    Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
+    const stokSku = {}, isiSku = {};
+    (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
+    const out = (data.itemAktif || []).map(it => {
+      const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
+      const bcs = barcode ? [barcode] : (has(map.pluBc, plu) ? map.pluBc[plu] : []);
+      const skus = [];
+      bcs.forEach(bc => (bcSku[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
+      let stokPcs = 0, jualMgg = 0, isi = 0;
+      skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; });
+      if (!isi) bcs.forEach(bc => (map.hargaBc[bc] || []).forEach(h => { if (!isi && +h.isi > 0) isi = +h.isi; }));
+      const r = { plu, deskripsi, status, frac, supplier, barcode: bcs[0] || '', skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
+        jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '' };
+      if (!bcs.length) r.alasan = 'Barcode kosong';
+      else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
+      else if (!(jualMgg > 0)) r.alasan = stokPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
+      else if (stokPcs <= 0) { r.wc = 0; r.kat = 'kosong'; }
+      else { r.wc = Math.round(stokPcs / jualMgg * 10) / 10; r.kat = katWc(stokPcs / jualMgg); }
+      return r;
+    });
+    const ki = k => KAT_STOK.indexOf(k);
+    return out.sort((a, b) => ki(a.kat) - ki(b.kat) || (a.wc == null ? 0 : a.wc) - (b.wc == null ? 0 : b.wc) || (a.plu < b.plu ? -1 : a.plu > b.plu ? 1 : 0));
+  }
+
+  /* ---- Tren Barkos: jumlah barkos ULI per minggu (riwayat server, urut unggah, maks 12) dan berapa minggu tiap PLU muncul.
+     Target pemilik: paling banyak 5 barkos per minggu. Berulang = muncul >= 3 minggu (lebih dari 2 kali) dalam riwayat itu. */
+  const BARKOS_TARGET = 5, BARKOS_ULANG = 3, BARKOS_MINGGU = 12;
+  function barkosTren(data) {
+    const map = buildMap(data), hist = (data.barkosHist || []).slice(-BARKOS_MINGGU), ulang = {};
+    const minggu = hist.map(h => {
+      const u = [];
+      (h.plu || []).forEach(p => { p = String(p); if (!has(map.nonUli, p) && u.indexOf(p) < 0) u.push(p); });
+      u.forEach(p => { ulang[p] = (ulang[p] || 0) + 1; });
+      return { minggu: h.minggu, pada: h.pada, n: u.length, lebih: u.length > BARKOS_TARGET };
+    });
+    return { minggu, ulang, target: BARKOS_TARGET, batasUlang: BARKOS_ULANG };
+  }
+
+  window.MHPoCalc = { WC_BATAS, KAT_STOK, stokAktif, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

@@ -217,5 +217,29 @@
     return { minggu: sel.w, sheet: sel.n, rows, sheets: found.map(f => f.n) };
   }
 
-  window.MHPoParse = { parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos };
+  /* Daftar SKU aktif IDM (file ITEM AKTIF, satu sheet per cabang). Header: PLU, DESKRIPSI, STATUS, FRAC, SUPPLIER CABANG <X>, BARCODE.
+     Baris header ganda (PLU lagi di baris berikutnya) dan PLU bukan 8 digit dilewati. STATUS selain Y/N disimpan ''. */
+  function parseItemAktif(aoa) {
+    aoa = aoa || [];
+    let hi = -1, ix = {}, sup = -1;
+    for (let i = 0; i < Math.min(5, aoa.length); i++) {
+      const m = colIndex(aoa[i] || []);
+      if (['plu', 'deskripsi', 'status', 'barcode'].every(k => k in m)) { hi = i; ix = m; sup = (aoa[i] || []).findIndex(h => /^supplier/.test(normH(h))); break; }
+    }
+    if (hi < 0) throw new Error('Header PLU, DESKRIPSI, STATUS, BARCODE tidak ditemukan. Pilih sheet cabang (mis. SORONG).');
+    const rows = []; let dilewati = 0;
+    const txt = v => v == null ? '' : String(v).replace(/\s+/g, ' ').trim();
+    for (let i = hi + 1; i < aoa.length; i++) {
+      const r = aoa[i] || [];
+      if (r.every(emptyC)) continue;
+      const plu = idStr(r[ix.plu]);
+      if (!/^\d{8}$/.test(plu)) { dilewati++; continue; }
+      const st = txt(r[ix.status]).toUpperCase();
+      rows.push({ plu, deskripsi: txt(r[ix.deskripsi]), status: st === 'Y' || st === 'N' ? st : '', frac: 'frac' in ix ? txt(r[ix.frac]) : '',
+        supplier: sup >= 0 ? txt(r[sup]) : '', barcode: idStr(r[ix.barcode]) });
+    }
+    return { rows, dilewati };
+  }
+
+  window.MHPoParse = { parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos, parseItemAktif };
 })();

@@ -21,6 +21,8 @@ export const PAGES = [
   { id: 'stok', url: '/cek-stok.html?fx=dummy-stok' },
   { id: 'hadir', url: '/kehadiran.html?fx=dummy-hadir' },
   { id: 'po-idm', url: '/po-idm.html?fx=dummy-poidm' },
+  { id: 'idm-stok', url: '/idm-stok.html?fx=dummy-poidm-stok' },
+  { id: 'idm-barkos', url: '/idm-barkos.html?fx=dummy-poidm-stok' },
   { id: 'admin', url: '/admin-status.html?fx=dummy-mh' },
 ];
 
