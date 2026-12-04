@@ -300,7 +300,9 @@ test('Intransit: kartu dan slicer shipment, Tunggu intransit di Barkos, + ctn in
     assert.ok(it, 'kartu intransit'); assert.match(text(it[0]), /1 dari 2 shipment dihitung, 6 ctn/);
     assert.match(it[0], /class="it-ck" value="4500000001" checked/); assert.match(it[0], /class="it-ck" value="4500000002">/);
     assert.match(it[0], /id="poItBtn"/);
-    assert.match(text(h), /Tunggu intransit/);
+    assert.match(text(h), /Tunggu intransit/); assert.match(h, /data-act="bk-xl"/);
+    h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it' + click('[data-act="bk-xl"]'));
+    assert.ok(!/id="__errs"/.test(h), 'ekspor Excel tanpa galat'); assert.match(text(h), /File Excel diunduh/);
     h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it' + click('[data-sg="b:tunggu_it"]'));
     assert.match(text(h), /intransit 4 ctn, shipment 4500000001, ETA 24 Nov/);
     h = await dom(8871, '/idm-stok.html?fx=dummy-poidm-it');

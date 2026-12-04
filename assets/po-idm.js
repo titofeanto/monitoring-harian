@@ -543,6 +543,19 @@
       w.map(x => '<div class="bt-c' + (x.lebih ? ' over' : '') + (x === last ? ' last' : '') + '"><span class="bt-v">' + x.n + '</span><i style="height:' + (x.n / max * 100) + '%"></i></div>').join('') + '</div>' +
       '<div class="bt-x" aria-hidden="true">' + w.map(x => '<span><i>W</i>' + x.minggu + '</span>').join('') + '</div></div></section>';
   }
+  /* Excel penyelesaian barkos: sheet Ringkasan + satu sheet per tindakan (yang ada isinya). Non ULI tidak ikut. */
+  function eksporBarkos() {
+    const bk = DATA.barkos, uli = bkUli(), poTxt = r => r.po.map(x => x.no_po + ' (' + sisaPo(x.sisa) + ', ' + (x.cukup ? 'cukup ' + x.butuh : x.dapat + ' dari ' + x.butuh) + ' ctn)').join('; ');
+    const itS = r => (r.itShip || []).map(x => x.no + (x.eta ? ' ETA ' + x.eta : '')).join('; ');
+    const head = ['PLU', 'Deskripsi', 'Barcode', 'Stok DT (ctn)', 'Hari tidak dikirim', 'Muncul (minggu, 12 mgg)', 'PO aktif', 'Intransit (ctn)', 'Shipment intransit', 'PO terakhir', 'Remarks CF'];
+    const row = r => [r.plu, r.desc, r.barcode || '', r.kategori === 'belum_map' ? '' : r.stokCtn, r.lama == null ? '' : r.lama, ulangOf(r.plu) || '', poTxt(r), r.itCtn || '', itS(r), r.poLalu ? r.poLalu.no_po + ' ' + laluTxt(r) : '', r.remarks_cf || ''];
+    const w = [10, 40, 15, 10, 10, 10, 40, 10, 30, 30, 30];
+    const ring = [['Barkos W' + bk.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode)], ['Stok DT per ' + (DATA.stokTanggal || '-') + (DATA.intransit ? ', intransit update ' + String(DATA.intransit.pada).slice(0, 10) : '')],
+      ['Target barkos per minggu', TREN.target], ['Barkos ULI minggu ini', uli.length], [], ['Tindakan', 'Keterangan', 'Jumlah SKU']].concat(BK_URUT.map(k => [BK_ACT[k][0], BK_ACT[k][1], bkOf(k).length]));
+    const sheets = [['Ringkasan', ring, [22, 44, 12]]];
+    BK_URUT.forEach(k => { const rows = bkOf(k); if (rows.length) sheets.push([BK_ACT[k][0].slice(0, 31), [head].concat(rows.map(row)), w]); });
+    unduh('Barkos-W' + bk.minggu, sheets);
+  }
   function bkSisaHtml() {
     return ['tunggu_it', 'po_kosong', 'stok_kosong', 'belum_map'].map(k => { const rows = bkOf(k), o = !!S.go['b:' + k]; if (!rows.length) return '';
       return '<div class="st-g k-' + k + '"><button type="button" class="st-gh" data-sg="b:' + k + '" aria-expanded="' + o + '"><i class="st-dot"></i><span><b>' + BK_ACT[k][0] + '</b><small>' + BK_ACT[k][1] + '</small></span><em>' + rows.length + '</em><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' + (o ? bkList(rows) : '') + '</div>';
@@ -550,7 +563,7 @@
   }
   function pBarkos() {
     const bk = DATA.barkos, uli = bkUli(), n = k => uli.filter(r => r.kategori === k).length, nu = BK.length - uli.length;
-    const up = '<div class="st-up"><span>' + (bk ? 'Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') : 'Belum ada report') + '</span><button type="button" id="poBkBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update Barkos</button></div>' + bkUpHtml();
+    const up = '<div class="st-up"><span>' + (bk ? 'Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') : 'Belum ada report') + '</span>' + (bk && BK.length ? '<button type="button" data-act="bk-xl">' + svg('down') + 'Excel</button>' : '') + '<button type="button" id="poBkBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update Barkos</button></div>' + bkUpHtml();
     if (!bk || !BK.length) return '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (xlsx) tiap Senin.</p>' + up + '</section>' + trenHtml();
     const nRep = uli.filter(r => ulangTxt(r.plu)).length, lebih = uli.length - TREN.target, rest = bkSisaHtml();
     return '<section class="card st-top"><p class="st-big"><b>' + uli.length + '</b><span>barkos W' + bk.minggu + '<small>' + (lebih > 0 ? lebih + ' di atas target ' + TREN.target : 'Sesuai target ' + TREN.target) + (nRep ? ', ' + nRep + ' SKU berulang ' + TREN.batasUlang + ' minggu atau lebih' : '') + '. Stok per ' + (DATA.stokTanggal ? tgl(DATA.stokTanggal, 1) : 'belum ada') + '.</small></span></p>' +
@@ -1023,6 +1036,7 @@
     'item-buka': () => { S.itemUp = true; render(); const b = $('poItemBtn'); if (b) b.focus(); },
     'item-ok': () => { const m = S.item; save('item', () => post('simpanItemAktif', { rows: m.rows }), 'Daftar SKU aktif diganti (' + m.rows.length + ' PLU)').then(() => { if (!S.item) { S.itemUp = false; S.msg.item = null; render(); } }); },
     'st-x': () => eksporStok(),
+    'bk-xl': () => eksporBarkos(),
     'st-reset': () => { S.sbu.clear(); S.scat.clear(); S.sbr.clear(); render(); },
     'bk-salin': () => salin(bkFuTxt()),
     'it-x': () => { S.it = null; S.msg.it = null; render(); },

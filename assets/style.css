@@ -1856,3 +1856,5 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .it-card>.po-res{margin-bottom:12px}
 .it-sl .po-sl-b>.st-now{margin:0 0 8px}
 .st-s small,.st-w small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}
+.st-up>span{flex:1;min-width:0}
+.st-up button+button{margin-left:-4px}
