@@ -297,7 +297,7 @@ test('Intransit: kartu dan slicer shipment, Tunggu intransit di Barkos, + ctn in
     let h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it');
     assert.ok(!/id="__errs"/.test(h));
     const it = /<section class="card st-card it-card"[\s\S]*?<\/section>/.exec(h);
-    assert.ok(it, 'kartu intransit'); assert.match(text(it[0]), /1 dari 2 shipment dihitung, 6 ctn/);
+    assert.ok(it, 'kartu intransit'); assert.match(text(it[0]), /1 dari 2 shipment dihitung, 8 ctn/);
     assert.match(it[0], /class="it-ck" value="4500000001" checked/); assert.match(it[0], /class="it-ck" value="4500000002">/);
     assert.match(it[0], /id="poItBtn"/);
     assert.match(text(h), /Tunggu intransit/); assert.match(h, /data-act="bk-xl"/);
@@ -308,5 +308,17 @@ test('Intransit: kartu dan slicer shipment, Tunggu intransit di Barkos, + ctn in
     h = await dom(8871, '/idm-stok.html?fx=dummy-poidm-it');
     assert.ok(!/id="__errs"/.test(h));
     assert.match(text(h), /\+ 2 ctn intransit/); assert.match(text(h), /stok saja 2,2/);
+  } finally { srv.close(); }
+});
+
+test('Intransit di PO Monitoring: baris kurang punya rincian shipment dan ETA, kartu memberi keterangan', { skip }, async () => {
+  const srv = await startServer(8872, 'light');
+  try {
+    let h = await dom(8872, '/po-idm.html?fx=dummy-poidm-it');
+    assert.ok(!/id="__errs"/.test(h)); assert.match(text(h), /1 baris kurang ada di intransit, ETA paling awal 24 Nov \(setelah PO expired\)/);
+    h = await dom(8872, '/po-idm.html?fx=dummy-poidm-it' + click('.po-card[data-no="RHBQ90002"] .po-tg'));
+    const it = /<details class="po-it">[\s\S]*?<\/details>/.exec(h);
+    assert.ok(it, 'rincian intransit'); assert.match(text(it[0]), /Intransit 2 ctn/); assert.match(text(it[0]), /menutup sebagian/);
+    assert.match(text(it[0]), /4500000001/); assert.match(text(it[0]), /ETA setelah PO expired/);
   } finally { srv.close(); }
 });

@@ -1858,3 +1858,20 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .st-s small,.st-w small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}
 .st-up>span{flex:1;min-width:0}
 .st-up button+button{margin-left:-4px}
+
+/* Intransit di PO Monitoring: keterangan netral, hanya catatan ETA bermasalah yang diberi warna. */
+.po-itn{margin:0;padding:8px 16px 0;font-size:12px;line-height:1.5;color:var(--ink-2)}
+.po-it{margin-top:8px;border-top:1px solid var(--line)}
+.po-it>summary{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 0 0;cursor:pointer;list-style:none}
+.po-it>summary::-webkit-details-marker{display:none}
+.po-it>summary>span{flex:1;min-width:0}
+.po-it>summary b{display:block;font-size:13px;font-weight:600}
+.po-it small{display:block;font-size:12px;line-height:1.5;color:var(--ink-2);overflow-wrap:anywhere}
+.po-it>summary>svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.po-it[open]>summary>svg{transform:rotate(180deg)}
+.po-it>summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.po-it ul{list-style:none;margin:8px 0 0;padding:0}
+.po-it li{padding:8px 0;border-top:1px solid var(--line)}
+.po-it li>div{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.po-it li b{font-weight:500}
+.po-it li em{display:block;font-size:12px;font-style:normal;color:var(--amb-ink,var(--amb))}

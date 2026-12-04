@@ -197,9 +197,24 @@
       '<div class="' + (kurang ? 'neg' : '') + '"><small>Terpenuhi</small><b>' + dapat + '</b><em>' + (kurang ? 'kurang ' + nf(l.kurangCtn) + ' ctn' : p.status === 'terkirim' ? 'dikirim' : dapat === '–' ? 'tidak dihitung' : 'dari stok') + '</em></div>' +
       '<div><small>HRG SAT</small><b>' + nf(l.hrg_sat) + '</b><em>per karton</em></div>' +
       '<div class="' + (!none && h.status !== 'sesuai' ? 'amb' : '') + '"><small>Harga DT</small><b>' + (h.harga == null ? '–' : nf(h.harga)) + '</b><em>tanpa PPN</em></div></div>' +
+      itLineHtml(p, l) +
       '<div class="po-ln-f"><div class="po-tags">' + hs + '</div>' +
       '<span class="po-k">Diskon ' + (l.disc_rinci ? esc(l.disc_rinci.split(';').join(' · ')) + ' = ' : '') + rp(l.diskon) + ' · PPN ' + rp(l.ppn) + ' · Jumlah ' + rp(l.jumlah) + '</span></div></li>';
   }
+  /* Baris kurang yang barangnya ada di intransit: ringkas, bisa dibuka per shipment. Keterangan saja, tidak menambah Terpenuhi. */
+  function etaCat(p, eta) {
+    if (!eta) return 'ETA belum ada';
+    if (eta > p.tgl_expired) return 'ETA setelah PO expired';
+    return eta < DATA.today ? 'ETA terlewat, cek apakah sudah masuk stok' : '';
+  }
+  function itLineHtml(p, l) {
+    if (!p.aktif || !(l.itPcs > 0)) return '';
+    const kar = pcs => f1(pcs / l.isi), etas = l.it.map(e => e.eta).filter(Boolean).sort(), tutup = l.itPcs >= l.butuhPcs - l.dapatPcs;
+    return '<details class="po-it"><summary><span><b>Intransit ' + kar(l.itPcs) + ' ctn</b><small>' + (tutup ? 'menutup kekurangan' : 'menutup sebagian') + ' · ' + (etas.length ? 'ETA ' + tgl(etas[0]) : 'ETA belum ada') + ' · ' + l.it.length + ' shipment</small></span>' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><ul>' +
+      l.it.map(e => { const c = etaCat(p, e.eta); return '<li><div><b>' + esc(e.no) + '</b><b>' + kar(e.pcs) + ' ctn</b></div><small>' + esc([e.status, e.tgl ? 'berangkat ' + tgl(e.tgl) : '', e.eta ? 'ETA ' + tgl(e.eta) : '', e.rencana].filter(Boolean).join(' · ')) + '</small>' + (c ? '<em>' + c + '</em>' : '') + '</li>'; }).join('') + '</ul></details>';
+  }
+  const itKartu = p => p.aktif && p.itBaris ? '<p class="po-itn">' + p.itBaris + ' baris kurang ada di intransit' + (p.itEta ? ', ETA paling awal ' + tgl(p.itEta) + (p.itEta > p.tgl_expired ? ' (setelah PO expired)' : '') : '') + '</p>' : '';
   function actHtml(p) {
     const no = esc(p.no_po), busy = S.busy === p.no_po, dis = busy || S.busy ? ' disabled' : '';
     let h = msgHtml('po:' + p.no_po);
@@ -237,6 +252,7 @@
       '<div class="rk-s"><div class="' + st[1] + '"><small>Kelengkapan</small><b>' + st[2] + '</b><em>' + slTxt + '</em></div>' +
       '<div class="' + (p.nilaiHilang > 0 ? 'neg' : '') + '"><small>Nilai hilang</small><b>' + nf(p.nilaiHilang) + '</b><em>Rupiah</em></div>' +
       '<div class="' + (p.hargaBeda ? 'amb' : '') + '"><small>Harga beda</small><b>' + p.hargaBeda + '</b><em>baris' + (none ? ', ' + none + ' belum dipetakan' : '') + '</em></div></div>' +
+      itKartu(p) +
       '<button type="button" class="po-tg" aria-expanded="' + open + '" aria-controls="' + id + '"><span>' + (open ? 'Tutup rincian' : 'Lihat rincian ' + p.lines.length + ' baris') + '</span>' + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
       '<div class="po-det" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? '<p class="po-k">Total ' + rp(p.total) + ' · TOP ' + nf(p.top) + ' hari · ' + esc(p.krm_ke || '') + (p.div ? ' · DIV ' + esc(p.div) : '') + '</p>' +
         '<ul class="po-lns">' + p.lines.map(l => lineHtml(p, l)).join('') + '</ul>' + actHtml(p) : '') + '</div></article>';
@@ -437,7 +453,7 @@
     const ringkas = [s.aktif + ' aktif', s.lengkap + ' lengkap', s.kurang ? '<b class="neg">' + s.kurang + ' kurang</b>' : '0 kurang', s.expiredBelum ? '<b class="neg">' + s.expiredBelum + ' PO Mati</b>' : ''].filter(Boolean).join(' · ');
     return h3Html() + nostok + penuhiHtml() + jenisHtml() +
       fold('sum', 'Ringkasan PO', ringkas, '<p class="po-k">' + esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '') + '</p>' + sumHtml() +
-        '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
+        '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Intransit hanya keterangan di baris yang kurang, tidak menambah Terpenuhi. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
       rekapHtml() +
       '<section class="card po-top">' + chipsHtml() + '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari NO PO, PLU, atau nama barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' + pickBarHtml() + nuToggle() + '</section>' +
       '<div id="poList" class="sec">' + listHtml() + '</div>';

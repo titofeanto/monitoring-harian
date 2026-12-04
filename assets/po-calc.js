@@ -122,6 +122,28 @@
       });
     });
 
+    /* Intransit hanya keterangan untuk baris yang kurang: tidak mengubah kelengkapan, SL, atau nilai hilang (barang belum di gudang).
+       Dibagi dengan urutan PO yang sama (paling cepat expired dulu), shipment ETA paling awal dulu, supaya tidak terhitung dua kali. */
+    if (map.adaStok && data.intransit) {
+      const pool = itPool(data);
+      items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
+        x.lines.forEach(l => {
+          if (!uli(l) || !(l.kurangCtn > 0)) return;
+          let need = l.butuhPcs - l.dapatPcs;
+          l.it = []; l.itPcs = 0;
+          const antre = [];
+          l.res.barcodes.forEach(bc => (pool[bc] || []).forEach(e => antre.push(e)));
+          antre.sort(cmpEta).forEach(e => {
+            const take = Math.min(need, e.sisa);
+            if (take <= 0) return;
+            e.sisa -= take; need -= take; l.itPcs += take;
+            const ada = l.it.find(y => y.no === e.no);
+            if (ada) ada.pcs += take; else l.it.push({ no: e.no, status: e.status, tgl: e.tgl, eta: e.eta, rencana: e.rencana, pcs: take });
+          });
+        });
+      });
+    }
+
     const out = items.map(x => {
       const mapped = x.lines.filter(uli);
       let status, sl = null, nilaiHilang = 0, nilaiKirim = 0;
@@ -154,7 +176,8 @@
       }
       const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
       const j = jenisPo(x.po, data.jenis);
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines });
+      const itLn = x.lines.filter(l => l.itPcs > 0), itEta = itLn.reduce((a, l) => l.it.reduce((b, e) => e.eta && (!b || e.eta < b) ? e.eta : b, a), '');
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines });
     });
     return { po: out, stokTanggal: data.stokTanggal };
   }
@@ -176,6 +199,18 @@
     return { ctn, ship };
   }
   const itPeta = data => itHitung(data).ctn;
+  const cmpEta = (a, b) => (a.eta || '9') < (b.eta || '9') ? -1 : (a.eta || '9') > (b.eta || '9') ? 1 : a.no < b.no ? -1 : a.no > b.no ? 1 : 0;
+  /* Intransit dihitung per barcode dalam pcs: { barcode: [{no, status, tgl, eta, rencana, sisa}] }. */
+  function itPool(data) {
+    const it = data.intransit || {}, skuBc = data.skuBc || {}, isi = isiPerSku(data), info = {}, pool = {};
+    (it.shipments || []).forEach(s => { if (!s[6]) info[s[0]] = s; });
+    (it.rows || []).forEach(r => {
+      const s = info[r[0]], sku = String(r[1]), bc = skuBc[sku], pcs = (+r[2] || 0) * (isi[sku] || 0);
+      if (!s || !bc || !(pcs > 0)) return;
+      (pool[bc] = pool[bc] || []).push({ no: s[0], status: s[1], tgl: s[2], eta: s[3] || '', rencana: s[4] || '', sisa: pcs });
+    });
+    return pool;
+  }
   /* Berapa material intransit yang dikenal sebagai SKU DT (ada di stok atau pricelist). */
   function itCocok(data) {
     const kenal = {}; (data.stok || []).forEach(r => { kenal[String(r[0])] = true; }); (data.harga || []).forEach(r => { kenal[String(r[0])] = true; });

@@ -56,3 +56,18 @@ test('barkosMatch: stok kosong + intransit = tunggu_it dengan shipment dan ETA; 
   assert.deepEqual(plain(r['10000001'].itShip), [{ no: '4500000001', eta: '2026-12-10' }]);
   assert.equal(r['10000002'].kategori, 'email');
 });
+
+test('allocate: intransit hanya keterangan baris kurang, dibagi ke PO paling cepat expired, ETA paling awal dulu', () => {
+  const line = { plu: '10000001', barcode_po: 'B1', nama: 'A', isi: 10, qty_ctn: 3, hrg_sat: 1000, diskon: 0, ppn: 0, jumlah: 0 };
+  const po = (no, exp) => ({ no_po: no, tgl_po: '2026-12-01', tgl_expired: exp, lines: [Object.assign({}, line)] });
+  const d = base({ stok: [['S1', 1, 0, 0, 10]], po: [po('PO2', '2026-12-20'), po('PO1', '2026-12-10')],
+    intransit: { shipments: [['4500000001', 'In-Transit', '2026-11-20', '2026-12-15', '', 3, false], ['4500000002', 'Port', '2026-11-10', '2026-12-08', 'Plan', 1, false], ['4500000003', 'In-Transit', '', '', '', 9, true]],
+      rows: [['4500000001', 'S1', 3], ['4500000002', 'S1', 1], ['4500000003', 'S1', 9]] } });
+  const v = C.allocate(d, d.today), p = n => v.po.find(x => x.no_po === n);
+  assert.equal(p('PO1').status, 'kurang'); assert.equal(p('PO1').nilaiHilang, 2000, 'intransit tidak mengurangi nilai hilang');
+  assert.deepEqual(plain(p('PO1').lines[0].it.map(e => [e.no, e.pcs])), [['4500000002', 10], ['4500000001', 10]]);
+  assert.deepEqual(plain(p('PO2').lines[0].it.map(e => [e.no, e.pcs])), [['4500000001', 20]]);
+  assert.equal(p('PO2').lines[0].itPcs, 20, 'sisa pool, tidak dobel; shipment sudah masuk tidak ikut');
+  assert.equal(p('PO1').itBaris, 1); assert.equal(p('PO1').itEta, '2026-12-08');
+  assert.equal(C.allocate(Object.assign({}, d, { intransit: null }), d.today).po[0].itBaris, 0);
+});
