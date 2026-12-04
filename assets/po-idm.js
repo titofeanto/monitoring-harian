@@ -7,7 +7,7 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true };
+  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
   let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], BKP = {}, TREN = null, CODE = '', HAMPIR = [], REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
@@ -456,7 +456,7 @@
   }
   /* ---------- Barkos: tindakan, email, tren ---------- */
   // Tiap barkos masuk satu tindakan (C.barkosMatch): PO ada + stok ready = penuhi; tanpa PO + stok ready = email pengajuan PO.
-  const BK_ACT = { penuhi: ['Segera penuhi', 'PO ada, stok DT ready'], email: ['Ajukan PO', 'stok DT ready, PO belum ada'], po_kosong: ['Stok belum cukup', 'PO ada, stok DT habis atau terpakai PO lain'],
+  const BK_ACT = { penuhi: ['Segera penuhi', 'PO ada, stok DT ready'], email: ['Ajukan PO', 'stok DT ready, PO belum ada'], tunggu_it: ['Tunggu intransit', 'stok DT kosong, barang di jalan'], po_kosong: ['Stok belum cukup', 'PO ada, stok DT habis atau terpakai PO lain'],
     stok_kosong: ['Stok DT kosong', 'PO belum ada, perlu suplai'], belum_map: ['Belum dipetakan', 'PLU belum ada di PLU mapping'] };
   const BK_URUT = Object.keys(BK_ACT);
   const bkUli = () => BK.filter(r => r.kategori !== 'non_uli');
@@ -470,19 +470,25 @@
   const laluTxt = r => r.poLalu ? tgl(r.poLalu.tgl_po) + ', ' + PO_LALU[r.poLalu.status] : 'tidak ada 60 hari terakhir';
   /* Satu baris barkos. cek = kotak centang email; tombol PO membuka kartu PO di PO Monitoring. */
   function bkRow(r, cek) {
-    const k = esc(r.plu), u = ulangTxt(r.plu), sub = ['PLU ' + k, r.lama != null ? nf(r.lama) + ' hari tidak dikirim' : '', cek ? 'PO terakhir ' + laluTxt(r) : '', r.kategori === 'po_kosong' && r.stokCtn > 0 ? 'stok terpakai PO lain' : ''].filter(Boolean).join(' · ');
+    const k = esc(r.plu), u = ulangTxt(r.plu), sub = ['PLU ' + k, r.lama != null ? nf(r.lama) + ' hari tidak dikirim' : '', cek ? 'PO terakhir ' + laluTxt(r) : '', r.kategori === 'po_kosong' && r.stokCtn > 0 ? 'stok terpakai PO lain' : '', itTxt(r)].filter(Boolean).join(' · ');
     const isi = '<span class="bk-i"><b>' + esc(r.desc) + '</b><small>' + sub + (u ? ' · <em>' + u + '</em>' : '') + '</small></span><span class="bk-s">' + (r.kategori === 'belum_map' ? '–' : nf(r.stokCtn) + ' ctn') + '</span>';
     return '<li class="bk-row">' + (cek ? '<label><input type="checkbox" class="bk-ck" value="' + k + '"' + (emOk(r) ? ' checked' : '') + '>' + isi + '</label>' : '<div>' + isi + '</div>') +
       (r.po.length ? '<div class="bk-po">' + r.po.map(x => '<button type="button" data-act="' + (HAL === 'po' ? 'buka' : 'po-go') + '" data-no="' + esc(x.no_po) + '"><span><b>' + esc(x.no_po) + '</b><small>' + sisaPo(x.sisa) + '</small></span><span class="' + (x.cukup ? 'ok' : 'neg') + '">' + (x.cukup ? 'cukup ' + nf(x.butuh) + ' ctn' : nf(x.dapat) + ' dari ' + nf(x.butuh) + ' ctn') + '</span><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>').join('') + '</div>' : '') + '</li>';
   }
+  // Intransit SKU barkos: karton dihitung dan shipment dengan ETA paling awal
+  const itTxt = r => r.itCtn > 0 ? 'intransit ' + nf(r.itCtn) + ' ctn, ' + (r.itShip.length > 1 ? r.itShip.length + ' shipment, ' : 'shipment ' + esc(r.itShip[0].no) + ', ') + 'ETA ' + tgl(r.itShip[0].eta) : '';
   const bkList = (rows, cek) => '<ul class="bk-list">' + rows.map(r => bkRow(r, cek)).join('') + '</ul>';
 
   /* Kartu "Segera penuhi": sama di halaman Barkos dan PO Monitoring. Di PO Monitoring hanya muncul bila ada isinya. */
   function penuhiHtml() {
     const rows = bkOf('penuhi'), po = new Set(); rows.forEach(r => r.po.forEach(x => po.add(x.no_po)));
     if (HAL === 'po' && !rows.length) return '';
-    return '<section class="card st-rk bk-seg"><div class="st-h bk-h"><div><h2>Segera penuhi</h2><p>' + (rows.length ? rows.length + ' SKU barkos W' + DATA.barkos.minggu + ' ada di ' + po.size + ' PO aktif dan stok DT ready' : 'Tidak ada barkos yang punya PO aktif dan stok DT ready') + '</p></div>' +
-      (rows.length ? '<button type="button" class="btn plain sm ic" data-act="bk-salin">' + svg('copy') + 'Salin</button>' : '') + '</div>' + (rows.length ? bkList(rows) : '') + '</section>';
+    // Tanda fokus: kartu ini alat utama menurunkan barkos ULI mingguan ke target (TREN.target SKU).
+    const nUli = bkUli().length, tgt = TREN ? TREN.target : 5, lewat = nUli > tgt;
+    const fokus = 'Fokus barkos target ' + tgt + ' SKU: W' + DATA.barkos.minggu + ' <b' + (lewat ? ' class="neg"' : '') + '>' + nUli + ' SKU</b>' + (lewat ? ', ' + (nUli - tgt) + ' di atas target' : ', sesuai target');
+    const sub = (rows.length ? rows.length + ' SKU ada di ' + po.size + ' PO aktif dan stok DT ready' : 'Tidak ada barkos yang punya PO aktif dan stok DT ready') + '<br>' + fokus;
+    const body = rows.length ? '<div class="bk-seg-act"><button type="button" class="btn plain sm ic" data-act="bk-salin">' + svg('copy') + 'Salin</button></div>' + bkList(rows) : '';
+    return fold('seg-' + HAL, 'Segera penuhi', sub, body, true, 'bk-seg');
   }
   function bkFuTxt() {
     const seg = bkOf('penuhi'), L = ['Segera penuhi, barkos W' + DATA.barkos.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode) + ' (' + seg.length + ' SKU, stok per ' + tgl(DATA.stokTanggal, 1) + '):'];
@@ -538,7 +544,7 @@
       '<div class="bt-x" aria-hidden="true">' + w.map(x => '<span><i>W</i>' + x.minggu + '</span>').join('') + '</div></div></section>';
   }
   function bkSisaHtml() {
-    return ['po_kosong', 'stok_kosong', 'belum_map'].map(k => { const rows = bkOf(k), o = !!S.go['b:' + k]; if (!rows.length) return '';
+    return ['tunggu_it', 'po_kosong', 'stok_kosong', 'belum_map'].map(k => { const rows = bkOf(k), o = !!S.go['b:' + k]; if (!rows.length) return '';
       return '<div class="st-g k-' + k + '"><button type="button" class="st-gh" data-sg="b:' + k + '" aria-expanded="' + o + '"><i class="st-dot"></i><span><b>' + BK_ACT[k][0] + '</b><small>' + BK_ACT[k][1] + '</small></span><em>' + rows.length + '</em><svg class="rk-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' + (o ? bkList(rows) : '') + '</div>';
     }).join('');
   }
@@ -550,7 +556,50 @@
     return '<section class="card st-top"><p class="st-big"><b>' + uli.length + '</b><span>barkos W' + bk.minggu + '<small>' + (lebih > 0 ? lebih + ' di atas target ' + TREN.target : 'Sesuai target ' + TREN.target) + (nRep ? ', ' + nRep + ' SKU berulang ' + TREN.batasUlang + ' minggu atau lebih' : '') + '. Stok per ' + (DATA.stokTanggal ? tgl(DATA.stokTanggal, 1) : 'belum ada') + '.</small></span></p>' +
       '<div class="st-bar" aria-hidden="true">' + BK_URUT.map(k => n(k) ? '<i class="k-' + k + '" style="flex-grow:' + n(k) + '"></i>' : '').join('') + '</div>' +
       '<ul class="bk-leg">' + BK_URUT.map(k => '<li class="k-' + k + '"><i class="st-dot"></i><span>' + BK_ACT[k][0] + '</span><b>' + n(k) + '</b></li>').join('') + '</ul>' + up + '</section>' +
-      penuhiHtml() + emailHtml() + (rest ? '<section class="card st-card"><div class="st-h st-lh"><h2>Lainnya</h2></div><div id="bkSisa">' + rest + '</div></section>' : '') + trenHtml();
+      itHtml() + penuhiHtml() + emailHtml() + (rest ? '<section class="card st-card"><div class="st-h st-lh"><h2>Lainnya</h2></div><div id="bkSisa">' + rest + '</div></section>' : '') + trenHtml();
+  }
+
+  /* ---------- Intransit (file Detention Dry) ----------
+     Centang = shipment dihitung. Uncheck = barang sudah masuk stok DT (data stok dan intransit telat 1-2 hari); berlaku untuk semua pengguna. */
+  function itHtml() {
+    const it = DATA.intransit, sh = it ? it.shipments : [], on = sh.filter(x => !x[6]), ctn = on.reduce((a, x) => a + x[5], 0), busy = S.busy === 'it';
+    const sub = it ? on.length + ' dari ' + sh.length + ' shipment dihitung, ' + nf(ctn) + ' ctn. Update ' + tgl(it.pada, 1) + '.' : 'Belum ada data intransit.';
+    let h = '<section class="card st-card it-card" aria-label="Intransit"><div class="st-h st-lh"><div><h2>Intransit</h2><p>' + esc(sub) + '</p></div>' +
+      '<button type="button" class="btn plain sm ic" id="poItBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update Intransit</button></div>' + msgHtml('it');
+    const m = S.it;
+    if (m) {
+      h += '<div class="po-res"><p class="po-msg" role="status">' + esc(m.info) + '</p><div class="po-act"><button type="button" class="btn plain" data-act="it-x">Batal</button>' +
+        '<button type="button" class="btn" data-act="it-ok"' + (S.busy || !m.rows.length ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Ganti intransit') + '</button></div></div>';
+    }
+    if (sh.length) {
+      const list = sh.slice().sort((a, b) => a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : a[0] < b[0] ? -1 : 1);
+      h += '<details class="po-sl it-sl" id="itSl"' + (S.itOpen ? ' open' : '') + '><summary><span class="po-sl-l">Shipment</span><b>' + on.length + ' dari ' + sh.length + ' dihitung</b></summary><div class="po-sl-b">' +
+        '<p class="st-now">Uncheck shipment yang barangnya sudah masuk stok DT. Berlaku untuk semua pengguna.</p><ul class="po-sl-list">' +
+        list.map(x => '<li><label><input type="checkbox" class="it-ck" value="' + esc(x[0]) + '"' + (x[6] ? '' : ' checked') + (S.busy ? ' disabled' : '') + '><span><b>' + esc(x[0]) + '</b><small>' +
+          esc([x[1], 'berangkat ' + tgl(x[2]), x[3] ? 'ETA ' + tgl(x[3]) : '', x[4], nf(x[5]) + ' ctn'].filter(Boolean).join(' · ')) + '</small></span></label></li>').join('') + '</ul></div></details>';
+    }
+    return h + '</section>';
+  }
+  async function onIntransit(file) {
+    S.msg.it = null; S.it = null;
+    try {
+      const wb = await workbook(file), sheets = {};
+      wb.SheetNames.filter(n => /^(SKU )?DET & IT$/i.test(n.trim())).forEach(n => { sheets[n] = aoaOf(wb.Sheets[n]); });
+      const r = P.parseIntransit(sheets, DATA.dt.kode);
+      if (!r.rows.length) throw new Error('Tidak ada baris untuk DT ' + (DATA.dt.nama || DATA.dt.kode) + ' (Ship-to party ' + DATA.dt.kode + ') di ' + file.name + '.');
+      const ship = new Set(r.rows.map(x => x.shipment)).size, ck = C.itCocok(Object.assign({}, DATA, { intransit: { rows: r.rows.map(x => [x.shipment, x.material, x.qty_ctn]) } }));
+      S.it = { rows: r.rows, info: file.name + ': ' + ship + ' shipment, ' + nf(r.rows.length) + ' baris, ' + nf(r.rows.reduce((a, x) => a + x.qty_ctn, 0)) + ' ctn. ' +
+        ck.cocok + ' kode material cocok ke SKU DT' + (ck.tidak ? ', ' + ck.tidak + ' tidak cocok (tidak dihitung)' : '') + '. Data intransit sekarang diganti.' };
+    } catch (e) { S.it = null; S.msg.it = { bad: true, text: e.message }; }
+    render();
+  }
+  async function itTandai(no, hitung) {
+    const s = (DATA.intransit.shipments || []).find(x => x[0] === no); if (!s) return;
+    s[6] = !hitung; S.itOpen = true; S.busy = 'itc'; compute(); render();
+    try { await post('tandaiIntransit', { shipment: no, masuk: !hitung }); S.msg.it = null; writeCache(CODE, DATA); }
+    catch (e) { s[6] = hitung; compute(); S.msg.it = { bad: true, text: 'Gagal menyimpan centang ' + no + ': ' + e.message }; }
+    S.busy = ''; render();
+    const n = document.querySelector('.it-ck[value="' + no + '"]'); if (n) n.focus({ preventScroll: true });
   }
 
   /* ---------- halaman Stock SKU aktif ---------- */
@@ -615,7 +664,8 @@
   function stRow(r) {
     const stok = !r.skus.length ? '–' : !r.isi ? nf(r.stokPcs) + ' pcs' : f1(r.stokPcs / r.isi) + ' ctn', jual = r.jualMgg > 0 ? (r.jualCtnMgg == null ? f1(r.jualMgg) + ' pcs' : f1(r.jualCtnMgg) + ' ctn') : '–';
     return '<li class="st-row"><div class="st-i"><b>' + esc(r.deskripsi || '–') + '</b><span>PLU ' + esc(r.plu) + (r.status !== 'Y' ? ' · status ' + esc(r.status || 'kosong') : '') + (r.alasan ? ' · ' + esc(r.alasan) : '') + '</span></div>' +
-      '<span class="st-s"><i>Stok </i>' + stok + '</span><span class="st-j"><i>Jual </i>' + jual + '<i>/minggu</i></span><b class="st-w">' + (r.wc == null ? '–' : f1(r.wc) + ' mgg') + '</b></li>';
+      '<span class="st-s"><i>Stok </i>' + stok + (r.itCtn > 0 ? '<small>+ ' + nf(r.itCtn) + ' ctn intransit</small>' : '') + '</span><span class="st-j"><i>Jual </i>' + jual + '<i>/minggu</i></span>' +
+      '<b class="st-w">' + (r.wc == null ? '–' : f1(r.wc) + ' mgg') + (r.itCtn > 0 && r.wcStok != null ? '<small>stok saja ' + f1(r.wcStok) + '</small>' : '') + '</b></li>';
   }
   const grpOpen = k => k in S.go ? S.go[k] : !!(S.sk || S.sq.trim()) || k === 'kosong' || k === 'kritis';
   function stListHtml() {
@@ -653,8 +703,8 @@
     const st = [['Y', 'Aktif', nY], ['N', 'Tidak aktif', STK.length - nY], ['semua', 'Semua', STK.length]];
     const bar = base.length ? '<div class="st-bar" aria-hidden="true">' + K.map(k => cnt(k) ? '<i class="k-' + k + '" style="flex-grow:' + cnt(k) + '"></i>' : '').join('') + '</div>' : '';
     return '<section class="card st-top"><div class="st-seg" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + ' <small>' + x[2] + '</small></button>').join('') + '</div>' + slicerHtml() +
-      '<p class="st-big"><b>' + (cnt('kosong') + cnt('kritis')) + '</b><span>dari ' + base.length + ' PLU perlu dijaga<small>Stok DT habis atau cukup di bawah 3 minggu. Jual rata-rata ' + rentang(DATA.jualPeriode) + ', semua toko.</small></span></p>' + bar +
-      '<div class="st-sum" role="group" aria-label="Saring daftar PLU menurut kondisi stok">' + K.map(k => '<button type="button" class="k-' + k + '" data-sk="' + k + '" aria-pressed="' + (S.sk === k) + '"><i class="st-dot"></i><span>' + KAT_ST[k] + '</span><b>' + cnt(k) + '</b></button>').join('') + '</div>' + ingat() + (pusat ? itemCard() : '') + '</section>' +
+      '<p class="st-big"><b>' + (cnt('kosong') + cnt('kritis')) + '</b><span>dari ' + base.length + ' PLU perlu dijaga<small>' + (DATA.intransit ? 'Stok DT + intransit dihitung' : 'Stok DT') + ' habis atau cukup di bawah 3 minggu. Jual rata-rata ' + rentang(DATA.jualPeriode) + ', semua toko.</small></span></p>' + bar +
+      '<div class="st-sum" role="group" aria-label="Saring daftar PLU menurut kondisi stok">' + K.map(k => '<button type="button" class="k-' + k + '" data-sk="' + k + '" aria-pressed="' + (S.sk === k) + '"><i class="st-dot"></i><span>' + KAT_ST[k] + '</span><b>' + cnt(k) + '</b></button>').join('') + '</div>' + ingat() + (pusat ? itemCard() : '') + '</section>' + itHtml() +
       ringkasHtml() +
       '<section class="card st-card" id="stCard" aria-label="Daftar PLU"><div class="st-h st-lh"><h2>Daftar PLU</h2><button type="button" class="btn plain sm ic" data-act="st-x">' + svg('down') + 'Excel</button>' +
       '<div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="stQ" type="search" autocomplete="off" placeholder="Cari barang, PLU, barcode" aria-label="Cari PLU" value="' + esc(S.sq) + '"></div></div>' +
@@ -662,8 +712,8 @@
   }
   function eksporStok() {
     const rows = stRows();
-    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Cukup (minggu)', 'Kondisi', 'Catatan']]
-      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.wc, KAT_ST[r.kat], r.alasan])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 10, 14, 26]]]);
+    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Intransit ctn', 'Cukup (minggu)', 'Cukup stok saja (minggu)', 'Kondisi', 'Catatan']]
+      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.itCtn || 0, r.wc, r.wcStok, KAT_ST[r.kat], r.alasan])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 11, 10, 12, 14, 26]]]);
   }
   async function onItem(file) {
     S.msg.item = null; S.item = null;
@@ -975,11 +1025,13 @@
     'st-x': () => eksporStok(),
     'st-reset': () => { S.sbu.clear(); S.scat.clear(); S.sbr.clear(); render(); },
     'bk-salin': () => salin(bkFuTxt()),
+    'it-x': () => { S.it = null; S.msg.it = null; render(); },
+    'it-ok': () => { const m = S.it; save('it', () => post('simpanIntransit', { rows: m.rows }), 'Intransit disimpan (' + m.rows.length + ' baris)'); },
     'em-salin': () => emSalin(), 'em-x': () => emExcel(),
     'po-go': (no) => { location.replace('po-idm.html' + location.search + '#po=' + encodeURIComponent(no)); },
     'hrg-ok': () => { const m = S.hrg; save('hrg', () => post('simpanHargaIdm', { tanggal: m.tanggal, rows: m.rows }), 'Harga DT disimpan (' + m.rows.length + ' baris)'); },
   };
-  const PICK = { poZipBtn: 'poZip', poBkBtn: 'poBkF', poMapBtn: 'poMapF', poHrgBtn: 'poHrgF', poItemBtn: 'poItemF' };
+  const PICK = { poZipBtn: 'poZip', poBkBtn: 'poBkF', poMapBtn: 'poMapF', poHrgBtn: 'poHrgF', poItemBtn: 'poItemF', poItBtn: 'poItF' };
   document.addEventListener('click', e => {
     const t = e.target && e.target.closest ? e.target : null; if (!t) return;
     const pk = t.closest('button[id]'); if (pk && PICK[pk.id]) { const i = $(PICK[pk.id]); i.value = ''; i.click(); return; }
@@ -1001,7 +1053,7 @@
     const card = t.closest('.po-card'); if (card && !t.closest('.po-det')) { toggle(card); return; }
     $('syncPop').hidden = true;
   });
-  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.sl; if (k && e.target.classList.contains('po-sl')) S.sl[k] = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.id === 'itSl') S.itOpen = e.target.open; const k = e.target.dataset && e.target.dataset.sl; if (k && e.target.classList.contains('po-sl')) S.sl[k] = e.target.open; }, true);
   document.addEventListener('input', e => {
     if (e.target.id === 'poQ') { S.q = e.target.value; S.more = 60; renderList(); }
     else if (e.target.id === 'stQ') { S.sq = e.target.value; S.go = {}; renderStok(); }
@@ -1026,6 +1078,8 @@
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);
     else if (id === 'poHrgF' && e.target.files[0]) onMaster('hrg', e.target.files[0]);
     else if (id === 'poItemF' && e.target.files[0]) onItem(e.target.files[0]);
+    else if (id === 'poItF' && e.target.files[0]) onIntransit(e.target.files[0]);
+    else if (e.target.classList && e.target.classList.contains('it-ck')) itTandai(e.target.value, e.target.checked);
     else if (e.target.classList && e.target.classList.contains('bk-ck')) { const v = e.target.value; S.em[v] = e.target.checked; emRender(); const n = document.querySelector('.bk-ck[value="' + v + '"]'); if (n) n.focus({ preventScroll: true }); }
     else if (id === 'poItemSel') { itemParse(e.target.value); render(); const n = $('poItemSel'); if (n) n.focus(); }
     else if (id === 'umAll') { const xs = unmapped(); if (e.target.checked) xs.forEach(x => S.um.add(x.plu)); else S.um.clear(); render(); const n = $('umAll'); if (n) n.focus(); }

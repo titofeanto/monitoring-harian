@@ -7,7 +7,8 @@ import { PAGES, state } from './browser.fuzz.mjs';
 const env = setup();
 const server = new Proxy({}, { get: (_, k) => env.server[k] }), browser = new Proxy({}, { get: (_, k) => env.browser[k] });
 // Tombol Segarkan ditekan berulang (plan 025)
-const dataReqs = (sc) => server.log.filter(l => l.sc === sc && /(^|&)code=/.test(l.q)).length;
+// view=foto = server foto terpisah (kartu Foto toko di bawah AVA), bukan permintaan data halaman
+const dataReqs = (sc) => server.log.filter(l => l.sc === sc && /(^|&)code=/.test(l.q) && !/(^|&)view=foto(&|$)/.test(l.q)).length;
 const LOGIN_PAGES = PAGES.filter(p => p.id !== 'index-pusat');
 
 for (const def of LOGIN_PAGES) {

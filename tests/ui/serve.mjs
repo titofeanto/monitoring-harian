@@ -11,6 +11,7 @@ const PORT = 8780;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
 const STUB = `<script>
+Object.defineProperty(window, 'APP_CONFIG', { configurable: true, get() { return this.__cfg; }, set(v) { this.__cfg = Object.assign(v, { FOTO_URL: v.FOTO_URL || 'https://script.google.com/macros/s/TEST/exec' }); } });
 window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message))); window.addEventListener('unhandledrejection', e => window.__errs.push('promise: ' + (e.reason && e.reason.message || e.reason))); { const ce = console.error; console.error = function () { window.__errs.push(Array.prototype.join.call(arguments, ' ')); return ce.apply(console, arguments); }; }
 localStorage.setItem('mh_code', 'demo'); localStorage.removeItem('mh_gs_cache'); localStorage.removeItem('mh_gs_tab');
 const FX = '/tests/ui/fixtures/' + (new URLSearchParams(location.search).get('fx') || 'gs-live') + '.json';

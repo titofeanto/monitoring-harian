@@ -241,5 +241,58 @@
     return { rows, dilewati };
   }
 
-  window.MHPoParse = { parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos, parseItemAktif };
+  /* Tanggal sel Excel: nomor seri (raw), Date, atau teks YYYY-MM-DD / DD/MM/YYYY -> YYYY-MM-DD. */
+  function xlTgl(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' && isFinite(v) && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+    if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+    const t = String(v).trim(), a = /^(\d{4})-(\d{2})-(\d{2})/.exec(t), b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
+    if (a) return a[1] + '-' + a[2] + '-' + a[3];
+    if (b) return b[3] + '-' + b[2].padStart(2, '0') + '-' + b[1].padStart(2, '0');
+    return '';
+  }
+  /*
+   * File intransit Unilever (Detention Dry): sheet "SKU DET & IT" = baris per shipment x material, Total = karton.
+   * Sheet "DET & IT" (opsional) = satu baris per shipment, memberi ETA dan rencana bongkar (Feedback CFS).
+   * Hanya baris Ship-to party = dtKode yang diambil. dtLain = jumlah baris distributor lain (dilewati).
+   */
+  function parseIntransit(sheets, dtKode) {
+    sheets = sheets || {};
+    const nama = Object.keys(sheets), cari = t => nama.find(n => normH(n) === t);
+    const skuN = cari('sku det & it');
+    if (!skuN) throw new Error('Sheet "SKU DET & IT" tidak ditemukan. Pastikan file intransit Detention Dry.');
+    const aoa = sheets[skuN] || [];
+    let hi = -1;
+    for (let i = 0; i < Math.min(10, aoa.length); i++) { const ns = (aoa[i] || []).map(normH); if (ns.includes('shipment number') && ns.includes('material')) { hi = i; break; } }
+    if (hi < 0) throw new Error('Header Shipment Number dan Material tidak ditemukan di sheet "' + skuN + '".');
+    const ix = colIndex(aoa[hi]), need = ['ship-to party', 'shipment number', 'material', 'total'], miss = need.filter(k => !(k in ix));
+    if (miss.length) throw new Error(miss.map(k => 'Kolom "' + k + '" tidak ditemukan di sheet "' + skuN + '".').join(' '));
+    const info = {}, detN = cari('det & it');
+    if (detN) {
+      const d = sheets[detN] || [];
+      let dh = -1;
+      for (let i = 0; i < Math.min(10, d.length); i++) { if ((d[i] || []).map(normH).includes('shipment')) { dh = i; break; } }
+      if (dh >= 0) {
+        const dx = colIndex(d[dh]);
+        for (let i = dh + 1; i < d.length; i++) {
+          const r = d[i] || [], no = idStr(r[dx.shipment]);
+          if (no && !info[no]) info[no] = { eta: xlTgl(r[dx.eta]), rencana: String(r[dx['feedback cfs']] == null ? '' : r[dx['feedback cfs']]).trim().slice(0, 80) };
+        }
+      }
+    }
+    const dt = String(dtKode || '').trim(), rows = [];
+    let total = 0, dtLain = 0;
+    for (let i = hi + 1; i < aoa.length; i++) {
+      const r = aoa[i] || [], no = idStr(r[ix['shipment number']]), mat = idStr(r[ix.material]);
+      if (!no || !mat) continue;
+      total++;
+      if (idStr(r[ix['ship-to party']]) !== dt) { dtLain++; continue; }
+      const q = +r[ix.total], x = info[no] || {};
+      rows.push({ shipment: no, status: String(r[ix['status shipment']] == null ? '' : r[ix['status shipment']]).trim(), tgl_kirim: xlTgl(r[ix['act. gds mvmnt date']]),
+        eta: x.eta || '', rencana: x.rencana || '', material: mat, deskripsi: String(r[ix['material description']] == null ? '' : r[ix['material description']]).trim(), qty_ctn: isFinite(q) && q > 0 ? q : 0 });
+    }
+    return { rows, total, dtLain };
+  }
+
+  window.MHPoParse = { parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos, parseItemAktif, parseIntransit, xlTgl };
 })();

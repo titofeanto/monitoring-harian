@@ -250,8 +250,10 @@ test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { ski
     assert.equal((h.match(/<div class="bt-c/g) || []).length, 12);
     assert.equal((h.match(/<div class="bt-c over"/g) || []).length, 3, 'W39, W42, W46 di atas 5'); assert.match(text(h), /3 dari 12 minggu di atas target/);
     assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /4 barkos W47/);
-    const seg = /<section class="card st-rk bk-seg"[\s\S]*?<\/section>/.exec(h);
-    assert.ok(seg, 'kartu Segera penuhi'); assert.match(seg[0], /data-act="po-go" data-no="RHBQ90002"/);
+    const seg = /<section class="card po-fold bk-seg"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(seg, 'kartu Segera penuhi');
+    assert.match(seg[0], /class="po-fh" data-fold="seg-barkos" aria-expanded="true"/, 'bisa dilipat, bawaan terbuka');
+    assert.match(text(seg[0]), /Fokus barkos target 5 SKU: W47 4 SKU ?, sesuai target/); assert.match(seg[0], /data-act="po-go" data-no="RHBQ90002"/);
     assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
     assert.match(seg[0], /data-act="bk-salin"/);
   } finally { srv.close(); }
@@ -281,10 +283,28 @@ test('Barkos menyambung PO: email pengajuan (AAM / HO), centang; PO Monitoring m
     h = await dom(8863, U + click('[data-emk="ho"]')); assert.match(text(h), /Yth\. Bapak\/Ibu HO dan MD IDM/);
     h = await dom(8863, U + click('.bk-ck')); em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0]; assert.match(text(em), /Salin email \(0 SKU\)/); assert.match(em, /data-act="em-salin" disabled/);
     h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok');
-    assert.match(text(h), /1 SKU barkos W47 ada di 1 PO aktif dan stok DT ready/); assert.match(h, /<span class="tag r">1 barkos<\/span>/);
+    assert.match(text(h), /1 SKU ada di 1 PO aktif dan stok DT ready/); assert.match(h, /<span class="tag r">1 barkos<\/span>/);
     h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok' + click('[data-f="barkos"]')); assert.equal(cards(h), 1);
     h = await dom(8863, U + click('[data-act="po-go"]'), 12000);
     assert.match(h, /data-hal="po"/); assert.match(h, /class="rk po-card open" data-no="RHBQ90002"/); assert.match(text(h), /Barkos W47, stok ready, berulang 3×/);
     assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
+
+test('Intransit: kartu dan slicer shipment, Tunggu intransit di Barkos, + ctn intransit di Stock', { skip }, async () => {
+  const srv = await startServer(8871, 'light');
+  try {
+    let h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it');
+    assert.ok(!/id="__errs"/.test(h));
+    const it = /<section class="card st-card it-card"[\s\S]*?<\/section>/.exec(h);
+    assert.ok(it, 'kartu intransit'); assert.match(text(it[0]), /1 dari 2 shipment dihitung, 6 ctn/);
+    assert.match(it[0], /class="it-ck" value="4500000001" checked/); assert.match(it[0], /class="it-ck" value="4500000002">/);
+    assert.match(it[0], /id="poItBtn"/);
+    assert.match(text(h), /Tunggu intransit/);
+    h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it' + click('[data-sg="b:tunggu_it"]'));
+    assert.match(text(h), /intransit 4 ctn, shipment 4500000001, ETA 24 Nov/);
+    h = await dom(8871, '/idm-stok.html?fx=dummy-poidm-it');
+    assert.ok(!/id="__errs"/.test(h));
+    assert.match(text(h), /\+ 2 ctn intransit/); assert.match(text(h), /stok saja 2,2/);
   } finally { srv.close(); }
 });

@@ -1789,3 +1789,70 @@ body[data-page="rank"] .rk.sel{box-shadow:inset 0 0 0 9999px var(--surface-2);ma
 .side-who b{font-size:14px;font-weight:600;color:var(--shell-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-who span{font-size:13px;font-weight:400;color:var(--shell-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-who span:empty{display:none}
+
+/* Foto Toko: daftar toko, dialog kirim dan cek. Datar, warna hanya untuk yang perlu tindakan (diulang) dan yang lolos. */
+#foTabs{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;margin:0 0 12px}
+.fo-top{display:grid;gap:12px;margin-bottom:12px}
+.fo-top .f{display:grid;gap:4px}
+.fo-top label,.fo-dlg label:not(.btn){font-size:12px;font-weight:500;color:var(--ink-2)}
+.fo-list{list-style:none;margin:0;padding:0;display:grid}
+.fo-list li{border-top:1px solid var(--line)}
+.fo-list li:first-child{border-top:0}
+.fo-i{display:grid;gap:8px;width:100%;padding:12px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;min-height:44px}
+.fo-i:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
+.fo-n{display:grid;gap:2px;min-width:0}
+.fo-n b{font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.fo-n small{font-size:13px;font-weight:400;color:var(--ink-2)}
+.fo-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fo-st span{display:grid;gap:2px;min-width:0}
+.fo-st em{font-style:normal;font-size:12px;color:var(--ink-3)}
+.fo-s{font-size:13px;font-weight:500;color:var(--ink-2)}
+.fo-s.ulang{color:var(--minus);font-weight:600}
+.fo-s.lolos{color:var(--ok)}
+.fo-s.belum,.fo-s.lama{color:var(--ink-3)}
+.fo-kosong{padding:16px 0;color:var(--ink-2);font-size:14px}
+@media (min-width:900px){
+  .fo-top{grid-template-columns:minmax(0,260px) minmax(0,1fr)}
+  .fo-i{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:16px}
+}
+dialog.fo-dlg{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:20px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);overflow:auto}
+dialog.fo-dlg::backdrop{background:rgba(0,0,0,.6)}
+.fo-dlg{display:none}
+dialog.fo-dlg[open]{display:grid;gap:12px}
+.fo-dh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.fo-dh h2{margin:0;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.fo-dh p{margin:2px 0 0;font-size:13px;color:var(--ink-2)}
+.fo-x{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:var(--r-s);background:transparent;color:var(--ink-2);font-size:24px;line-height:1;cursor:pointer}
+.fo-info{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0;font-size:14px;color:var(--ink-2)}
+.fo-alasan{margin:0;padding:12px;border-radius:var(--r-s);background:var(--minus-bg);color:var(--minus);font-size:14px}
+.fo-hint{margin:0;font-size:13px;color:var(--ink-3)}
+.fo-prev{border-radius:var(--r-s);background:var(--surface-2);overflow:hidden;min-height:48px;display:grid;place-items:center}
+.fo-prev[hidden]{display:none}
+.fo-prev img{display:block;width:100%;max-height:60dvh;object-fit:contain}
+.fo-act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fo-dlg textarea{min-height:72px;resize:vertical}
+.fo-dlg #foAlasanBox{display:grid;gap:8px}
+.fo-dlg #foAlasanBox[hidden]{display:none}
+.fo-top{margin-top:12px}
+.ava-foto{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px}
+.ava-foto[hidden]{display:none}
+.ava-foto h3{margin:0;font-size:14px;font-weight:600}
+.ava-foto ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ava-foto li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;font-size:14px}
+.ava-foto li span{color:var(--ink-2)}
+.ava-foto li b{font-weight:600;text-align:right}
+.ava-foto li small{grid-column:1/-1;font-size:12px;color:var(--ink-3)}
+.ava-foto a{font-size:14px;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+/* Segera penuhi bisa dilipat (fold). */
+.bk-seg .po-fb{padding-top:8px}
+.bk-seg-act{display:flex;justify-content:flex-end;margin-bottom:4px}
+
+/* Intransit: kartu, slicer shipment, keterangan di baris stok. Warna hanya untuk perhatian, jadi tunggu intransit netral. */
+.po .k-tunggu_it{--k:var(--ink-2)}
+.it-card{padding-bottom:16px}
+.it-card .st-h h2{margin:0}
+.it-card>.po-msg,.it-card>.po-res,.it-card>.it-sl{margin:0 20px}
+.it-card>.po-res{margin-bottom:12px}
+.it-sl .po-sl-b>.st-now{margin:0 0 8px}
+.st-s small,.st-w small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}

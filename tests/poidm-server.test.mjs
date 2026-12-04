@@ -387,3 +387,31 @@ test('hal=stok: omzet toko IDM per brand Januari s.d. bulan penuh terakhir, hier
   const a = o.rows.find(x => x[2] === 'MEREK A'), b = o.rows.find(x => x[2] === 'MEREK B');
   assert.equal(a[3], 1500, 'Des tahun lalu tidak dihitung'); assert.equal(b[3], 500);
 });
+
+test('intransit: simpan per DT, centang sudah masuk bersama, unggah ulang membersihkan centang lama', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const row = (shipment, material, qty_ctn, o = {}) => Object.assign({ shipment, status: 'In-Transit', tgl_kirim: '2026-11-20', eta: '2026-12-10', rencana: 'Plan Unload 10/12', material, deskripsi: 'BARANG DUMMY', qty_ctn }, o);
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).intransit, null);
+  assert.equal(post(ctx, { action: 'simpanIntransit', code: TMK, rows: [row('4500000001', '700001', 3)] }).error, 'forbidden');
+  assert.deepEqual(post(ctx, { action: 'simpanIntransit', code: SRG, rows: [row('4500000001', '700001', 3), row('4500000001', '700011', 2), row('4500000002', '700001', 5, { status: 'Detention at Port' })] }), { ok: true, rows: 3, shipments: 2 });
+  let it = get(ctx, { code: SRG, view: 'poidm' }).intransit;
+  assert.deepEqual(it.shipments.map(s => [s[0], s[1], s[5], s[6]]), [['4500000001', 'In-Transit', 5, false], ['4500000002', 'Detention at Port', 5, false]]);
+  assert.equal(it.shipments[0][3], '2026-12-10'); assert.equal(it.rows.length, 3);
+  assert.deepEqual(post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4500000002', masuk: true }), { ok: true });
+  assert.deepEqual(post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4500000002', masuk: true }), { ok: true });
+  assert.equal(tab(ds, 'INTRANSIT_MASUK').filter(r => r[0] === 'D02').length, 1, 'tidak dobel');
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).intransit.shipments[1][6], true);
+  assert.equal(post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4599999999', masuk: true }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4500000001', masuk: 'ya' }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4500000002', masuk: false }).ok, true);
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).intransit.shipments[1][6], false);
+  post(ctx, { action: 'tandaiIntransit', code: SRG, shipment: '4500000002', masuk: true });
+  assert.equal(post(ctx, { action: 'simpanIntransit', code: PUSAT, dt: 'D02', rows: [row('4500000003', '700001', 1)] }).ok, true);
+  it = get(ctx, { code: SRG, view: 'poidm' }).intransit;
+  assert.deepEqual(it.shipments.map(s => s[0]), ['4500000003']);
+  assert.equal(tab(ds, 'INTRANSIT_MASUK').filter(r => r[0] === 'D02').length, 0, 'centang shipment lama terhapus');
+  assert.equal(post(ctx, { action: 'simpanIntransit', code: SRG, rows: [row('x', '700001', 1)] }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'simpanIntransit', code: SRG, rows: [row('4500000001', '700001', -1)] }).error, 'bad_request');
+  assert.equal(post(ctx, { action: 'simpanIntransit', code: SRG, rows: Array.from({ length: 5001 }, () => row('4500000001', '700001', 1)) }).error, 'bad_request');
+  noCodes(tab(ds, 'INTRANSIT')); noCodes(tab(ds, 'INTRANSIT_MASUK'));
+});

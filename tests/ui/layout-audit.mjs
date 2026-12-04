@@ -25,9 +25,11 @@ export const PAGES = [
   { id: 'hadir-baris', url: '/kehadiran.html?fx=dummy-hadir&click=' + encodeURIComponent('[data-hd]') },
   { id: 'kat-buka', url: '/kategori.html?fx=dummy-kategori&click=' + encodeURIComponent('.kt-fd>summary|.rk-n') + '#bycat' },
   { id: 'hadir', url: '/kehadiran.html?fx=dummy-hadir' },
+  { id: 'foto', url: '/foto.html?fx=dummy-foto' },
+  { id: 'foto-dialog', url: '/foto.html?fx=dummy-foto&click=' + encodeURIComponent('[data-toko="T01"]') },
   { id: 'po-idm', url: '/po-idm.html?fx=dummy-poidm' },
-  { id: 'idm-stok', url: '/idm-stok.html?fx=dummy-poidm-stok' },
-  { id: 'idm-barkos', url: '/idm-barkos.html?fx=dummy-poidm-stok' },
+  { id: 'idm-stok', url: '/idm-stok.html?fx=dummy-poidm-it' },
+  { id: 'idm-barkos', url: '/idm-barkos.html?fx=dummy-poidm-it' },
   { id: 'admin', url: '/admin-status.html?fx=dummy-mh' },
 ];
 

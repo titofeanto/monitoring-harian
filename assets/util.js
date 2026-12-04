@@ -144,6 +144,7 @@
     banded: ['Toko mendapat nilai tambah, jadi order lebih mudah', 'SSV'],
     fop: ['Toko yang order tiap minggu membuat SSV tidak menumpuk di akhir bulan', 'SSV'],
     asrt: ['Makin banyak SKU di tiap toko, makin banyak norms dan SKU Fokus tercapai', 'Pasti Untung Pasti Laku dan SKU Fokus'],
+    foto: ['Foto pajangan dan banded yang rapi menolong toko lolos Perfect Store', 'BU Partnership'],
     bup: ['Toko dapat insentif kalau sewa pajangan (AOE) dan target OT tercapai, jadi toko ikut mendorong order', 'SSV'],
     tema: ['Tiap SKU tematik tercapai menambah insentif SKU bila syarat ECO terpenuhi', 'insentif SKU'],
   };

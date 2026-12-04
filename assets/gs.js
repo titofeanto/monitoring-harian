@@ -428,7 +428,18 @@
       const ada = st.filter(o => a[2].some(k => String(o[k]) === '0' || String(o[k]) === '1')), ok = ada.filter(o => a[2].every(k => String(o[k]) !== '0')).length;
       return ada.length ? `<li><div class="js-r"><span class="js-n"><b>${a[0]}</b><small>${a[1]}</small></span><span class="js-p">${ok} dari ${ada.length} toko</span><div class="tg-bar js-bar" aria-hidden="true"><i style="width:${(ok / ada.length * 100).toFixed(0)}%"></i></div></div></li>` : '';
     }).join('');
-    return rows ? `<div class="card st-top"><div class="st-h"><h2>AVA</h2><p>Tiga syarat Perfect Store, toko yang lengkap</p></div><ul class="js-list">${rows}</ul></div>` : '';
+    return rows ? `<div class="card st-top"><div class="st-h"><h2>AVA</h2><p>Tiga syarat Perfect Store, toko yang lengkap</p></div><ul class="js-list">${rows}</ul><div class="ava-foto" id="avaFoto" hidden></div></div>` : '';
+  }
+  /* Foto toko minggu ini, di samping angka AVA (tidak mengubah angkanya). Diambil dari server foto bila FOTO_URL terisi; gagal = diam. */
+  function isiFotoAva() {
+    const el = $('avaFoto'), base = (window.APP_CONFIG && window.APP_CONFIG.FOTO_URL) || '';
+    if (!el || !base || !CODE) return;
+    fetch(base + (base.includes('?') ? '&' : '?') + 'view=foto&code=' + encodeURIComponent(CODE) + (VIEW && VIEW !== 'all' && /^[\w-]+$/.test(VIEW) ? '&dt=' + encodeURIComponent(VIEW) : '')).then(r => r.ok ? r.json() : null).then(d => {
+      if (!d || d.mode !== 'foto' || !d.rekap || !$('avaFoto')) return;
+      const rows = (d.jenis || []).map(j => { const r0 = d.rekap[j.k] || {}, r = { toko: +r0.toko || 0, lolos: +r0.lolos || 0, menunggu: +r0.menunggu || 0, ulang: +r0.ulang || 0 }; return r.toko ? '<li><span>' + esc(j.label) + '</span><b>' + r.lolos + ' dari ' + r.toko + ' toko lolos</b><small>' + r.menunggu + ' menunggu cek' + (r.ulang ? ' · ' + r.ulang + ' diulang' : '') + '</small></li>' : ''; }).join('');
+      if (!rows) return;
+      const e2 = $('avaFoto'); e2.innerHTML = '<h3>Foto toko minggu ini</h3><ul>' + rows + '</ul><a href="foto.html">Buka Foto Toko</a>'; e2.hidden = false;
+    }).catch(() => { /* foto tidak wajib untuk halaman ini */ });
   }
 
   function renderPs(k) {
@@ -465,6 +476,7 @@
         sort: (a, b) => isPerfect(a) - isPerfect(b) || a.miss.length - b.miss.length || String(a.outlet_nama).localeCompare(b.outlet_nama),
         row: o => { const ok = isPerfect(o); return `<div class="rk"><div class="rk-h"><span class="si ${ok ? 'ok' : o.miss.length <= 1 ? 'warn' : 'neg'}">${svg(ok ? 'check' : o.miss.length <= 1 ? 'warn' : 'down')}</span><div class="it-i"><div class="nm">${esc(o.outlet_nama)}</div><div class="sk">${esc(o.dist_nama)} · ${esc(o.channel)}</div></div><span class="tag ${ok ? 'g' : 'a'}">${esc(o.status === 'NOT PERFECT' ? o.total_kpi : o.status)}</span></div><div class="rk-s five">${PS_PARTS.map(p => comp(o, p)).join('')}</div></div>`; },
       }) + '</div>';
+    isiFotoAva();
   }
 
   function renderBanded(kMinis, kSpm) {

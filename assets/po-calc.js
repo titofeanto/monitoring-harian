@@ -159,11 +159,46 @@
     return { po: out, stokTanggal: data.stokTanggal };
   }
 
+  /* ---------- Intransit ---------- */
+  // Shipment dihitung = belum di-uncheck (masuk=false). Material file = kode SKU DT; qty dalam karton.
+  function itHitung(data) {
+    const it = data.intransit; if (!it) return { ctn: {}, ship: {} };
+    const ok = {}, eta = {};
+    (it.shipments || []).forEach(s => { if (!s[6]) { ok[s[0]] = true; eta[s[0]] = s[3] || ''; } });
+    const ctn = {}, ship = {};
+    (it.rows || []).forEach(r => {
+      const no = String(r[0]), k = String(r[1]), q = +r[2] || 0;
+      if (!ok[no] || !(q > 0)) return;
+      ctn[k] = (ctn[k] || 0) + q;
+      const l = ship[k] = ship[k] || [];
+      if (!l.some(x => x.no === no)) l.push({ no, eta: eta[no] });
+    });
+    return { ctn, ship };
+  }
+  const itPeta = data => itHitung(data).ctn;
+  /* Berapa material intransit yang dikenal sebagai SKU DT (ada di stok atau pricelist). */
+  function itCocok(data) {
+    const kenal = {}; (data.stok || []).forEach(r => { kenal[String(r[0])] = true; }); (data.harga || []).forEach(r => { kenal[String(r[0])] = true; });
+    Object.keys(data.skuBc || {}).forEach(k => { kenal[k] = true; });
+    const mat = {}; ((data.intransit && data.intransit.rows) || []).forEach(r => { mat[String(r[1])] = true; });
+    const all = Object.keys(mat), cocok = all.filter(k => kenal[k]).length;
+    return { cocok, tidak: all.length - cocok };
+  }
+  /* Isi pcs per karton per SKU: stok DT dulu, lalu pricelist. */
+  function isiPerSku(data) {
+    const m = {};
+    (data.harga || []).forEach(r => { if (+r[2] > 0) m[String(r[0])] = +r[2]; });
+    (data.stok || []).forEach(r => { if (+r[4] > 0) m[String(r[0])] = +r[4]; });
+    return m;
+  }
+
   function barkosMatch(data, view) {
     const map = buildMap(data);
     const skuBc = data.skuBc || {};
     const isiBc = {};
     (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
+    const IT = itHitung(data), bcSkuB = {};
+    Object.keys(skuBc).forEach(k => { (bcSkuB[String(skuBc[k])] = bcSkuB[String(skuBc[k])] || []).push(k); });
     const ada = {}, rows = ((data.barkos && data.barkos.rows) || []).filter(r => has(ada, String(r.plu)) ? false : (ada[String(r.plu)] = true));   // PLU dobel di file dihitung sekali
     return rows.map(row => {
       if (has(map.nonUli, String(row.plu))) return Object.assign({}, row, { kategori: 'non_uli', po: [], poLalu: null, stokCtn: 0 });
@@ -190,8 +225,13 @@
       bcs.forEach(bc => { const s = map.stokBc[bc] || 0; pcs += s; if (isiBc[bc] > 0) { isiAda = true; ctn += Math.floor(s / isiBc[bc]); } });
       const ready = ctn >= 1 || (pcs > 0 && !isiAda);
       // PO ada + stok kebagian = penuhi; PO ada tanpa stok = po_kosong; tanpa PO + stok >= 1 karton = email (ajukan PO); sisanya stok_kosong
-      const kategori = po.length ? (po.some(x => x.dapat > 0) ? 'penuhi' : 'po_kosong') : ready ? 'email' : 'stok_kosong';
-      return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn });
+      let kategori = po.length ? (po.some(x => x.dapat > 0) ? 'penuhi' : 'po_kosong') : ready ? 'email' : 'stok_kosong';
+      // Intransit: barang di jalan untuk SKU barkos yang stoknya kosong atau terpakai PO lain -> tunggu intransit
+      let itCtn = 0; const itShip = [];
+      bcs.forEach(bc => (bcSkuB[bc] || []).forEach(k => { itCtn += IT.ctn[k] || 0; (IT.ship[k] || []).forEach(x => { if (!itShip.some(y => y.no === x.no)) itShip.push(x); }); }));
+      itShip.sort((a, b) => (a.eta || '9') < (b.eta || '9') ? -1 : 1);
+      if (itCtn > 0 && (kategori === 'stok_kosong' || kategori === 'po_kosong')) kategori = 'tunggu_it';
+      return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn, itCtn, itShip });
     });
   }
 
@@ -334,7 +374,7 @@
     Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
     const stokSku = {}, isiSku = {};
     (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
-    const hier = hierBaca(data);
+    const hier = hierBaca(data), IT = itPeta(data), isiK = isiPerSku(data);
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
       // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT
@@ -344,17 +384,22 @@
       bcs.forEach(bc => (bcSku[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
       let stokPcs = 0, jualMgg = 0, isi = 0;
       const h = hier(skus, deskripsi);
-      skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; });
+      let itCtn = 0, itPcs = 0;
+      skus.forEach(k => { stokPcs += stokSku[k] || 0; jualMgg += +jual[k] || 0; if (!isi && isiSku[k]) isi = isiSku[k]; if (IT[k] && isiK[k]) { itCtn += IT[k]; itPcs += IT[k] * isiK[k]; } });
       if (!isi) bcs.forEach(bc => (map.hargaBc[bc] || []).forEach(h => { if (!isi && +h.isi > 0) isi = +h.isi; }));
       const bcCocok = bcs.find(bc => bcSku[bc]) || bcs[0] || '';
       const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
         jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '',
-        bu: h.h[0], cat: h.h[1], brand: h.h[2], hierDari: h.dari };
+        bu: h.h[0], cat: h.h[1], brand: h.h[2], hierDari: h.dari, itCtn, itPcs, wcStok: null };
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
-      else if (!(jualMgg > 0)) r.alasan = stokPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
-      else if (stokPcs <= 0) { r.wc = 0; r.kat = 'kosong'; }
-      else { r.wc = Math.round(stokPcs / jualMgg * 10) / 10; r.kat = katWc(stokPcs / jualMgg); }
+      else if (!(jualMgg > 0)) r.alasan = stokPcs + itPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
+      else {
+        // WC dan kondisi dari stok DT + intransit dihitung; wcStok = stok DT saja
+        r.wcStok = Math.round(Math.max(0, stokPcs) / jualMgg * 10) / 10;
+        const tot = stokPcs + itPcs;
+        if (tot <= 0) { r.wc = 0; r.kat = 'kosong'; } else { r.wc = Math.round(tot / jualMgg * 10) / 10; r.kat = katWc(tot / jualMgg); }
+      }
       return r;
     });
     const ki = k => KAT_STOK.indexOf(k);
@@ -404,5 +449,5 @@
     return { minggu, ulang, target: BARKOS_TARGET, batasUlang: BARKOS_ULANG };
   }
 
-  window.MHPoCalc = { WC_BATAS, KAT_STOK, stokAktif, stokRingkas, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  window.MHPoCalc = { itPeta, itHitung, itCocok, WC_BATAS, KAT_STOK, stokAktif, stokRingkas, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

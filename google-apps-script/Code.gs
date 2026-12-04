@@ -417,6 +417,8 @@ function doPost(e) {
     if (body.action === 'simpanHargaIdm') return jsonOut(simpanHargaIdm_(body));
     if (body.action === 'simpanBarkos') return jsonOut(simpanBarkos_(body));
     if (body.action === 'simpanItemAktif') return jsonOut(simpanItemAktif_(body));
+    if (body.action === 'simpanIntransit') return jsonOut(simpanIntransit_(body));
+    if (body.action === 'tandaiIntransit') return jsonOut(tandaiIntransit_(body));
     if (body.action !== 'simpanHasil') return jsonOut({ error: 'unknown_action' });
 
     const target = resolveTarget_(String(body.code || '').trim(), String(body.dt || '').trim());
@@ -2394,7 +2396,7 @@ function katStok_(ss, mine, cat) {
 
 // ====== PO IDM ======
 // Halaman PO IDM (spec docs/superpowers/specs/2026-11-27-po-idm-design.md): skrip hanya menyimpan dan membaca, perhitungan di halaman.
-const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS', item: 'IDM_ITEM_AKTIF' };
+const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS', item: 'IDM_ITEM_AKTIF', it: 'INTRANSIT', itm: 'INTRANSIT_MASUK' };
 const PO_HEADERS = {
   PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
   PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
@@ -2404,7 +2406,10 @@ const PO_HEADERS = {
   PO_IDM_JENIS: ['no_po', 'dt_kode', 'jenis', 'oleh', 'pada'],
   BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
   IDM_ITEM_AKTIF: ['plu', 'deskripsi', 'status', 'frac', 'supplier', 'barcode', 'diunggah_pada', 'oleh'],
+  INTRANSIT: ['dt_kode', 'shipment', 'status', 'tgl_kirim', 'eta', 'rencana', 'material', 'deskripsi', 'qty_ctn', 'diunggah_pada', 'diunggah_oleh'],
+  INTRANSIT_MASUK: ['dt_kode', 'shipment', 'oleh', 'pada'],
 };
+const PO_MAX_IT = 5000;
 const PO_MAX_PO = 300, PO_MAX_LINES = 6000, PO_MAX_MAP = 20000, PO_MAX_BARKOS = 2000, PO_MAX_ITEM = 3000, PO_WINDOW_DAYS = 60, PO_BARKOS_HIST = 12;
 const PO_TZ = 'Asia/Jayapura';   // WIT: "hari ini" halaman PO IDM
 const PO_FORBIDDEN = 'Halaman ini belum tersedia untuk DT Anda.';
@@ -2526,9 +2531,10 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
     }
     jualPeriode = { dari: ym(dariAbs), sampai: sampai >= dariAbs ? ym(sampai) : '', tutup: ym(tutupAbs) };
   }
+  const intransit = intransitOf_(ss, sc.dt_kode, iso);
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   const out = { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode, intransit: intransit };
   if (hal === 'stok' && itemAktif.length) { try { Object.assign(out, idmRingkasData_(ss, reg, sc, tutupAbs)); } catch (err) { out.ringkasError = String(err); } }
   return out;
 }
@@ -2797,6 +2803,66 @@ function simpanItemAktif_(body) {
   lock.waitLock(30000);
   try { writeObjs_(SpreadsheetApp.getActiveSpreadsheet(), PO_TABS.item, PO_HEADERS.IDM_ITEM_AKTIF, out); } finally { lock.releaseLock(); }
   return { ok: true, rows: out.length };
+}
+
+/**
+ * Intransit DT (file Detention Dry, dibaca di halaman): { pada, shipments: [[no, status, tgl_kirim, eta, rencana, ctn, masuk]], rows: [[no, material, qty_ctn]] }.
+ * masuk = shipment sudah di-uncheck (barang dianggap sudah masuk stok, tidak dihitung). null bila belum ada unggahan.
+ */
+function intransitOf_(ss, dt, iso) {
+  const rows = readObjs_(ss, PO_TABS.it).filter(r => str_(r.dt_kode) === dt);
+  if (!rows.length) return null;
+  const masuk = Object.create(null);
+  readObjs_(ss, PO_TABS.itm).forEach(r => { if (str_(r.dt_kode) === dt) masuk[str_(r.shipment)] = true; });
+  const sh = Object.create(null), order = [];
+  let pada = '';
+  rows.forEach(r => {
+    const no = str_(r.shipment), q = poNum_(r.qty_ctn);
+    if (str_(r.diunggah_pada) > pada) pada = str_(r.diunggah_pada);
+    if (!sh[no]) { sh[no] = [no, str_(r.status), iso(r.tgl_kirim), iso(r.eta), str_(r.rencana), 0, !!masuk[no]]; order.push(no); }
+    sh[no][5] += q;
+  });
+  return { pada: pada, shipments: order.map(k => sh[k]), rows: rows.map(r => [str_(r.shipment), str_(r.material), poNum_(r.qty_ctn)]) };
+}
+/** Ganti intransit satu DT. Centang "sudah masuk" untuk shipment yang tidak ada lagi di file dihapus. */
+function simpanIntransit_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > PO_MAX_IT) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_IT + ').' };
+  const dt = a.scope.dt_kode, pada = poNow_(), oleh = poOleh_(a.me), out = [], ada = Object.create(null);
+  const tg = v => /^\d{4}-\d{2}-\d{2}$/.test(str_(v)) ? str_(v) : '';
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], no = r && str_(r.shipment).trim(), mat = r && str_(r.material).trim(), q = r && r.qty_ctn;
+    if (!r || typeof r !== 'object' || !/^\d{6,12}$/.test(no) || !/^\d{4,12}$/.test(mat) || typeof q !== 'number' || !isFinite(q) || q < 0)
+      return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid (shipment, material, qty karton).' };
+    ada[no] = true;
+    out.push([dt, no, poTxt_(r.status, 60), tg(r.tgl_kirim), tg(r.eta), poTxt_(r.rencana, 80), mat, poTxt_(r.deskripsi, 120), q, pada, oleh]);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    writeObjs_(ss, PO_TABS.it, PO_HEADERS.INTRANSIT, poRowsOf_(ss, PO_TABS.it).filter(r => str_(r[0]) !== dt).concat(out));
+    writeObjs_(ss, PO_TABS.itm, PO_HEADERS.INTRANSIT_MASUK, poRowsOf_(ss, PO_TABS.itm).filter(r => str_(r[0]) !== dt || ada[str_(r[1])]));
+  } finally { lock.releaseLock(); }
+  return { ok: true, rows: out.length, shipments: Object.keys(ada).length };
+}
+/** Centang bersama: masuk=true -> shipment tidak dihitung lagi (sudah masuk stok); false -> dihitung lagi. */
+function tandaiIntransit_(body) {
+  const a = poIdmAuth_(body, false); if (a.error) return a;
+  const dt = a.scope.dt_kode, no = str_(body.shipment).trim();
+  if (typeof body.masuk !== 'boolean') return { error: 'bad_request', message: 'masuk harus true atau false.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!readObjs_(ss, PO_TABS.it).some(r => str_(r.dt_kode) === dt && str_(r.shipment) === no)) return { error: 'bad_request', message: 'Shipment tidak ada di intransit DT ini.' };
+    const keep = poRowsOf_(ss, PO_TABS.itm).filter(r => !(str_(r[0]) === dt && str_(r[1]) === no));
+    if (body.masuk) keep.push([dt, no, poOleh_(a.me), poNow_()]);
+    writeObjs_(ss, PO_TABS.itm, PO_HEADERS.INTRANSIT_MASUK, keep);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
 }
 
 function simpanBarkos_(body) {
