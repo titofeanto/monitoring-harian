@@ -1,0 +1,61 @@
+// Halaman Penilaian 6P (fixture dummy-p6*): toko dan kategori, form menghitung SOS, tugas hanya untuk skor < 6, akun salesman hanya melihat, rekap pusat, tanpa gulir mendatar.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { startServer } from './serve.mjs';
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', skip = !fs.existsSync(CHROME);
+const PORT = 8935;
+async function dom(url, w = 1200) {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'p6-'));
+  try { return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${w},1400`, '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:' + PORT + url], { timeout: 90000, maxBuffer: 30e6 })).stdout; }
+  finally { fs.rmSync(prof, { recursive: true, force: true }); }
+}
+const k = s => '&click=' + encodeURIComponent(s);
+const sw = h => /data-sw="(\d+)\/(\d+)"/.exec(h).slice(1).map(Number);
+
+test('Supervisor: toko, kategori dengan skor, tugas terlambat, form SOS, tombol tugas', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]'));
+    assert.ok(!/id="__errs"/.test(h));
+    assert.match(h, /SUPER ANGGREK[\s\S]*2 dari 3 kategori · rata-rata 4,5/);
+    assert.match(h, /Tugas terlambat: 1/); assert.match(h, /data-ingat="a{64}"/);
+    assert.match(h, /Skin Cleansing<\/b><small>SOS 30 %, target 33 %[^<]*<\/small><\/span><span class="p6-skor kurang">3\/6/);
+    assert.match(h, /Toothbrush<\/b><small>Belum dinilai/);
+    assert.ok(!/NaN|undefined/.test(h.slice(h.indexOf('<main>'))));
+    const d = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="sabun"]'));
+    assert.match(d, /<dialog[^>]*id="p6Dlg"[^>]*open/);
+    assert.match(d, /SOS 30 %, target 33 %: <b class="p6-bad">tidak lolos/); assert.match(d, /Skor <b>3<\/b> dari 6/);
+    assert.match(d, /Buat tugas perombakan/); assert.match(d, /id="p6Simpan"/); assert.match(d, /Ambil foto rak \(wajib\)/);
+    const o = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="odol"]'));
+    assert.ok(!/Buat tugas perombakan/.test(o), 'skor 6 tanpa tugas');
+    const b = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="sikat"]|[data-p="product"][data-v="ya"]'));
+    assert.match(b, /Isi facing untuk menghitung SOS/); assert.match(b, /data-p="product" data-v="ya" aria-pressed="true"/);
+  } finally { srv.close(); }
+});
+test('akun salesman: lihat saja; pusat: rekap 7 hari', { skip }, async () => {
+  const srv = await startServer(PORT, 'dark');
+  try {
+    const h = await dom('/penilaian.html?fx=dummy-p6-dt' + k('[data-toko="T01"]|[data-kat="sabun"]'));
+    assert.match(h, /Hanya Supervisor yang menilai/); assert.ok(!/id="p6Simpan"|data-ingat|Buat tugas/.test(h));
+    assert.match(h, /data-kat="sikat" disabled/);
+    const p = await dom('/penilaian.html?fx=dummy-p6-pusat');
+    assert.match(p, /Rekap 7 hari/); assert.match(p, /Dikirim 16\.40/); assert.match(p, /Tidak wajib/); assert.match(p, /class="p6-bad">Belum kirim/);
+    assert.match(p, /1 tugas terlambat · 1 kendala terbuka/);
+  } finally { srv.close(); }
+});
+test('tanpa gulir mendatar 820 dan 1280', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try { for (const w of [820, 1280]) { const r = sw(await dom('/penilaian.html?fx=dummy-p6&probe=1' + k('[data-toko="T01"]'), w)); assert.ok(r[0] <= r[1], w + ': ' + r); } } finally { srv.close(); }
+});
+test('XSS: nama toko, kategori, penerima, catatan dari server tidak menjadi HTML', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    for (const u of ['/penilaian.html?fx=dummy-p6-xss' + k('[data-toko="T01"]|[data-kat="sabun"]'), '/tugas.html?fx=dummy-tugas-xss&t=' + 'a'.repeat(64)]) {
+      const h = await dom(u), m = h.slice(h.indexOf('<main'));
+      assert.ok(!/<img src="x"/.test(m), u); assert.match(m, /&lt;img src=x onerror=alert\(1\)&gt;/, u);
+    }
+  } finally { srv.close(); }
+});

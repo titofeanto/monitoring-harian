@@ -2,7 +2,7 @@
    Server: proyek Apps Script foto (APP_CONFIG.FOTO_URL), terpisah dari server data. Satu foto terbaru per toko per jenis. */
 (function () {
   const LS_CODE = 'mh_code', LS_NAMA = 'mh_foto_nama', LS_Q = 'mh_foto_q', CACHE_KEY = 'mh_foto_cache';
-  const MAX_SISI = 1280, MAX_Q = 4;
+  const MAX_Q = 4;
   const $ = id => document.getElementById(id);
   const esc = window.MHUtil.esc, C = window.MHFotoCalc;
   const BLS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -58,21 +58,7 @@
   }
 
   /* ---- foto: kecilkan di HP ---- */
-  async function kecilkan(file) {
-    let bmp;
-    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-    catch (e) { bmp = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('Foto tidak terbaca.')); }; im.src = u; }); }
-    const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight, d = C.fitSize(w0, h0, MAX_SISI);
-    if (!d.w) throw new Error('Foto tidak terbaca.');
-    const cv = document.createElement('canvas'); cv.width = d.w; cv.height = d.h;
-    cv.getContext('2d').drawImage(bmp, 0, 0, d.w, d.h);
-    if (bmp.close) bmp.close();
-    for (const q of [0.72, 0.55, 0.4]) {
-      const url = cv.toDataURL('image/jpeg', q);
-      if (url.length * 0.75 < 600 * 1024) return url;
-    }
-    throw new Error('Foto terlalu besar. Ambil ulang dari jarak yang sama.');
-  }
+  const kecilkan = f => window.MHKecil.kecilkan(f);   // assets/kecilkan.js
 
   /* ---- tampilan ---- */
   const chipState = s => '<span class="fo-s ' + s + '">' + esc(C.LABEL[s]) + '</span>';

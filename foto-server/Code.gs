@@ -20,6 +20,7 @@
  *   GET  ?view=fotoimg&code=<kode>&toko=<id>&jenis=<j>[&dt=]  -> {data: "data:image/jpeg;base64,..."}
  *   POST {action:'unggahFoto', code, dt?, toko, jenis, salesman, foto:'data:image/jpeg;base64,...'}
  *   POST {action:'nilaiFoto', code, dt?, toko, jenis, file_id, hasil:'lolos'|'ulang', alasan?}   (spv / pusat saja)
+ *   Penilaian 6P, tugas, laporan: lihat P6.gs.
  *
  * Jalankan SEKALI dari editor setelah push: izinkan() untuk menyetujui izin Drive, lalu cekPengaturan().
  */
@@ -33,11 +34,15 @@ const MAX_NAMA = 40, MAX_ALASAN = 140;
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {}, code = String(p.code || '').trim();
+    if (p.view === 'tugas') return jsonOut_(respondTugas_(p.t));   // link tugas: tanpa kode akses, hanya token
+    if (p.view === 'tugasimg') return jsonOut_(respondTugasImg_(p.t, String(p.jenis || '')));
     if (!code) return jsonOut_({ error: 'missing_code' });
     const reg = readReg_(), me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut_({ error: 'invalid_code' }); }
     const sc = scopeDt_(me, reg, String(p.dt || '').trim());
     if (sc.error) return jsonMe_(me, sc);
+    if (p.view === 'p6') return jsonMe_(me, respondP6_(me, sc, reg, String(p.tgl || '')));
+    if (p.view === 'p6img') return jsonMe_(me, respondP6Img_(sc, p.file));
     if (p.view === 'foto') return jsonMe_(me, respondFoto_(me, sc, reg));
     if (p.view === 'fotoimg') return jsonMe_(me, respondFotoImg_(sc, String(p.toko || ''), String(p.jenis || '')));
     return jsonOut_({ error: 'unknown_view' });
@@ -51,6 +56,10 @@ function doPost(e) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonOut_({ error: 'bad_request', message: 'Body harus objek JSON.' });
     if (body.action === 'unggahFoto') return jsonOut_(unggahFoto_(body));
     if (body.action === 'nilaiFoto') return jsonOut_(nilaiFoto_(body));
+    if (body.action === 'simpanPenilaian') return jsonOut_(simpanPenilaian_(body));
+    if (body.action === 'buatTugas') return jsonOut_(buatTugas_(body));
+    if (body.action === 'unggahTugas') return jsonOut_(unggahTugas_(body));
+    if (body.action === 'kirimLaporan') return jsonOut_(kirimLaporan_(body));
     return jsonOut_({ error: 'unknown_action' });
   } catch (err) { return jsonOut_({ error: 'server_error', message: String(err) }); }
 }
@@ -138,9 +147,11 @@ function pusat_() {
 function fotoSheet_() {
   const ss = pusat_();
   let sh = ss.getSheetByName(FOTO_TAB);
-  if (!sh) { sh = ss.insertSheet(FOTO_TAB); sh.getRange(1, 1, 1, FOTO_HEAD.length).setValues([FOTO_HEAD]); }
+  if (!sh) { sh = ss.insertSheet(FOTO_TAB); jadiTeks_(sh); sh.getRange(1, 1, 1, FOTO_HEAD.length).setValues([FOTO_HEAD]); }
   return sh;
 }
+/** Semua sel jadi teks: id toko SBA 18 digit dan tanggal tidak diubah Sheets menjadi angka atau Date. */
+function jadiTeks_(sh) { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@'); }
 /** Semua baris foto sebagai objek, dengan nomor baris Sheet (r) untuk pembaruan. */
 function fotoRows_(sh) {
   const v = sh.getDataRange().getValues();

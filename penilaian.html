@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="application-name" content="Jendela Jasper">
+<meta name="description" content="Monitoring Pencapaian Sales Harian">
+<meta property="og:title" content="Penilaian 6P · Jendela Jasper">
+<meta property="og:description" content="Monitoring Pencapaian Sales Harian">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0F0F10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/brand/favicon-16.png?v=35">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png?v=35">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/brand/favicon-48.png?v=35">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/brand/apple-touch-icon-180.png?v=35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jendela Jasper">
+<title>Penilaian 6P · Jendela Jasper</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/style.css?v=202612062100">
+<script src="assets/boot.js?v=202611031000"></script>
+</head>
+<body data-page="p6" class="jj">
+
+<div class="boot" id="bootBox" role="status">
+  <div>
+    <p id="bootMsg">Memuat data…</p>
+    <div id="bootProg">
+      <div class="bar"><i id="bootBar"></i></div>
+      <div id="bootEta" class="muted" style="font-size:12px;margin-top:8px"></div>
+    </div>
+    <div id="bootActions" hidden style="margin-top:14px;display:grid;gap:8px">
+      <button type="button" class="btn" id="bootRetry">Coba lagi</button>
+      <button type="button" class="btn plain" id="bootOther">Pakai kode lain</button>
+    </div>
+  </div>
+</div>
+
+<div class="login-wrap" id="loginScreen">
+  <div class="lg-brand">
+    <h1 class="lg-name"><img class="lg-logo" src="assets/brand/grafit-2026/jj-horizontal-gelap-transparan.svg?v=1" width="1122" height="200" alt="Jendela Jasper"></h1>
+    <p class="lg-tag" data-app-tagline>Monitoring Pencapaian Sales Harian</p>
+  </div>
+  <div class="lg-main">
+    <form id="loginForm" class="lg-form" novalidate>
+      <h2 class="lg-title">Penilaian 6P</h2>
+      <div class="lg-field">
+        <label for="codeInput">Kode akses</label>
+        <div class="lg-input">
+          <input type="password" id="codeInput" name="kode" autocomplete="current-password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="loginErr">
+          <button type="button" class="lg-eye" id="codeToggle" aria-controls="codeInput" aria-pressed="false">Tampilkan</button>
+        </div>
+        <p class="lg-err" id="loginErr" role="alert"></p>
+      </div>
+      <button type="submit" class="lg-submit" id="loginBtn">Masuk</button>
+      <p class="lg-help">Kode dari Deputy Account Manager atau pimpinan DT Anda.</p>
+    </form>
+    <div data-install hidden></div>
+  </div>
+</div>
+
+<div id="appScreen" hidden>
+  <nav id="tabsNav"></nav>
+  <header class="top">
+    <button type="button" class="menu-btn" id="menuBtn" aria-label="Buka menu" aria-expanded="false" aria-controls="tabsNav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="top-t"><h1 class="top-h" id="greetBig">Penilaian 6P</h1><div class="top-s"><span id="csUpdated"></span><span id="csSub"></span></div></div>
+    <div class="sync-wrap"><span class="sync ok" id="sync"><i></i><span>Terbaru</span></span><button class="sync-info" id="syncInfo" type="button" aria-label="Arti warna status data">i</button></div>
+    <div class="sync-pop" id="syncPop" hidden></div>
+    <button class="hdr-btn" id="refreshBtn" type="button" aria-label="Muat ulang data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>
+  </header>
+  <div class="banner" id="csBanner" hidden style="margin:12px 16px 0"></div>
+
+  
+  <main>
+    <div class="sec" id="dtSec" hidden><div class="chips" id="dtChips" role="group" aria-label="Pilih DT"></div></div>
+    <section class="card st-top" id="p6Telat" aria-label="Tugas terlambat" hidden></section>
+    <section class="card st-top" id="p6Toko" aria-label="Penilaian hari ini"></section>
+    <section class="card st-top" id="p6Kat" aria-label="Kategori" hidden></section>
+    <section class="card st-top" id="p6Tugas" aria-label="Tugas"></section>
+    <section class="card st-top" id="p6Rekap" aria-label="Rekap 7 hari" hidden></section>
+    <details class="card st-top p6-sop"><summary>SOP harian</summary>
+      <ol>
+        <li><b>Pagi:</b> cek Monitoring Harian dan Laporan kemarin, briefing salesman soal SKU Fokus dan toko hari ini.</li>
+        <li><b>Di toko:</b> coaching salesman, lalu nilai 6P untuk tiap kategori dengan foto rak (wajib). Hitung facing Unilever dan total facing untuk Placement.</li>
+        <li><b>Kategori di bawah 6:</b> catat kendala, lalu buat tugas ke salesman atau SBA. Batas 24 jam.</li>
+        <li><b>Sore, paling lambat 17.00 WIT:</b> buka Monitoring Harian &gt; Laporan, pilih Supervisor, bagikan gambar ke WA.</li>
+        <li><b>Tugas terlambat:</b> salin pengingat dan teruskan ke penerima.</li>
+      </ol>
+      <p class="fo-hint">Wajib Senin sampai Sabtu. Minggu dan hari libur tidak wajib.</p>
+    </details>
+  </main>
+</div>
+
+<dialog class="fo-dlg p6-dlg" id="p6Dlg" aria-labelledby="p6DlgT"></dialog>
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/config.js?v=202612062100"></script>
+<script src="assets/pwa.js?v=1"></script>
+<script src="assets/util.js?v=202612062100"></script>
+<script src="assets/status-banner.js?v=3"></script>
+<script src="assets/fresh.js?v=202611191600"></script>
+<script src="assets/nav.js?v=202612062100"></script>
+<script src="assets/p6-calc.js?v=202612062100"></script>
+<script src="assets/kecilkan.js?v=202612062100"></script>
+<script src="assets/p6.js?v=202612062100"></script>
+</body>
+</html>

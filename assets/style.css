@@ -1875,3 +1875,58 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .po-it li>div{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-variant-numeric:tabular-nums}
 .po-it li b{font-weight:500}
 .po-it li em{display:block;font-size:12px;font-style:normal;color:var(--amb-ink,var(--amb))}
+
+/* Laporan Sore */
+.lap-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px} .lap-act .btn{min-height:44px}
+.lap-img{display:block;width:100%;max-width:540px;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:var(--r-s)}
+.lap-txt{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--mono);color:var(--ink-2);margin:8px 0 0}
+#p-lap .chips{margin-top:12px} .lap-isi{margin-top:12px}
+
+/* Penilaian 6P dan halaman tugas */
+.p6-kat{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.p6-toko{gap:4px;padding-left:8px;padding-right:8px;border-radius:var(--r-s)}
+.p6-toko[aria-pressed="true"]{background:var(--surface-2)}
+.p6-pr{font-size:13px;color:var(--ink-2)}
+@media (min-width:600px){.p6-toko{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px} .p6-pr{text-align:right}}
+.p6-kat:disabled{cursor:default;opacity:.6}
+.p6-skor{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;min-width:40px;text-align:right}
+.p6-skor.kurang,.p6-bad{color:var(--minus)}
+.p6-row{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:8px;padding:12px 0}
+@media (min-width:600px){.p6-row{grid-template-columns:minmax(0,1fr) auto auto;justify-items:stretch;align-items:center;gap:12px}}
+.p6-row .btn.sm{min-height:44px;padding:0 16px}
+.p6-st{font-size:13px;font-weight:500;color:var(--ink-2)}
+.p6-st.terlambat{color:var(--minus);font-weight:600}
+.p6-st.selesai{color:var(--ok)}
+.p6-p{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,180px);align-items:center;gap:12px}
+.p6-p>span{font-size:14px;font-weight:600}
+.p6-p .st-seg.two{margin:0}
+.p6-pl{grid-template-columns:1fr}
+.p6-fc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.p6-fc label{display:grid;gap:4px}
+.p6-fc input{min-height:44px;font-variant-numeric:tabular-nums}
+.p6-sos{margin:0;font-size:14px;color:var(--ink-2)} .p6-sos b{font-weight:600;color:var(--ok)} .p6-sos b.p6-bad{color:var(--minus)}
+.p6-total{margin:4px 0 0;font-size:14px} .p6-total b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.p6-dlg select,.p6-dlg input[type="text"],.p6-dlg input[type="number"],.p6-dlg textarea{min-height:44px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink)}
+.p6-dlg textarea{min-height:72px}
+.p6-foto{display:flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer}
+.p6-tg{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.p6-tg h3{margin:0;font-size:15px;font-weight:600}
+.p6-rk{display:grid;gap:4px;padding-top:12px} .p6-rk+.p6-rk{border-top:1px solid var(--line);margin-top:12px}
+.p6-rk h3{margin:0;font-size:15px;font-weight:600}
+.p6-rkr{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:8px;padding:8px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.p6-rkr span:last-child{color:var(--ink-2);text-align:right}
+.p6-sop summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.p6-sop ol{margin:8px 0;padding-left:20px;display:grid;gap:8px;font-size:14px;color:var(--ink-2)} .p6-sop b{color:var(--ink);font-weight:600}
+.tg-wrap{max-width:560px;margin:0 auto;padding:16px;display:grid;gap:12px}
+.tg-slot{display:grid;gap:8px}
+.tg-slot h3{margin:0;font-size:15px;font-weight:600}
+.tg-slot img{display:block;width:100%;max-height:50dvh;object-fit:contain;border-radius:var(--r-s);background:var(--surface-2)}
+.tg-info{display:grid;gap:4px;margin:0;font-size:14px;color:var(--ink-2)} .tg-info b{color:var(--ink);font-weight:600}
+.tg-wrap picture{display:block} .tg-logo{width:min(220px,60vw);margin:8px auto 4px}
+.tg-h{margin:0 0 12px;font-size:20px;font-weight:600}
+.tg-slot h2{margin:0;font-size:16px;font-weight:600}
+.tg-info{display:grid;gap:8px;margin:0}
+.tg-info div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;font-size:14px}
+.tg-info dt{color:var(--ink-2)} .tg-info dd{margin:0;overflow-wrap:anywhere} .tg-info b{font-weight:600}
+.tg-slot .btn{display:flex;align-items:center;justify-content:center;min-height:48px;cursor:pointer}
+.tg-slot .btn.is-off{opacity:.5;pointer-events:none}

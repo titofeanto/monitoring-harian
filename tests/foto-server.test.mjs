@@ -21,7 +21,8 @@ function setup({ storeCode = 200, now = '2026-12-02T09:00:00' } = {}) {
   const sheet = name => ({
     getDataRange: () => ({ getValues: () => tabs[name].map(r => [...r]) }),
     appendRow: r => { tabs[name].push([...r]); },
-    getRange: (r, c, nr, nc) => ({ setValues: v => { v.forEach((row, i) => { tabs[name][r - 1 + i] = tabs[name][r - 1 + i] || []; row.forEach((x, j) => { tabs[name][r - 1 + i][c - 1 + j] = x; }); }); } }),
+    getMaxRows: () => 1000, getMaxColumns: () => 26,
+    getRange: (r, c, nr, nc) => ({ setNumberFormat() {}, setValues: v => { v.forEach((row, i) => { tabs[name][r - 1 + i] = tabs[name][r - 1 + i] || []; row.forEach((x, j) => { tabs[name][r - 1 + i][c - 1 + j] = x; }); }); } }),
   });
   const files = new Map(); let seq = 0; const log = { trashed: [] };
   const cache = new Map(), props = new Map([['PUSAT_ID', 'p1']]);

@@ -1,0 +1,105 @@
+// Laporan sore tahap 1: data "hari ini" per salesman dan blok laporan. Angka dihitung tangan.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const win = {};
+const load = f => new Function('window', 'module', fs.readFileSync(new URL('../assets/' + f, import.meta.url), 'utf8'))(win, { exports: {} });
+['util.js', 'app.js', 'lap.js'].forEach(load);
+const M = win.MonitoringHarian, L = win.MHLap;
+
+const H = ['Salesman', 'Sub_division', 'GSV', 'Outlet', 'Outlet Name', 'SubChannel', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate'];
+const R = (sm, gsv, o, sku, qty, tgl) => [sm, 'HOME CARE', gsv, o, 'Toko ' + o, 'LOCAL SUPERMARKET', sku, qty, tgl];
+const payload = dms => ({ config: { dt_kode: 'D01', dt_nama: 'Dummy', periode: '2026-11' }, tabs: {
+  DSR: [['kode_dsr', 'nama_dsr', 'channel'], ['101', 'Andi', 'GT'], ['102', 'Budi', 'GT']],
+  TARGET: [['periode', 'kode_dsr', 'target_ss_hc'], ['2026-11', '101', 1000000], ['2026-11', '102', 500000]],
+  MASTER_PRODUK: [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack'], ['7001', 'BP-A', 'HOME CARE', 'Sabun A'], ['7002', 'BP-B', 'HOME CARE', 'Sabun B'], ['7003', 'BP-C', 'HOME CARE', 'Bukan Fokus']],
+  SKU_FOKUS: [['channel', 'LEVEL-9'], ['LOCAL SUPERMARKET', 'BP-A'], ['LOCAL SUPERMARKET', 'BP-B']],
+  OUTLET_MASTER: [['Outlet Code', 'Outlet Name', 'Salesman', 'PJP Day', 'Outlet Type Desc'], ['A1', 'Toko A1', 'Andi', 'Monday', 'LOCAL SUPERMARKET'], ['A2', 'Toko A2', 'Andi', 'Monday', 'LOCAL SUPERMARKET'], ['B1', 'Toko B1', 'Budi', 'Monday', 'LOCAL SUPERMARKET']],
+  DMS_EXTRACT: [H, ...dms],
+} });
+const DMS = [
+  R('101', 100000, 'A1', '7001', 5, '2026-11-02'),
+  R('101', 200000, 'A1', '7002', 3, '2026-11-17'),
+  R('101', 50000, 'A1', '7003', 2, '2026-11-17'),
+  R('101', 70000, 'A2', '7001', 4, '2026-11-17'),
+  R('101', -70000, 'A2', '7001', -4, '2026-11-17'),   // retur penuh hari yang sama
+  R('102', 90000, 'B1', '7001', 1, '2026-11-10'),
+];
+const model = M.buildModel(payload(DMS)), andi = model.dsrList[0], budi = model.dsrList[1];
+const rank = { bulan: '2026-11', total: { belumCukup: [], rows: [
+  { kode: '101', dt_kode: 'D99', kpi: { banded: { hit: 99, n: 99, pct: 1, target: 0.5, tanpaData: false } } },
+  { kode: '101', dt_kode: 'D01', kpi: { banded: { hit: 3, n: 10, pct: 0.3, target: 0.74, tanpaData: false }, fop: { weekly: 9, n: 10, pct: 0.9, target: 0.8, tanpaData: false } } },
+] } };
+const x = o => Object.assign({ model, d: andi, rank, rankStatus: 'ok', hariIni: '2026-11-17' }, o);
+
+test('hari: toko belanja tanggal data terakhir dan SKU Fokus bersih > 0', () => {
+  assert.deepEqual(andi.hari.toko, [{ kode: 'A1', nama: 'Toko A1', omset: 250000 }]);
+  assert.deepEqual(andi.hari.fokus, [{ kode: 'A1', toko: 'Toko A1', sku: 'Sabun B' }]);
+  assert.deepEqual(budi.hari, { toko: [], fokus: [] });
+});
+
+test('laporan salesman: penjualan, Banded dan FOP terhadap target, SKU Fokus, DT lain tidak ikut', () => {
+  const t = L.teks(L.blokSales(x()));
+  assert.match(t, /Andi/);
+  assert.match(t, /Hari ini.*Rp 250\.000/);
+  assert.match(t, /Bulan berjalan: 35 %/);            // (100+200+50+70-70)/1000 = 350/1000
+  assert.match(t, /Toko belanja hari ini: 1/);
+  assert.match(t, /Banded: 30 % \(3 dari 10 toko, target 74 %\)/);
+  assert.match(t, /Weekly FOP: 90 % \(9 dari 10 toko, target 80 %\)/);
+  assert.match(t, /Sabun B/);
+  assert.ok(!/99 dari|NaN|undefined|Bukan Fokus/.test(t), t);
+  assert.ok(!/bukan hari ini/.test(t));
+});
+
+test('salesman tanpa faktur hari itu, Ranking gagal, data lama', () => {
+  const t = L.teks(L.blokSales(x({ d: budi, rank: null, rankStatus: 'gagal', hariIni: '2026-11-19' })));
+  assert.match(t, /Toko belanja hari ini: 0/);
+  assert.match(t, /Banded.*belum ada/);
+  assert.match(t, /bukan hari ini/);
+  assert.ok(!/NaN|undefined/.test(t), t);
+});
+
+test('laporan Supervisor merekap semua salesman', () => {
+  const t = L.teks(L.blokSpv(x()));
+  assert.match(t, /Supervisor/);
+  assert.match(t, /Hari ini.*Rp 250\.000/);
+  assert.match(t, /Bulan berjalan.*Rp 440\.000 dari Rp 1,5 Jt/);
+  assert.match(t, /Andi[\s\S]*Budi/);
+  assert.match(t, /Budi.*0 toko/);
+  assert.match(t, /Budi.*Banded belum ada/);
+  assert.ok(!/NaN|undefined/.test(t), t);
+});
+
+test('pilih bagian: hanya bagian yang dicentang, judul selalu ikut', () => {
+  const t = L.teks(L.pilih(L.blokSales(x()), new Set(['fokus'])));
+  assert.match(t, /Laporan · Andi/); assert.match(t, /SKU Fokus terdistribusi hari ini: 1/);
+  assert.ok(!/Penjualan|Toko belanja|Banded/.test(t), t);
+  const s = L.teks(L.pilih(L.blokSpv(x()), new Set(['fop'])));
+  assert.match(s, /Weekly FOP/); assert.ok(!/Banded|Per salesman|SKU Fokus/.test(s), s);
+  assert.deepEqual(L.ISI.saya.map(i => i[0]), ['jual', 'toko', 'dist', 'fokus', 'tugas']);
+});
+
+load('p6-calc.js');
+const P6 = { hari_ini: '2026-12-02', kategori: [{ k: 'sabun', label: 'Skin Cleansing', target: 33 }, { k: 'odol', label: 'Toothpaste', target: 50 }],
+  kendala: [{ k: 'nego_pic', label: 'Perlu nego dengan PIC toko' }], toko: [{ id: 'T1', nama: 'SUPER SATU' }],
+  penilaian: [
+    { toko_id: 'T1', kategori: 'sabun', skor: 3, product: true, pack: true, price: false, placement: false, preposition: true, promo: false, kendala: 'nego_pic' },
+    { toko_id: 'T1', kategori: 'odol', skor: 6, product: true, pack: true, price: true, placement: true, preposition: true, promo: true, kendala: '' }],
+  tugas: [
+    { toko_id: 'T1', kategori: 'sabun', penerima_jenis: 'salesman', penerima_nama: 'andi', batas: '2026-12-01T10:00:00', dibuat_pada: '2026-11-30T10:00:00', before: 'F1', after: '', after_pada: '' },
+    { toko_id: 'T1', kategori: 'odol', penerima_jenis: 'sba', penerima_nama: 'Rina', batas: '2026-12-03T10:00:00', dibuat_pada: '2026-12-02T10:00:00', before: 'F2', after: 'F3', after_pada: '2026-12-02T15:00:00' },
+    { toko_id: 'T1', kategori: 'odol', penerima_jenis: 'sba', penerima_nama: 'Lama', batas: '2026-11-20T10:00:00', dibuat_pada: '2026-11-19T10:00:00', before: 'F4', after: 'F5', after_pada: '2026-11-19T15:00:00' }] };
+
+test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasnya', () => {
+  const t = L.teks(L.blokSpv(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })));
+  assert.match(t, /Penilaian 6P hari ini: 1 toko/);
+  assert.match(t, /SUPER SATU: 4,5\/6 \(2 dari 2 kategori dinilai, 1 kategori 6\/6\)/);
+  assert.match(t, /- Skin Cleansing 3\/6: Price, Placement, Promo\. Kendala: Perlu nego dengan PIC toko/);
+  assert.match(t, /Tugas perombakan: 1 selesai, 1 terlambat, 0 berjalan/);
+  assert.ok(!/Lama/.test(t), 'tugas selesai hari lain tidak ikut');
+  assert.equal(L.blokSpv(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })).filter(b => b.t === 'foto').length, 1);
+  const s = L.teks(L.blokSales(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })));
+  assert.match(s, /Tugas dari Supervisor: 0 selesai, 1 terlambat, 0 berjalan/); assert.ok(!/Rina/.test(s));
+  assert.match(L.teks(L.blokSpv(x({ p6: null, p6Status: 'gagal' }))), /Penilaian 6P: belum ada[\s\S]*Tugas perombakan: belum ada/);
+});

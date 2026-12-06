@@ -1,0 +1,44 @@
+/* Hitungan Penilaian 6P dan tugas. Murni, tanpa DOM: dipakai assets/p6.js, assets/tugas.js, assets/lap.js dan tests/p6-calc.test.mjs.
+   Aturan sama dengan server (foto-server/P6.gs): SOS = facing Unilever / total facing; Placement lolos bila SOS >= target; skor 0 sampai 6. */
+(function () {
+  const P6 = [['product', 'Product'], ['pack', 'Pack'], ['price', 'Price'], ['placement', 'Placement'], ['preposition', 'Preposition'], ['promo', 'Promo']];
+  const LABEL = Object.fromEntries(P6);
+  const ST = { baru: 'Belum dikerjakan', before: 'Sudah foto before', selesai: 'Selesai', terlambat: 'Terlambat' };
+  const BL = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  /** SOS persen satu desimal, null bila facing tidak sah. */
+  function sos(ul, total) {
+    ul = +ul; total = +total;
+    if (!isFinite(ul) || !isFinite(total) || total <= 0 || ul < 0 || ul > total) return null;
+    return Math.round(ul / total * 1000) / 10;
+  }
+  /** nilai = {product, pack, price, preposition, promo: bool|undefined, facing_ul, facing_total}; target persen. */
+  function skorOf(nilai, target) {
+    const s = sos(nilai.facing_ul, nilai.facing_total), placement = s != null && target != null && s >= target;
+    const ok = Object.assign({}, nilai, { placement });
+    const gagal = P6.map(p => p[0]).filter(k => ok[k] !== true);
+    return { skor: 6 - gagal.length, sos: s, placement, gagal };
+  }
+  function statusTugas(t, now) {
+    if (t.after) return 'selesai';
+    if (String(now) > String(t.batas)) return 'terlambat';
+    return t.before ? 'before' : 'baru';
+  }
+  const waktu = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || '')); return m ? (+m[3]) + ' ' + BL[+m[2]] + ' ' + m[4] + '.' + m[5] : ''; };
+  /** Pesan WA saat tugas dibuat. o = {toko, kategori, gagal:[label], batas, penerima}. */
+  const teksTugas = (o, url) => 'Tugas perombakan pajangan\nToko: ' + o.toko + '\nKategori: ' + o.kategori + '\nPerlu diperbaiki: ' + o.gagal.join(', ') +
+    '\nBatas: ' + waktu(o.batas) + ' WIT\nKirim foto before lalu after lewat link ini:\n' + url;
+  const teksPengingat = (o, url) => 'Pengingat: tugas perombakan ' + o.kategori + ' di ' + o.toko + ' sudah lewat batas (' + waktu(o.batas) + ' WIT).' +
+    (o.before ? ' Foto before sudah ada, tinggal foto after.' : ' Foto before dan after belum ada.') + '\n' + url;
+  /** Ringkas penilaian satu hari per toko: rata-rata skor, kategori urut skor terendah dulu. */
+  function ringkasHari(penilaian, kategori) {
+    const lab = Object.fromEntries((kategori || []).map(k => [k.k, k.label])), per = {};
+    (penilaian || []).forEach(o => { (per[o.toko_id] = per[o.toko_id] || []).push(o); });
+    return Object.keys(per).map(id => {
+      const l = per[id].map(o => ({ k: o.kategori, label: lab[o.kategori] || o.kategori, skor: +o.skor || 0, gagal: P6.map(p => p[0]).filter(p => !o[p]).map(p => LABEL[p]), kendala: o.kendala || '' }))
+        .sort((a, b) => a.skor - b.skor || a.label.localeCompare(b.label));
+      return { id, skor_rata: Math.round(l.reduce((n, x) => n + x.skor, 0) / l.length * 10) / 10, kategori: l };
+    });
+  }
+  window.MHP6Calc = { P6, LABEL, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
+})();

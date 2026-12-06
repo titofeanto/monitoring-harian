@@ -171,6 +171,7 @@ function buildModel(payload) {
   if (tE.rows.length && (cK < 0 || cG < 0)) warn.push('Tab DMS_EXTRACT: kolom Salesman/GSV tidak ditemukan. Header: ' + tE.hdr.slice(0, 12).join(', '));
   const ssAct = {}, ssMid = {}, ssByDay = {}, outlets = {}, ownerByBu = {}, qtyBy = {}, weekMap = {}, unknown = new Set();
   let numericOutlet = 0, lastDay = null;
+  const hariBaris = [];   // baris faktur per tanggal, dipakai laporan sore (hanya tanggal data terakhir yang diambil)
   const zero = () => ({ bw: 0, pc: 0, hc: 0, fo: 0 });
   if (cK >= 0 && cG >= 0) tE.rows.forEach(r => {
     const kode = kodeOf(r[cK]); if (!kode) return;
@@ -187,6 +188,7 @@ function buildModel(payload) {
       const key = ok + '||' + kode;
       const o = outlets[key] = outlets[key] || { kode: ok, nama: str(at(r, cON)), sm: d.nama, dk: kode, omset: 0, bu: {}, ch: str(at(r, cCh)) };
       o.omset += g;
+      if (day !== null) hariBaris.push({ day, kode, o: ok, nama: str(at(r, cON)), g, bp: cSku >= 0 ? sku2base[str(r[cSku])] : '', q: cQty >= 0 ? num(r[cQty]) : 0 });
       if (b) { o.bu[b] = (o.bu[b] || 0) + g; (ownerByBu[ok] = ownerByBu[ok] || {})[b] = kode; }
       if (day !== null) (weekMap[ok] = weekMap[ok] || new Set()).add(Math.min(5, Math.ceil(day / 7)));
     }
@@ -281,6 +283,22 @@ function buildModel(payload) {
     }));
   });
 
+  /* Laporan sore: toko belanja dan SKU Fokus terdistribusi pada tanggal data terakhir, per salesman yang menulis faktur.
+     Nilai dan qty bersih (retur mengurangi); hanya yang > 0 yang dihitung. Daftar fokus mengikuti channel toko, sama dengan hitungan bulanan. */
+  const hariFor = k => {
+    const toko = {}, qty = {};
+    hariBaris.forEach(x => {
+      if (x.kode !== k || x.day !== lastDay) return;
+      const t = toko[x.o] = toko[x.o] || { kode: x.o, nama: x.nama, omset: 0 }; t.omset += x.g;
+      const fokus = x.bp && (pjp[x.o] || []).some(p => (fokusBy[p.ch] || []).includes(x.bp) || (fokusBy[p.sub] || []).includes(x.bp));
+      if (fokus) { const key = x.o + '||' + x.bp; const f = qty[key] = qty[key] || { kode: x.o, toko: t.nama, sku: base2name[x.bp] || x.bp, q: 0 }; f.q += x.q; }
+    });
+    return {
+      toko: Object.values(toko).filter(t => t.omset > 0).sort((a, b) => b.omset - a.omset),
+      fokus: Object.values(qty).filter(f => f.q > 0).map(f => ({ kode: f.kode, toko: f.toko, sku: f.sku })).sort((a, b) => a.toko.localeCompare(b.toko) || a.sku.localeCompare(b.sku)),
+    };
+  };
+
   /* KPI */
   const tK = table(T.KPI), kc = n => tK.col(n);
   const comps = tK.rows.filter(r => str(at(r, kc('id')))).map(r => ({
@@ -368,6 +386,7 @@ function buildModel(payload) {
       bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
       kuartal: kuartalFor(k),
       lines,
+      hari: hariFor(k),
       belum: mine.filter(o => o.omset <= 0).map(o => ({ toko_nama: o.nama, pjp_hari: o.pjp, ch: o.ch })),
       toko: mine,
     };
@@ -942,13 +961,19 @@ if (typeof module !== 'undefined') {
       if (on) { b.setAttribute('aria-current', 'page'); $('greetBig').textContent = HDR_SHORT[b.id] || b.textContent.trim(); } else b.removeAttribute('aria-current');
       document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
-    renderJasper();
+    $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
+    renderJasper(); renderLap();
   }
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
   /* #sim / #fruit dari halaman lain membuka bagian itu */
   { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }
 
-  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); }
+  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); }
+  function renderLap() {
+    if (!CURTAB || CURTAB.id !== 'tab-lap' || !MODEL || (PUSAT && VIEW === 'all')) return;
+    let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }
+    window.MHLap.render($('p-lap'), { model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), toast });
+  }
   function renderJasper() {
     if (!CURTAB || CURTAB.id !== 'tab-jas' || !MODEL || (PUSAT && VIEW === 'all')) return;
     let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }
