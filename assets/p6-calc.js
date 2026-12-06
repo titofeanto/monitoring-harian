@@ -3,6 +3,21 @@
 (function () {
   const P6 = [['product', 'Product'], ['pack', 'Pack'], ['price', 'Price'], ['placement', 'Placement'], ['preposition', 'Preposition'], ['promo', 'Promo']];
   const LABEL = Object.fromEntries(P6);
+  /** Panduan per P: kapan dijawab Ya, dan apa yang diperbaiki bila Tidak. Contoh foto pajangan sempurna menyusul dari pemilik. */
+  const PANDUAN = {
+    product: { apa: 'OSA SKU COTC', ya: 'Semua SKU COTC kategori ini ada di rak dan bisa dibeli.', perbaiki: 'Isi SKU COTC yang kosong. Bila stok DT kosong, catat sebagai kendala.' },
+    pack: { apa: 'OSA NPD dan market making', ya: 'SKU NPD dan SKU market making kategori ini terpajang.', perbaiki: 'Pajang SKU NPD dan SKU market making yang belum ada.' },
+    price: { apa: 'Price tag di rak', ya: 'Setiap SKU Unilever di rak punya price tag yang benar.', perbaiki: 'Pasang atau betulkan price tag yang hilang atau salah harga.' },
+    placement: { apa: 'Fair share', ya: 'Share of space (SOS) sama atau di atas target: facing Unilever dibagi total facing kategori.', perbaiki: 'Tambah facing Unilever sampai SOS mencapai target.' },
+    preposition: { apa: 'Komunikasi di rak', ya: 'Ada CTA, wobbler, atau materi komunikasi ke pembeli di rak.', perbaiki: 'Pasang wobbler, shelf talker, atau CTA di rak kategori ini.' },
+    promo: { apa: 'Promo berjalan', ya: 'Promo potong harga atau aktivitas yang berlaku sedang berjalan dan terlihat pembeli.', perbaiki: 'Jalankan promo yang berlaku dan pasang materinya di rak.' },
+  };
+  /** Facing Unilever yang perlu ditambah (menggantikan facing lain, total tetap) agar SOS >= target. */
+  function facingKurang(ul, total, target) {
+    ul = +ul; total = +total;
+    if (!(total > 0) || target == null || ul > total) return null;
+    return Math.max(0, Math.ceil(Math.round(target * total * 100) / 10000 - ul));
+  }
   const ST = { baru: 'Belum dikerjakan', before: 'Sudah foto before', selesai: 'Selesai', terlambat: 'Terlambat' };
   const BL = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -40,5 +55,5 @@
       return { id, skor_rata: Math.round(l.reduce((n, x) => n + x.skor, 0) / l.length * 10) / 10, kategori: l };
     });
   }
-  window.MHP6Calc = { P6, LABEL, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
+  window.MHP6Calc = { P6, LABEL, PANDUAN, facingKurang, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
 })();

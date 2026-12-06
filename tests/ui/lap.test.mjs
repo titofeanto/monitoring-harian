@@ -42,3 +42,12 @@ test('tanpa Ranking: ditulis belum ada; pusat minta pilih DT; tanpa gulir mendat
     for (const w of [820, 1280]) { const r = /data-sw="(\d+)\/(\d+)"/.exec(await dom(U + '&probe=1#lap', w)).slice(1).map(Number); assert.ok(r[0] <= r[1], w + ': ' + r); }
   } finally { srv.close(); }
 });
+test('Supervisor: bagian 6P dan tugas dengan foto rak dan before/after', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = panel(await dom(U + '&p6=1' + klik('[data-lm="semua"]') + '#lap'));
+    const txt = /<pre class="lap-txt">([\s\S]*?)<\/pre>/.exec(h)[1];
+    assert.match(txt, /Penilaian 6P hari ini: 1 toko/); assert.match(txt, /Tugas perombakan: 1 selesai/);
+    assert.ok(+/data-tinggi="(\d+)"/.exec(h)[1] > 2000, 'foto grid dan before/after menambah tinggi');
+  } finally { srv.close(); }
+});

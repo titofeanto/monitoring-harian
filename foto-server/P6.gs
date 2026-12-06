@@ -26,7 +26,7 @@ const CH_6P = 'LMT SPM', BATAS_JAM = 24, TOKEN_HARI = 7, SIMPAN_HARI = 90, MAX_C
 const H6 = {
   KONFIG_6P: ['kategori', 'label', 'aktif', 'target_sos'],
   PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada'],
-  TUGAS_6P: ['token', 'dt_kode', 'toko_id', 'kategori', 'p_gagal', 'penerima_jenis', 'penerima_nama', 'dibuat_pada', 'batas', 'before_file_id', 'before_pada', 'after_file_id', 'after_pada', 'dibuat_oleh'],
+  TUGAS_6P: ['token', 'dt_kode', 'toko_id', 'kategori', 'p_gagal', 'penerima_jenis', 'penerima_nama', 'dibuat_pada', 'batas', 'before_file_id', 'before_pada', 'after_file_id', 'after_pada', 'dibuat_oleh', 'arahan'],
   LAPORAN_6P: ['tanggal', 'dt_kode', 'dikirim_pada', 'oleh', 'ringkasan'],
   LIBUR_6P: ['tanggal', 'ket'],
 };
@@ -132,7 +132,7 @@ function nilaiOut_(o) {
 }
 function tugasOut_(t, now, denganToken) {
   const o = { toko_id: t.toko_id, kategori: t.kategori, p_gagal: t.p_gagal ? t.p_gagal.split(',') : [], penerima_jenis: t.penerima_jenis, penerima_nama: t.penerima_nama,
-    dibuat_pada: t.dibuat_pada, batas: t.batas, before: t.before_file_id || '', before_pada: t.before_pada, after: t.after_file_id || '', after_pada: t.after_pada, status: statusTugas6_(t, now) };
+    dibuat_pada: t.dibuat_pada, batas: t.batas, arahan: t.arahan || '', before: t.before_file_id || '', before_pada: t.before_pada, after: t.after_file_id || '', after_pada: t.after_pada, status: statusTugas6_(t, now) };
   if (denganToken) o.token = t.token;
   return o;
 }
@@ -157,9 +157,15 @@ function respondTugas_(token) {
   const t = cariTugas_(token);
   if (t.error) return t;
   const kat = kategori6_().find(k => k.k === t.kategori), toko = tokoUntukDt_(stores_(), { dt_kode: t.dt_kode, nama_dt: '' }).find(x => x.id === t.toko_id);
-  const o = tugasOut_(t, nowWit_(), false);
-  return { mode: 'tugas', toko: toko ? toko.nama : t.toko_id, kategori: kat ? kat.label : t.kategori, p_gagal: o.p_gagal.map(p => P6_LABEL[p] || p), penerima_jenis: o.penerima_jenis,
-    penerima_nama: o.penerima_nama, batas: o.batas, status: o.status, before: !!o.before, after: !!o.after };
+  const o = tugasOut_(t, nowWit_(), false), p = nilaiTugas_(t), kd = p && KENDALA_6P.find(k => k[0] === p.kendala);
+  return { mode: 'tugas', toko: toko ? toko.nama : t.toko_id, kategori: kat ? kat.label : t.kategori, p_gagal: o.p_gagal.map(x => P6_LABEL[x] || x), p_gagal_k: o.p_gagal, penerima_jenis: o.penerima_jenis,
+    penerima_nama: o.penerima_nama, batas: o.batas, status: o.status, before: !!o.before, after: !!o.after, arahan: t.arahan || '',
+    nilai: p ? { skor: +p.skor || 0, sos: p.sos === '' ? null : +p.sos, target: kat ? kat.target : null, facing_ul: +p.facing_ul || 0, facing_total: +p.facing_total || 0,
+      kendala: kd ? kd[1] : '', catatan: p.catatan || '', foto: !!p.file_id, dinilai_pada: p.pada } : null };
+}
+/** Penilaian yang melahirkan tugas: toko dan kategori sama, tanggal tugas dibuat. */
+function nilaiTugas_(t) {
+  return rows6_('PENILAIAN_6P').find(o => o.dt_kode === t.dt_kode && o.toko_id === t.toko_id && o.kategori === t.kategori && o.tanggal === tgl6_(t.dibuat_pada)) || null;
 }
 /** Tugas dari token; menolak token salah dan token kedaluwarsa (foto after + 7 hari). */
 function cariTugas_(token) {
@@ -173,7 +179,8 @@ function cariTugas_(token) {
 function respondTugasImg_(token, jenis) {
   const t = cariTugas_(token);
   if (t.error) return t;
-  const id = jenis === 'before' ? t.before_file_id : jenis === 'after' ? t.after_file_id : '';
+  const p = jenis === 'spv' ? nilaiTugas_(t) : null;   // foto rak saat Supervisor menilai
+  const id = jenis === 'before' ? t.before_file_id : jenis === 'after' ? t.after_file_id : p ? p.file_id : '';
   if (!id) return { error: 'not_found', message: 'Foto belum ada.' };
   return { mode: 'tugasimg', data: 'data:image/jpeg;base64,' + Utilities.base64Encode(driveBaca_(id)) };
 }
@@ -228,6 +235,7 @@ function buatTugas_(body) {
   const jenis = String(body.penerima_jenis || ''), nama = String(body.penerima_nama || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAMA);
   if (jenis !== 'salesman' && jenis !== 'sba') return { error: 'bad_request', message: 'Pilih penerima: salesman atau SBA.' };
   if (!nama) return { error: 'bad_request', message: 'Isi nama penerima.' };
+  const arahan = String(body.arahan || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN);
   const now = nowWit_(), tokoId = String(body.toko || ''), kat = String(body.kategori || '');
   const p = rows6_('PENILAIAN_6P').find(o => o.tanggal === now.slice(0, 10) && o.dt_kode === a.sc.dt_kode && o.toko_id === tokoId && o.kategori === kat);
   if (!p) return { error: 'bad_request', message: 'Nilai kategori ini dulu hari ini.' };
@@ -237,7 +245,7 @@ function buatTugas_(body) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const batas = isoTambah_(now, BATAS_JAM);
-    tulis6_('TUGAS_6P', { token: token, dt_kode: a.sc.dt_kode, toko_id: tokoId, kategori: kat, p_gagal: gagal.join(','), penerima_jenis: jenis, penerima_nama: nama,
+    tulis6_('TUGAS_6P', { token: token, dt_kode: a.sc.dt_kode, toko_id: tokoId, kategori: kat, p_gagal: gagal.join(','), penerima_jenis: jenis, penerima_nama: nama, arahan: arahan,
       dibuat_pada: now, batas: batas, dibuat_oleh: oleh6_(a.me) });
     return { ok: true, token: token, batas: batas };
   } finally { lock.releaseLock(); }
@@ -303,7 +311,7 @@ function bersihkanHarian6p_() {
 }
 /** Jalankan sekali dari editor setelah push: membuat tab 6P dan menjadikan tab Foto Toko teks. */
 function pasang6p() {
-  Object.keys(H6).forEach(tab6_);
+  Object.keys(H6).forEach(n => { tab6_(n).getRange(1, 1, 1, H6[n].length).setValues([H6[n]]); });   // kolom baru (mis. arahan) mendapat judul
   jadiTeks_(fotoSheet_());   // Foto Toko: kolom id toko jadi teks untuk baris berikutnya
   const ids = {}; stores_().forEach(s => { ids[String(s.id)] = true; });
   const foto = fotoRows_(fotoSheet_());

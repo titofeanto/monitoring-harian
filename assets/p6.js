@@ -107,16 +107,27 @@
   }
 
   /* ---- dialog penilaian ---- */
+  const FOTO = {};   // file_id -> dataURL, foto rak yang sudah tersimpan
+  function muatFotoRak(id, label) {
+    const tulis = data => { const b = $('p6Prev'); if (b) b.innerHTML = data ? '<img alt="Foto rak ' + esc(label) + '" src="' + data + '">' : '<p class="fo-hint">Foto tidak bisa dimuat.</p>'; };
+    if (FOTO[id]) { tulis(FOTO[id]); return; }
+    ambil('view=p6img&code=' + encodeURIComponent(CODE) + (DATA.dts ? '&dt=' + encodeURIComponent(DT) : '') + '&file=' + encodeURIComponent(id)).then(r => {
+      const ok = r && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(r.data));
+      if (ok) FOTO[id] = r.data;
+      tulis(ok ? r.data : '');
+    }).catch(() => tulis(''));
+  }
   function dlgNilai(k) {
     const kat = katOf(k), t = tokoOf(S.toko), v = nilaiOf(S.toko, k), dlg = $('p6Dlg'), boleh = DATA.boleh_nilai;
     const n = v ? { product: v.product, pack: v.pack, price: v.price, preposition: v.preposition, promo: v.promo, facing_ul: v.facing_ul, facing_total: v.facing_total, kendala: v.kendala, catatan: v.catatan } : { facing_ul: '', facing_total: '', kendala: '', catatan: '' };
     let foto = null, tugasBaru = null;
     const P5 = C.P6.filter(p => p[0] !== 'placement');
-    const yt = p => '<div class="p6-p"><span>' + p[1] + '</span><div class="st-seg two" role="group" aria-label="' + p[1] + '">' +
+    const yt = p => '<div class="p6-p"><span class="p6-pl-t"><b>' + p[1] + '</b><small>' + esc(C.PANDUAN[p[0]].ya) + '</small></span><div class="st-seg two" role="group" aria-label="' + p[1] + '">' +
       ['ya', 'tidak'].map(x => '<button type="button" data-p="' + p[0] + '" data-v="' + x + '" aria-pressed="' + (n[p[0]] === (x === 'ya')) + '"' + (boleh ? '' : ' disabled') + '>' + (x === 'ya' ? 'Ya' : 'Tidak') + '</button>').join('') + '</div></div>';
     const hasil = () => {
       const h = C.skorOf(n, kat.target), lengkap = P5.every(p => n[p[0]] === true || n[p[0]] === false) && h.sos != null;
-      return '<p class="p6-sos">' + (h.sos == null ? 'Isi facing untuk menghitung SOS' : 'SOS ' + String(h.sos).replace('.', ',') + ' %, target ' + kat.target + ' %: <b class="' + (h.placement ? '' : 'p6-bad') + '">' + (h.placement ? 'lolos' : 'tidak lolos') + '</b>') + '</p>' +
+      const kurang = h.sos != null && !h.placement ? C.facingKurang(n.facing_ul, n.facing_total, kat.target) : 0;
+      return '<p class="p6-sos">' + (h.sos == null ? 'Isi facing untuk menghitung SOS' : 'SOS ' + String(h.sos).replace('.', ',') + ' %, target ' + kat.target + ' %: <b class="' + (h.placement ? '' : 'p6-bad') + '">' + (h.placement ? 'lolos' : 'tidak lolos, kurang ' + kurang + ' facing Unilever') + '</b>') + '</p>' +
         '<p class="p6-total">Skor <b>' + (lengkap ? h.skor : '–') + '</b> dari 6</p>';
     };
     const tugasHtml = () => {
@@ -126,19 +137,23 @@
       const daftar = [...new Set(DATA.tugas.map(x => x.penerima_nama).filter(Boolean))];
       return '<div class="p6-tg"><h3>Buat tugas perombakan</h3><div class="st-seg two" role="group" aria-label="Penerima"><button type="button" data-pj="salesman" aria-pressed="true">Salesman</button><button type="button" data-pj="sba" aria-pressed="false">SBA</button></div>' +
         '<label for="p6Pn">Nama penerima</label><input type="text" id="p6Pn" maxlength="40" list="p6PnL" autocomplete="off" value="' + esc(nama) + '"><datalist id="p6PnL">' + daftar.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' +
+        '<label for="p6Ar">Arahan untuk penerima</label><textarea id="p6Ar" rows="2" maxlength="200" placeholder="Mis. geser rak kompetitor, pasang wobbler promo"></textarea>' +
         '<button type="button" class="btn" data-tbuat>Buat tugas dan link</button></div>';
     };
     const paint = () => {
       dlg.innerHTML = '<div class="fo-dh"><div><h2 id="p6DlgT">' + esc(kat.label) + '</h2><p>' + esc(t.nama) + ' · target SOS ' + kat.target + ' %</p></div><button type="button" class="fo-x" data-x aria-label="Tutup">×</button></div>' +
         P5.slice(0, 3).map(yt).join('') +
-        '<div class="p6-p p6-pl"><span>Placement</span><div class="p6-fc"><label>Facing Unilever<input type="number" inputmode="numeric" min="0" step="1" id="p6Ul" value="' + esc(n.facing_ul) + '"' + (boleh ? '' : ' disabled') + '></label><label>Total facing<input type="number" inputmode="numeric" min="1" step="1" id="p6Tot" value="' + esc(n.facing_total) + '"' + (boleh ? '' : ' disabled') + '></label></div></div>' +
+        '<div class="p6-p p6-pl"><span class="p6-pl-t"><b>Placement</b><small>' + esc(C.PANDUAN.placement.ya) + '</small></span><div class="p6-fc"><label>Facing Unilever<input type="number" inputmode="numeric" min="0" step="1" id="p6Ul" value="' + esc(n.facing_ul) + '"' + (boleh ? '' : ' disabled') + '></label><label>Total facing<input type="number" inputmode="numeric" min="1" step="1" id="p6Tot" value="' + esc(n.facing_total) + '"' + (boleh ? '' : ' disabled') + '></label></div></div>' +
         '<div id="p6Hasil">' + hasil() + '</div>' + P5.slice(3).map(yt).join('') +
         '<label for="p6Kd">Kendala</label><select id="p6Kd"' + (boleh ? '' : ' disabled') + '><option value="">Tidak ada</option>' + DATA.kendala.map(x => '<option value="' + esc(x.k) + '"' + (n.kendala === x.k ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>' +
         '<label for="p6Ct">Catatan</label><textarea id="p6Ct" rows="2" maxlength="200"' + (boleh ? '' : ' disabled') + '>' + esc(n.catatan) + '</textarea>' +
-        (boleh ? '<label class="btn plain p6-foto">' + (foto ? 'Foto rak siap, ganti' : v && v.file_id ? 'Ganti foto rak' : 'Ambil foto rak (wajib)') + '<input type="file" accept="image/*" capture="environment" id="p6File" hidden></label>' : '') +
+        '<div class="p6-fr"><span class="p6-pl-t"><b>Foto rak' + (boleh ? ' (wajib)' : '') + '</b><small>Seluruh rak kategori ini, dari depan.</small></span>' +
+        '<div class="fo-prev" id="p6Prev"' + (foto || (v && v.file_id) ? '' : ' hidden') + '>' + (foto ? '<img alt="Foto rak ' + esc(kat.label) + '" src="' + foto + '">' : '<p class="fo-hint">Memuat foto…</p>') + '</div>' +
+        (boleh ? '<label class="btn plain p6-foto">' + (foto || (v && v.file_id) ? 'Ganti foto' : 'Ambil foto rak') + '<input type="file" accept="image/*" capture="environment" id="p6File" hidden></label>' : '') + '</div>' +
         '<p class="lg-err" id="p6Err" role="alert"></p>' +
         (boleh ? '<div class="fo-act"><button type="button" class="btn plain" data-x>Tutup</button><button type="button" class="btn" id="p6Simpan">Simpan</button></div>' : '') + tugasHtml();
       if (tugasBaru) { const a = dlg.querySelector('[data-twa]'); if (a) a.href = 'https://wa.me/?text=' + encodeURIComponent(C.teksTugas(pesanOf(tugasBaru), linkTugas(tugasBaru.token))); }
+      if (!foto && v && v.file_id) muatFotoRak(v.file_id, kat.label);
     };
     paint();
     dlg.onclick = async e => {
@@ -154,7 +169,7 @@
         try { localStorage.setItem(LS_NAMA, nama); } catch (er) { /* mode privat */ }
         const btn = e.target.closest('[data-tbuat]'); btn.disabled = true; btn.textContent = 'Membuat…';
         try {
-          const r = await kirim({ action: 'buatTugas', toko: S.toko, kategori: k, penerima_jenis: jenis, penerima_nama: nama });
+          const r = await kirim({ action: 'buatTugas', toko: S.toko, kategori: k, penerima_jenis: jenis, penerima_nama: nama, arahan: $('p6Ar').value.trim() });
           if (r.error || !r.token) { $('p6Err').textContent = r.message || 'Gagal membuat tugas.'; btn.disabled = false; btn.textContent = 'Buat tugas dan link'; return; }
           tugasBaru = { token: r.token, batas: r.batas, toko_id: S.toko, kategori: k, p_gagal: C.skorOf(n, kat.target).gagal, before: '' };
           paint(); muat(true);

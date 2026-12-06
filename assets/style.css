@@ -1898,7 +1898,6 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .p6-st.terlambat{color:var(--minus);font-weight:600}
 .p6-st.selesai{color:var(--ok)}
 .p6-p{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,180px);align-items:center;gap:12px}
-.p6-p>span{font-size:14px;font-weight:600}
 .p6-p .st-seg.two{margin:0}
 .p6-pl{grid-template-columns:1fr}
 .p6-fc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1930,3 +1929,13 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .tg-info dt{color:var(--ink-2)} .tg-info dd{margin:0;overflow-wrap:anywhere} .tg-info b{font-weight:600}
 .tg-slot .btn{display:flex;align-items:center;justify-content:center;min-height:48px;cursor:pointer}
 .tg-slot .btn.is-off{opacity:.5;pointer-events:none}
+
+.tg-wrap h2{margin:0 0 8px;font-size:16px;font-weight:600}
+.tg-arahan{margin:0 0 12px;padding:12px;border-radius:var(--r-s);background:var(--amb-soft);font-size:14px} .tg-arahan b{font-weight:600}
+.tg-do{margin:0 0 12px;padding-left:20px;display:grid;gap:12px;font-size:14px}
+.tg-do li{display:grid;gap:2px} .tg-do b{font-weight:600} .tg-do p{margin:0}
+
+.p6-pl-t{display:grid;gap:2px;min-width:0} .p6-pl-t b{font-size:14px;font-weight:600} .p6-pl-t small{font-size:12px;line-height:1.4;color:var(--ink-2)}
+.p6-fr{display:grid;gap:8px}
+@media (max-width:420px){.p6-p{grid-template-columns:1fr;gap:8px}}
+.fo-prev .fo-hint{color:var(--ink-2);padding:12px}

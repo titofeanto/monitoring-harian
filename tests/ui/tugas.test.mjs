@@ -17,7 +17,12 @@ test('tugas: isi, After terkunci, token salah, link kosong', { skip }, async () 
   const srv = await startServer(PORT, 'light');
   try {
     const h = main(await dom('/tugas.html?fx=dummy-tugas&t=' + 'a'.repeat(64)));
-    assert.match(h, /SUPER ANGGREK/); assert.match(h, /Price, Placement, Promo/); assert.match(h, /Rina \(SBA\)/);
+    assert.match(h, /SUPER ANGGREK/); assert.match(h, /Rina \(SBA\)/);
+    assert.match(h, /Arahan Supervisor:<\/b> Geser rak kompetitor ke kanan/);
+    assert.match(h, /<b>Placement<\/b>[\s\S]*Sekarang 40 dari 100 facing \(SOS 40 %\), target 45 %\. Tambah 5 facing Unilever/);
+    assert.match(h, /<b>Promo<\/b>[\s\S]*Jalankan promo yang berlaku/);
+    assert.match(h, /Skor saat dinilai 4 dari 6\. Kendala: Perlu nego dengan PIC toko\. Catatan: Janjian hari Senin/);
+    assert.match(h, /Kondisi saat dinilai/);
     assert.match(h, /Ambil foto before<input[^>]*data-up="before"(?![^>]*disabled)/);
     assert.match(h, /Kirim foto before dulu/); assert.ok(!/data-up="after"/.test(h));
     assert.ok(!/NaN|undefined|tabsNav/.test(h));

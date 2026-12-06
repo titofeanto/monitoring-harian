@@ -84,7 +84,7 @@ load('p6-calc.js');
 const P6 = { hari_ini: '2026-12-02', kategori: [{ k: 'sabun', label: 'Skin Cleansing', target: 33 }, { k: 'odol', label: 'Toothpaste', target: 50 }],
   kendala: [{ k: 'nego_pic', label: 'Perlu nego dengan PIC toko' }], toko: [{ id: 'T1', nama: 'SUPER SATU' }],
   penilaian: [
-    { toko_id: 'T1', kategori: 'sabun', skor: 3, product: true, pack: true, price: false, placement: false, preposition: true, promo: false, kendala: 'nego_pic' },
+    { toko_id: 'T1', kategori: 'sabun', skor: 3, product: true, pack: true, price: false, placement: false, preposition: true, promo: false, kendala: 'nego_pic', file_id: 'R1' },
     { toko_id: 'T1', kategori: 'odol', skor: 6, product: true, pack: true, price: true, placement: true, preposition: true, promo: true, kendala: '' }],
   tugas: [
     { toko_id: 'T1', kategori: 'sabun', penerima_jenis: 'salesman', penerima_nama: 'andi', batas: '2026-12-01T10:00:00', dibuat_pada: '2026-11-30T10:00:00', before: 'F1', after: '', after_pada: '' },
@@ -98,7 +98,9 @@ test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasny
   assert.match(t, /- Skin Cleansing 3\/6: Price, Placement, Promo\. Kendala: Perlu nego dengan PIC toko/);
   assert.match(t, /Tugas perombakan: 1 selesai, 1 terlambat, 0 berjalan/);
   assert.ok(!/Lama/.test(t), 'tugas selesai hari lain tidak ikut');
-  assert.equal(L.blokSpv(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })).filter(b => b.t === 'foto').length, 1);
+  const bs = L.blokSpv(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' }));
+  assert.equal(bs.filter(b => b.t === 'foto').length, 1);
+  assert.deepEqual(bs.filter(b => b.t === 'grid').map(b => b.items), [[{ id: 'R1', label: 'Skin Cleansing 3/6', kurang: true }]], 'foto rak Supervisor ikut laporan');
   const s = L.teks(L.blokSales(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })));
   assert.match(s, /Tugas dari Supervisor: 0 selesai, 1 terlambat, 0 berjalan/); assert.ok(!/Rina/.test(s));
   assert.match(L.teks(L.blokSpv(x({ p6: null, p6Status: 'gagal' }))), /Penilaian 6P: belum ada[\s\S]*Tugas perombakan: belum ada/);

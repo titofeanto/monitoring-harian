@@ -28,11 +28,11 @@ test('Supervisor: toko, kategori dengan skor, tugas terlambat, form SOS, tombol 
     const d = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="sabun"]'));
     assert.match(d, /<dialog[^>]*id="p6Dlg"[^>]*open/);
     assert.match(d, /SOS 30 %, target 33 %: <b class="p6-bad">tidak lolos/); assert.match(d, /Skor <b>3<\/b> dari 6/);
-    assert.match(d, /Buat tugas perombakan/); assert.match(d, /id="p6Simpan"/); assert.match(d, /Ambil foto rak \(wajib\)/);
+    assert.match(d, /Buat tugas perombakan/); assert.match(d, /id="p6Simpan"/); assert.match(d, /Foto rak \(wajib\)/); assert.match(d, /Ganti foto<input/); assert.match(d, /Semua SKU COTC kategori ini ada di rak/); assert.match(d, /tidak lolos, kurang 2 facing Unilever/); assert.match(d, /id="p6Ar"/);
     const o = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="odol"]'));
     assert.ok(!/Buat tugas perombakan/.test(o), 'skor 6 tanpa tugas');
     const b = await dom('/penilaian.html?fx=dummy-p6' + k('[data-toko="T01"]|[data-kat="sikat"]|[data-p="product"][data-v="ya"]'));
-    assert.match(b, /Isi facing untuk menghitung SOS/); assert.match(b, /data-p="product" data-v="ya" aria-pressed="true"/);
+    assert.match(b, /Isi facing untuk menghitung SOS/); assert.match(b, /Ambil foto rak<input/); assert.match(b, /data-p="product" data-v="ya" aria-pressed="true"/);
   } finally { srv.close(); }
 });
 test('akun salesman: lihat saja; pusat: rekap 7 hari', { skip }, async () => {

@@ -16,6 +16,15 @@ test('SOS dan placement terhadap target', () => {
   assert.equal(C.skorOf({}, 30).skor, 0, 'belum diisi');
 });
 
+test('facing yang perlu ditambah dan panduan per P', () => {
+  assert.equal(C.facingKurang(40, 100, 45), 5);
+  assert.equal(C.facingKurang(12, 40, 33), 2);   // 13,2 -> 14 facing, kurang 2
+  assert.equal(C.facingKurang(50, 100, 45), 0);
+  assert.equal(C.facingKurang(5, 0, 45), null);
+  assert.deepEqual(Object.keys(C.PANDUAN), C.P6.map(p => p[0]));
+  Object.values(C.PANDUAN).forEach(p => { assert.ok(p.ya && p.perbaiki && p.apa); });
+});
+
 test('status tugas dan teks WA', () => {
   const t = { batas: '2026-12-03T09:00:00', before: '', after: '' };
   assert.equal(C.statusTugas(t, '2026-12-03T09:00:00'), 'baru');

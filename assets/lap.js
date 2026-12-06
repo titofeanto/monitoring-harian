@@ -75,6 +75,10 @@
       const penuh = o.kategori.filter(k => k.skor === 6).length;
       out.push({ t: 'baris', a: nama(o.id), v: String(o.skor_rata).replace('.', ',') + '/6', s: o.kategori.length + ' dari ' + D.kategori.length + ' kategori dinilai, ' + penuh + ' kategori 6/6', p: o.skor_rata / 6, target: 1 });
       o.kategori.filter(k => k.skor < 6).forEach(k => out.push({ t: 'item', a: k.label + ' ' + k.skor + '/6', s: k.gagal.join(', ') + (k.kendala ? '. Kendala: ' + kd(k.kendala) : '') }));
+      // Foto rak Supervisor per kategori, skor terendah dulu
+      const foto = o.kategori.map(k => ({ k, p: D.penilaian.find(z => z.toko_id === o.id && z.kategori === k.k) })).filter(z => z.p && z.p.file_id)
+        .map(z => ({ id: z.p.file_id, label: z.k.label + ' ' + z.k.skor + '/6', kurang: z.k.skor < 6 }));
+      if (foto.length) out.push({ t: 'grid', items: foto });
     });
     return out;
   }
@@ -117,7 +121,7 @@
     return out;
   }
 
-  const teks = blok => blok.filter(b => b.t !== 'foto').map(b => b.t === 'judul' ? '*' + b.a + '*\n' + b.b : b.t === 'bagian' ? '\n*' + b.a + '*' : b.t === 'catatan' ? b.a
+  const teks = blok => blok.filter(b => b.t !== 'foto' && b.t !== 'grid').map(b => b.t === 'judul' ? '*' + b.a + '*\n' + b.b : b.t === 'bagian' ? '\n*' + b.a + '*' : b.t === 'catatan' ? b.a
     : b.t === 'item' ? '- ' + b.a + (b.v ? ' ' + b.v : '') + (b.s ? ': ' + b.s : '') : b.a + ': ' + b.v + (b.s ? ' (' + b.s + ')' : '')).join('\n');
 
   /* ---- gambar ---- */
@@ -159,6 +163,18 @@
           tulis(i ? 'After' : 'Before', 'kecil', x0 + 12, y + 34, C.ink2);
         });
         y += H + 8;
+      } else if (b.t === 'grid') {
+        const K = 3, gap = 16, w = (W - 2 * PAD - gap * (K - 1)) / K, H = 300;
+        b.items.forEach((it, i) => {
+          const c = i % K, r = Math.floor(i / K), x0 = PAD + c * (w + gap), y0 = y + 16 + r * (H + gap), im = IMG[it.id];
+          if (gambar) {
+            g.fillStyle = '#F4F4F5'; g.fillRect(x0, y0, w, H);
+            if (im && im.complete && im.naturalWidth) { const k = Math.min(w / im.naturalWidth, (H - 48) / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.drawImage(im, x0 + (w - iw) / 2, y0 + 48 + (H - 48 - ih) / 2, iw, ih); }
+          }
+          huruf(g, 'kecil'); const lab = bungkus(g, it.label, w - 16)[0] || '';
+          tulis(lab, 'kecil', x0 + 8, y0 + 34, it.kurang ? C.bad : C.ink2);
+        });
+        y += 16 + Math.ceil(b.items.length / K) * (H + gap);
       } else if (b.t === 'catatan') { y += 8; paragraf(b.a, 'kecil', W - 2 * PAD, C.bad, 44); }
       else if (b.t === 'bagian') { y += 32; if (gambar) { g.fillStyle = C.line; g.fillRect(PAD, y, W - 2 * PAD, 2); } y += 8; paragraf(b.a, 'bagian', W - 2 * PAD, C.ink, 48); y += 8; }
       else {
@@ -201,13 +217,16 @@
     }).catch(() => { if (S6.key === key) { S6.status = 'gagal'; selesai(); } });
   }
   function muatFoto(blok, code, dt, selesai) {
-    blok.filter(b => b.t === 'foto').slice(0, 4).forEach(b => b.ids.forEach(id => {
+    const ids = [];
+    blok.filter(b => b.t === 'foto').slice(0, 4).forEach(b => ids.push(...b.ids));
+    blok.filter(b => b.t === 'grid').forEach(b => ids.push(...b.items.slice(0, 15).map(i => i.id)));
+    ids.forEach(id => {
       if (IMG[id]) return;
       const im = IMG[id] = new Image();
       im.onload = selesai;
       fetch(fUrl('view=p6img&code=' + encodeURIComponent(code) + (dt ? '&dt=' + encodeURIComponent(dt) : '') + '&file=' + encodeURIComponent(id))).then(r => r.json())
         .then(d => { if (d && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(d.data))) im.src = d.data; }).catch(() => { /* tanpa foto */ });
-    }));
+    });
   }
   /** Bagian yang dipilih untuk satu jenis laporan, tersimpan di perangkat ini. Bawaan: semua. */
   const isiOf = mode => {

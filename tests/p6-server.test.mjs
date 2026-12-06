@@ -49,7 +49,7 @@ const get = (c, p) => J(c.doGet({ parameter: p }));
 const post = (c, b) => J(c.doPost({ postData: { contents: JSON.stringify(b) } }));
 const NILAI = { product: true, pack: true, price: false, preposition: true, promo: false, facing_ul: 12, facing_total: 40 };
 const nilai = (c, o = {}) => post(c, Object.assign({ action: 'simpanPenilaian', code: 'kTS', toko: T1, kategori: 'sabun', foto: JPEG }, NILAI, o));
-const tugas = (c, o = {}) => post(c, Object.assign({ action: 'buatTugas', code: 'kTS', toko: T1, kategori: 'sabun', penerima_jenis: 'sba', penerima_nama: 'Rina' }, o));
+const tugas = (c, o = {}) => post(c, Object.assign({ action: 'buatTugas', code: 'kTS', toko: T1, kategori: 'sabun', penerima_jenis: 'sba', penerima_nama: 'Rina', arahan: 'Geser rak  kompetitor' }, o));
 
 test('view p6: hanya toko LMT SPM milik DT, kategori aktif, id toko utuh', () => {
   const c = setup(), v = get(c, { view: 'p6', code: 'kTS' });
@@ -106,7 +106,10 @@ test('tugas: butuh penilaian hari ini dengan skor < 6; token membuka satu tugas 
   assert.equal(t.ok, true); assert.match(t.token, /^[a-f0-9]{64}$/); assert.equal(t.batas, '2026-12-03T09:00:00');
   const v = get(c, { view: 'tugas', t: t.token });
   assert.deepEqual([v.toko, v.kategori, v.status, v.penerima_nama, v.before], ['SUPER SATU', 'Sabun', 'baru', 'Rina', false]);
-  assert.deepEqual(v.p_gagal, ['Price', 'Placement', 'Promo']);
+  assert.deepEqual(v.p_gagal, ['Price', 'Placement', 'Promo']); assert.deepEqual(v.p_gagal_k, ['price', 'placement', 'promo']);
+  assert.equal(v.arahan, 'Geser rak kompetitor');
+  assert.deepEqual([v.nilai.skor, v.nilai.sos, v.nilai.target, v.nilai.facing_ul, v.nilai.facing_total, v.nilai.foto], [3, 30, 33, 12, 40, true]);
+  assert.ok(get(c, { view: 'tugasimg', t: t.token, jenis: 'spv' }).data.startsWith('data:image/jpeg;base64,'), 'foto rak Supervisor terlihat lewat link');
   assert.ok(!JSON.stringify(v).includes('15241000'), 'tanpa kode DT');
   assert.equal(get(c, { view: 'tugas', t: 'f'.repeat(64) }).error, 'not_found');
   assert.equal(get(c, { view: 'tugas', t: '../x' }).error, 'not_found');

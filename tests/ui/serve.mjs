@@ -20,7 +20,9 @@ const of = window.fetch;
 const MHP = new URLSearchParams(location.search).get('mhpusat');
 // ?multi=hadir: hanya view=hadir. ?multi=1: view=rank dan view=hadir memakai fixture dummy-rank / dummy-hadir (tab Jasper Saya memanggil tiga view).
 const MULTI = new URLSearchParams(location.search).get('multi');
-window.fetch = (u, o) => !String(u).includes('script.google.com') ? of(u, o) : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
+// ?p6=1: view=p6 dan view=p6img dari server foto memakai fixture dummy-p6 / dummy-p6img (bagian 6P di tab Laporan).
+const P6X = new URLSearchParams(location.search).get('p6');
+window.fetch = (u, o) => !String(u).includes('script.google.com') ? of(u, o) : P6X && /[?&]view=p6img/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6img.json') : P6X && /[?&]view=p6&/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6.json') : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
 // Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');
