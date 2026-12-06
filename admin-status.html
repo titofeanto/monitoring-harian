@@ -16,7 +16,7 @@
 <link rel="icon" type="image/png" sizes="48x48" href="assets/brand/favicon-48.png?v=35">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/apple-touch-icon-180.png?v=35">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=202612080010">
+<link rel="stylesheet" href="assets/style.css?v=202612081200">
 </head>
 <body>
 <header class="top"><div class="top-row"><div class="brand"><span class="mark" aria-hidden="true">ST</span><div><div class="brand-t">Status Aplikasi</div><div class="brand-s">Spanduk maintenance untuk semua aplikasi</div></div></div></div></header>
@@ -48,6 +48,7 @@
         <div class="field"><label for="pesan">Pesan</label><textarea id="pesan" rows="4" maxlength="300" style="width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink)"></textarea></div>
       </div>
       <button type="submit" class="btn" id="go" style="width:100%">Simpan</button>
+      <div class="confirm" id="blokConf" hidden><span>Aplikasi akan ditutup untuk semua pengguna sampai status dikembalikan ke Normal.</span><button type="button" class="btn plain" id="blokNo">Batal</button><button type="button" class="btn danger" id="blokYa">Ya, tutup aplikasi</button></div>
       <div class="err" id="err" role="alert"></div>
     </form>
   </div>
@@ -59,9 +60,9 @@
     <div class="err" id="err2" role="alert"></div>
   </div>
 </main>
-<script src="assets/config.js?v=202612080010"></script>
-<script src="assets/util.js?v=202612080010"></script>
-<script src="assets/status-banner.js?v=3"></script>
+<script src="assets/config.js?v=202612081200"></script>
+<script src="assets/util.js?v=202612081200"></script>
+<script src="assets/status-banner.js?v=4"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -71,7 +72,7 @@
     2: ['Maintenance', 'Maintenance terjadwal sampai jam __.__ WIT. Mohon tidak input data selama itu.'],
     3: ['Data belum update', 'Data sedang diperbarui. Angka di layar mungkin belum yang terbaru.'] };
   function setMode(m) {
-    mode = m; $('txt').hidden = m === 'mati'; $('modeHint').textContent = HINT[m];
+    mode = m; $('blokConf').hidden = true; $('txt').hidden = m === 'mati'; $('modeHint').textContent = HINT[m];
     document.querySelectorAll('#modeChips [data-m]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === m)); });
   }
   function show() {
@@ -90,11 +91,16 @@
   }
   $('modeChips').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
   $('tpl').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) { $('judul').value = TPL[b.dataset.t][0]; $('pesan').value = TPL[b.dataset.t][1]; } });
+  function kirimStatus() {
+    post({ action: 'setStatus', kode: $('kode').value, mode: mode, judul: $('judul').value, pesan: $('pesan').value }, $('err'), 'Tersimpan.').then(function (j) { if (j) show(); });
+  }
   $('f').addEventListener('submit', function (e) {
     e.preventDefault();
-    if (mode === 'blokir' && !confirm('Aplikasi akan ditutup untuk semua pengguna. Lanjut?')) return;
-    post({ action: 'setStatus', kode: $('kode').value, mode: mode, judul: $('judul').value, pesan: $('pesan').value }, $('err'), 'Tersimpan.').then(function (j) { if (j) show(); });
+    if (mode === 'blokir') { $('blokConf').hidden = false; $('blokYa').focus(); return; }
+    kirimStatus();
   });
+  $('blokNo').addEventListener('click', function () { $('blokConf').hidden = true; $('go').focus(); });
+  $('blokYa').addEventListener('click', function () { $('blokConf').hidden = true; kirimStatus(); });
   $('ganti').addEventListener('click', function () {
     post({ action: 'gantiKodeAdmin', kode: $('kode').value, kodeBaru: $('baru').value }, $('err2'), 'Kode diganti. Pakai kode baru mulai sekarang.').then(function (j) { if (j) { $('kode').value = ''; $('baru').value = ''; } });
   });

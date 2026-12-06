@@ -34,7 +34,7 @@
       (jenis === 'before' ? 'Rak sebelum dirombak.' : kunci ? 'Kirim foto before dulu.' : 'Rak setelah dirombak, dari posisi yang sama.') + '</p>' +
       '<div class="fo-prev" data-prev="' + jenis + '"' + (ada ? '' : ' hidden') + '><p class="fo-hint">Memuat foto…</p></div>' +
       (kunci ? '' : '<label class="btn' + (ada ? ' plain' : '') + '">' + (ada ? 'Ganti foto ' + jenis : 'Ambil foto ' + jenis) +
-      '<input type="file" accept="image/*" capture="environment" data-up="' + jenis + '" hidden></label><p class="lg-err" data-err="' + jenis + '" role="alert"></p>');
+      '<input type="file" accept="image/*" capture="environment" data-up="' + jenis + '" class="sr-only"></label><p class="lg-err" data-err="' + jenis + '" role="alert"></p>');
     if (ada) gambarFoto(el, jenis, 'Foto ' + jenis + ' ' + T.kategori);
   }
   /** Apa yang harus dikerjakan: arahan Supervisor, lalu tiap P yang belum capai dengan cara memperbaikinya. */

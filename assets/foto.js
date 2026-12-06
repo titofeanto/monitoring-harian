@@ -105,7 +105,7 @@
         (s === 'ulang' && f.alasan ? '<p class="fo-alasan"><b>Alasan:</b> ' + esc(f.alasan) + '</p>' : '') +
         (f && s !== 'belum' ? '<p class="fo-hint">Foto baru akan menggantikan foto ini.</p>' : '') +
         '<div class="fo-prev" id="foPrev"' + (hasil ? '' : ' hidden') + '><img alt="Foto yang akan dikirim"' + (hasil ? ' src="' + hasil + '"' : '') + '></div>' +
-        '<label class="btn" for="foFile">' + (hasil ? 'Ambil foto lain' : 'Ambil foto') + '</label><input type="file" id="foFile" accept="image/*" capture="environment" hidden>' +
+        '<label class="btn" for="foFile">' + (hasil ? 'Ambil foto lain' : 'Ambil foto') + '</label><input type="file" id="foFile" accept="image/*" capture="environment" class="sr-only">' +
         '<p class="lg-err" id="foErr" role="alert"></p>' +
         '<div class="fo-act"><button type="button" class="btn plain" data-x>Batal</button><button type="button" class="btn" id="foSend"' + (hasil ? '' : ' disabled') + '>Kirim foto</button></div>';
     };
@@ -130,7 +130,9 @@
     dlg.onchange = async e => {
       if (e.target.id !== 'foFile' || !e.target.files[0]) return;
       $('foErr').textContent = '';
-      try { hasil = await kecilkan(e.target.files[0]); paint(); } catch (err) { $('foErr').textContent = err.message || 'Foto tidak terbaca.'; }
+      const lb = dlg.querySelector('label[for="foFile"]'), lama = lb ? lb.textContent : '';
+      if (lb) lb.textContent = 'Memproses foto…';
+      try { hasil = await kecilkan(e.target.files[0]); paint(); } catch (err) { if (lb) lb.textContent = lama; $('foErr').textContent = err.message || 'Foto tidak terbaca.'; }
     };
     if (!dlg.open) dlg.showModal();
   }

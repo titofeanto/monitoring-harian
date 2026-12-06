@@ -137,7 +137,7 @@
         (u.unmapped.length ? '<details class="how po-how"><summary>PLU belum dipetakan (' + u.unmapped.length + ')</summary><ul class="po-ul">' + u.unmapped.map(x => '<li><b>' + esc(x.plu) + '</b> ' + esc(x.nama) + '</li>').join('') + '</ul></details>' : '') +
         (u.warnings.length ? '<details class="how po-how"><summary>Peringatan pembacaan (' + u.warnings.length + ')</summary><ul class="po-ul">' + u.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '') + '</div>';
     }
-    return head(esc(d.dt.nama || d.dt.kode), esc(sub), '<button type="button" class="btn sm ic" id="poZipBtn" title="Zip dari web PO IDM. Boleh beberapa zip sekaligus; PO yang sudah ada dilewati."' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Menyimpan…' : 'Unggah zip') + '</button>') + res;
+    return head(esc(d.dt.nama || d.dt.kode), esc(sub), '<button type="button" class="btn sm ic" id="poZipBtn" title="Zip dari web PO IDM, maks 20 MB per file. Boleh beberapa zip sekaligus; PO yang sudah ada dilewati."' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Menyimpan…' : 'Unggah zip') + '</button>') + res;
   }
 
   /* ---------- tab PO ---------- */
@@ -580,7 +580,7 @@
   function pBarkos() {
     const bk = DATA.barkos, uli = bkUli(), n = k => uli.filter(r => r.kategori === k).length, nu = BK.length - uli.length;
     const up = '<div class="st-up"><span>' + (bk ? 'Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') : 'Belum ada report') + '</span>' + (bk && BK.length ? '<button type="button" data-act="bk-xl">' + svg('down') + 'Excel</button>' : '') + '<button type="button" id="poBkBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Update Barkos</button></div>' + bkUpHtml();
-    if (!bk || !BK.length) return '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (xlsx) tiap Senin.</p>' + up + '</section>' + trenHtml();
+    if (!bk || !BK.length) return '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (.xlsx, maks 30 MB) tiap Senin.</p>' + up + '</section>' + trenHtml();
     const nRep = uli.filter(r => ulangTxt(r.plu)).length, lebih = uli.length - TREN.target, rest = bkSisaHtml();
     return '<section class="card st-top"><p class="st-big"><b>' + uli.length + '</b><span>barkos W' + bk.minggu + '<small>' + (lebih > 0 ? lebih + ' di atas target ' + TREN.target : 'Sesuai target ' + TREN.target) + (nRep ? ', ' + nRep + ' SKU berulang ' + TREN.batasUlang + ' minggu atau lebih' : '') + '. Stok per ' + (DATA.stokTanggal ? tgl(DATA.stokTanggal, 1) : 'belum ada') + '.</small></span></p>' +
       '<div class="st-bar" aria-hidden="true">' + BK_URUT.map(k => n(k) ? '<i class="k-' + k + '" style="flex-grow:' + n(k) + '"></i>' : '').join('') + '</div>' +
@@ -721,7 +721,7 @@
         '<div class="st-upa"><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn" data-act="item-ok"' + (S.busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Ya, ganti daftar') + '</button></div>';
     } else {
       h += '<div class="st-upa"><button type="button" class="btn plain" data-act="item-x">Batal</button><button type="button" class="btn ic" id="poItemBtn"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Pilih file xlsx</button></div>' +
-        '<p class="st-now">File ITEM AKTIF IDM, sheet SORONG terpilih otomatis.</p>';
+        '<p class="st-now">File ITEM AKTIF IDM (.xlsx, maks 30 MB), sheet SORONG terpilih otomatis.</p>';
     }
     return h + '</div>';
   }
@@ -821,8 +821,8 @@
     return '<section class="card">' + head(t, nf(count) + ' baris tersimpan') + '<p class="hint">' + hint + '</p><div class="po-up"><button type="button" class="btn ic" id="' + ({ map: 'poMapBtn', hrg: 'poHrgBtn', item: 'poItemBtn' })[k] + '"' + (S.busy ? ' disabled' : '') + '>' + svg('up') + 'Pilih file xlsx</button></div>' + res + '</section>';
   }
   function pMaster() {
-    return masterCard('map', 'PLU mapping', 'File PLU_MAPPING.xlsx, sheet pertama, kolom PLU, BARCODE, MATERIAL, DESCRIPTION. Satu PLU boleh punya beberapa barcode.', DATA.pluMap.length) +
-      masterCard('hrg', 'Harga DT (PriceList_Clean)', 'File PriceList_Clean.xlsx, sheet Price List. Hanya baris area Papua Maluku, kolom Harga Toko Tanpa PPN per Fib.', DATA.harga.length);
+    return masterCard('map', 'PLU mapping', 'File PLU_MAPPING.xlsx, sheet pertama, kolom PLU, BARCODE, MATERIAL, DESCRIPTION. Satu PLU boleh punya beberapa barcode. Maks 30 MB.', DATA.pluMap.length) +
+      masterCard('hrg', 'Harga DT (PriceList_Clean)', 'File PriceList_Clean.xlsx, sheet Price List. Hanya baris area Papua Maluku, kolom Harga Toko Tanpa PPN per Fib. Maks 30 MB.', DATA.harga.length);
   }
 
   /* ---------- render ---------- */
@@ -928,6 +928,15 @@
       await reload();
     } catch (e) { S.up = Object.assign(S.up || { warnings: [], unmapped: [] }, { err: 'Gagal menyimpan PO: ' + e.message + '. Coba lagi.' }); }
     finally { S.busy = ''; render(); }
+  }
+
+  /* Cek berkas sebelum dibaca: ekstensi dari nama dan batas ukuran, supaya pengguna tidak menunggu lalu ditolak. Hasil: pesan galat atau ''. */
+  const BATAS_MB = { zip: 20, xlsx: 30 };
+  function cekBerkas(f, jenis) {
+    const ext = ((/\.([a-z0-9]+)$/i.exec(f.name || '') || [])[1] || '').toLowerCase();
+    if (jenis === 'zip' ? ext !== 'zip' : !/^xlsx?$/.test(ext)) return f.name + ' bukan file ' + (jenis === 'zip' ? '.zip' : '.xlsx') + '. Pilih file yang benar.';
+    if (f.size > BATAS_MB[jenis] * 1048576) return f.name + ' ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB, lebih dari batas ' + BATAS_MB[jenis] + ' MB.';
+    return '';
   }
 
   /* ---------- xlsx: Barkos dan master ---------- */
@@ -1036,8 +1045,8 @@
     'nonuli-batal': (plu) => petakan(plu, { jenis: 'batal' }, 'Tanda non ULI PLU ' + plu + ' dibatalkan'),
     'kosong-ok': (no) => kirim(no, { mode: 'kosong' }, 'PO ' + no + ' tercatat tidak terpenuhi'),
     buka: (no) => { S.tab = 'po'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
-    'h3-prev': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: -t.clientWidth * 0.8, behavior: 'smooth' }); },
-    'h3-next': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: t.clientWidth * 0.8, behavior: 'smooth' }); },
+    'h3-prev': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: -t.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+    'h3-next': () => { const t = $('poH3Trk'); if (t) t.scrollBy({ left: t.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'sl-none': (k) => { slSet(k).clear(); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
@@ -1103,6 +1112,17 @@
   });
   document.addEventListener('change', e => {
     const id = e.target.id;
+    const XL = { poBkF: 'bk', poMapF: 'map', poHrgF: 'hrg', poItemF: 'item', poItF: 'it' };
+    if (id === 'poZip' || XL[id]) {
+      const fs = [...(e.target.files || [])]; if (!fs.length) return;
+      const bad = fs.map(f => cekBerkas(f, id === 'poZip' ? 'zip' : 'xlsx')).filter(Boolean);
+      if (bad.length) {
+        if (id === 'poZip') S.up = { err: bad.join(' '), warnings: [], unmapped: [] };
+        else { const k = XL[id]; S[k] = null; S.msg[k] = { bad: true, text: bad[0] }; if (k === 'item') S.itemUp = true; }
+        render(); return;
+      }
+      toast('Membaca ' + (fs.length > 1 ? fs.length + ' file' : fs[0].name) + '…');
+    }
     if (id === 'poZip') onZip([...e.target.files]);
     else if (id === 'poBkF' && e.target.files[0]) onBarkos(e.target.files[0]);
     else if (id === 'poMapF' && e.target.files[0]) onMaster('map', e.target.files[0]);

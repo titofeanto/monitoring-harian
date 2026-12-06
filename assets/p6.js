@@ -186,7 +186,7 @@
         '<label for="p6Kd">Kendala</label><select id="p6Kd"' + (boleh ? '' : ' disabled') + '><option value="">Tidak ada</option>' + DATA.kendala.map(x => '<option value="' + esc(x.k) + '"' + (n.kendala === x.k ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>' +
         '<div class="p6-fr"><span class="p6-pl-t"><b>Foto rak' + (boleh ? ' (wajib)' : '') + '</b><small>Seluruh rak kategori ini, dari depan.</small></span>' +
         '<div class="fo-prev" id="p6Prev"' + (foto || (v && v.file_id) ? '' : ' hidden') + '>' + (foto ? '<img alt="Foto rak ' + esc(kat.label) + '" src="' + foto + '">' : '<p class="fo-hint">Memuat foto…</p>') + '</div>' +
-        (boleh ? '<label class="btn plain p6-foto">' + (foto || (v && v.file_id) ? 'Ganti foto' : 'Ambil foto rak') + '<input type="file" accept="image/*" capture="environment" id="p6File" hidden></label>' : '') + '</div>' +
+        (boleh ? '<label class="btn plain p6-foto">' + (foto || (v && v.file_id) ? 'Ganti foto' : 'Ambil foto rak') + '<input type="file" accept="image/*" capture="environment" id="p6File" class="sr-only"></label>' : '') + '</div>' +
         '<p class="lg-err" id="p6Err" role="alert"></p>' +
         (boleh ? '<div class="fo-act"><button type="button" class="btn plain" data-x>Tutup</button><button type="button" class="btn" id="p6Simpan">Simpan</button></div>' : '') + tugasHtml();
       if (tugasBaru) { const a = dlg.querySelector('[data-twa]'); if (a) a.href = 'https://wa.me/?text=' + encodeURIComponent(C.teksTugas(pesanOf(tugasBaru), linkTugas(tugasBaru.token))); }
@@ -234,7 +234,9 @@
     dlg.onchange = async e => {
       if (e.target.id !== 'p6File' || !e.target.files[0]) return;
       n.facing_ul = $('p6Ul').value; n.facing_total = $('p6Tot').value; n.kendala = $('p6Kd').value;
-      try { foto = await window.MHKecil.kecilkan(e.target.files[0]); paint(); } catch (er) { $('p6Err').textContent = er.message || 'Foto tidak terbaca.'; }
+      const lb = dlg.querySelector('.p6-foto'), lama = lb && lb.firstChild ? lb.firstChild.textContent : '';
+      if (lb && lb.firstChild) lb.firstChild.textContent = 'Memproses foto…';
+      try { foto = await window.MHKecil.kecilkan(e.target.files[0]); paint(); } catch (er) { if (lb && lb.firstChild) lb.firstChild.textContent = lama; $('p6Err').textContent = er.message || 'Foto tidak terbaca.'; }
     };
     if (!dlg.open) dlg.showModal();
   }
@@ -280,7 +282,7 @@
 
   document.addEventListener('click', e => {
     if (!DATA) return;
-    const tk = e.target.closest('[data-toko]'); if (tk) { S.toko = S.toko === tk.dataset.toko ? '' : tk.dataset.toko; render(); if (S.toko) $('p6Kat').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    const tk = e.target.closest('[data-toko]'); if (tk) { S.toko = S.toko === tk.dataset.toko ? '' : tk.dataset.toko; render(); if (S.toko) $('p6Kat').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
     const kt = e.target.closest('[data-kat]'); if (kt) { dlgNilai(kt.dataset.kat); return; }
     const ig = e.target.closest('[data-ingat]'); if (ig) { const t = DATA.tugas.find(x => x.token === ig.dataset.ingat); if (t) salin(C.teksPengingat(pesanOf(t), linkTugas(t.token)), 'Pengingat disalin, tempel di WA'); return; }
     const ps = e.target.closest('[data-pesan]'); if (ps) { const t = DATA.tugas.find(x => x.token === ps.dataset.pesan); if (t) salin(C.teksTugas(pesanOf(t), linkTugas(t.token)), 'Pesan tugas disalin'); return; }
