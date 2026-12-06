@@ -183,3 +183,20 @@ test('bersihkan: foto > 90 hari dibuang sekali sehari saat halaman dibuka, baris
   assert.equal(c.log.trashed.length, 1);
   assert.equal(c.tabs.PENILAIAN_6P.length, 2); assert.equal(c.tabs.PENILAIAN_6P[1][16], '');
 });
+
+test('catatan per P: tersimpan, dipangkas 120 karakter, kunci asing dibuang, terlihat di view p6 dan link tugas; ubah hari sama menimpa', () => {
+  const c = setup();
+  const panjang = 'x'.repeat(300);
+  nilai(c, { catatan_p: { price: '  Price tag   Rexona hilang ', promo: panjang, hack: 'x', product: 42, pack: '' } });
+  const o = get(c, { view: 'p6', code: 'kTS' }).penilaian[0];
+  assert.deepEqual(Object.keys(o.catatan_p).sort(), ['price', 'promo']);
+  assert.equal(o.catatan_p.price, 'Price tag Rexona hilang'); assert.equal(o.catatan_p.promo.length, 120);
+  const t = tugas(c);
+  assert.equal(get(c, { view: 'tugas', t: t.token }).nilai.catatan_p.price, 'Price tag Rexona hilang');
+  nilai(c, { catatan_p: { price: 'Ganti' } });
+  assert.deepEqual(get(c, { view: 'p6', code: 'kTS' }).penilaian[0].catatan_p, { price: 'Ganti' });
+  nilai(c);   // tanpa catatan_p = kosong, tidak error
+  assert.deepEqual(get(c, { view: 'p6', code: 'kTS' }).penilaian[0].catatan_p, {});
+  c.tabs.PENILAIAN_6P[1][c.tabs.PENILAIAN_6P[0].indexOf('catatan_p')] = '{rusak';   // sel rusak di sheet tidak merusak view
+  assert.deepEqual(get(c, { view: 'p6', code: 'kTS' }).penilaian[0].catatan_p, {});
+});

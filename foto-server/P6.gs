@@ -22,10 +22,10 @@ const KAT_6P = [['leaf', 'Leaf & Instant Tea', false], ['seasonings', 'Seasoning
   ['body_care', 'Body Care'], ['face_care', 'Face Care'], ['hair_care', 'Hair Care'], ['fabric_enhancers', 'Fabric Enhancers'], ['fabric_cleaning', 'Fabric Cleaning'],
   ['dishwash', 'Dishwash'], ['cleaners', 'Cleaners']];
 const KENDALA_6P = [['stok_kosong', 'Stok DT kosong'], ['nego_pic', 'Perlu nego dengan PIC toko'], ['kompetitor', 'Pajangan disewa kompetitor'], ['lain', 'Lainnya']];
-const CH_6P = 'LMT SPM', BATAS_JAM = 24, TOKEN_HARI = 7, SIMPAN_HARI = 90, MAX_CATATAN = 200, MAX_RINGKAS = 2000;
+const CH_6P = 'LMT SPM', BATAS_JAM = 24, TOKEN_HARI = 7, SIMPAN_HARI = 90, MAX_CATATAN = 200, MAX_CATATAN_P = 120, MAX_RINGKAS = 2000;
 const H6 = {
   KONFIG_6P: ['kategori', 'label', 'aktif', 'target_sos'],
-  PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada'],
+  PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada', 'catatan_p'],
   TUGAS_6P: ['token', 'dt_kode', 'toko_id', 'kategori', 'p_gagal', 'penerima_jenis', 'penerima_nama', 'dibuat_pada', 'batas', 'before_file_id', 'before_pada', 'after_file_id', 'after_pada', 'dibuat_oleh', 'arahan'],
   LAPORAN_6P: ['tanggal', 'dt_kode', 'dikirim_pada', 'oleh', 'ringkasan'],
   LIBUR_6P: ['tanggal', 'ket'],
@@ -128,7 +128,15 @@ function respondP6_(me, sc, reg, tglWanted) {
 function nilaiOut_(o) {
   const b = v => String(v).toUpperCase() === 'TRUE';
   return { toko_id: o.toko_id, kategori: o.kategori, product: b(o.product), pack: b(o.pack), price: b(o.price), placement: b(o.placement), preposition: b(o.preposition), promo: b(o.promo),
-    facing_ul: +o.facing_ul || 0, facing_total: +o.facing_total || 0, sos: o.sos === '' ? null : +o.sos, skor: +o.skor || 0, kendala: o.kendala, catatan: o.catatan, file_id: o.file_id, pada: o.pada };
+    facing_ul: +o.facing_ul || 0, facing_total: +o.facing_total || 0, sos: o.sos === '' ? null : +o.sos, skor: +o.skor || 0, kendala: o.kendala, catatan: o.catatan, catatan_p: catatanP_(o.catatan_p), file_id: o.file_id, pada: o.pada };
+}
+/** Catatan per P: teks JSON di sheet -> objek {product: '...'} hanya untuk kunci P yang dikenal. */
+function catatanP_(raw) {
+  let o = {};
+  try { o = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {}); } catch (e) { o = {}; }
+  const out = {};
+  P6.forEach(k => { const v = o && typeof o[k] === 'string' ? o[k].replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN_P) : ''; if (v) out[k] = v; });
+  return out;
 }
 function tugasOut_(t, now, denganToken) {
   const o = { toko_id: t.toko_id, kategori: t.kategori, p_gagal: t.p_gagal ? t.p_gagal.split(',') : [], penerima_jenis: t.penerima_jenis, penerima_nama: t.penerima_nama,
@@ -161,7 +169,7 @@ function respondTugas_(token) {
   return { mode: 'tugas', toko: toko ? toko.nama : t.toko_id, kategori: kat ? kat.label : t.kategori, p_gagal: o.p_gagal.map(x => P6_LABEL[x] || x), p_gagal_k: o.p_gagal, penerima_jenis: o.penerima_jenis,
     penerima_nama: o.penerima_nama, batas: o.batas, status: o.status, before: !!o.before, after: !!o.after, arahan: t.arahan || '',
     nilai: p ? { skor: +p.skor || 0, sos: p.sos === '' ? null : +p.sos, target: kat ? kat.target : null, facing_ul: +p.facing_ul || 0, facing_total: +p.facing_total || 0,
-      kendala: kd ? kd[1] : '', catatan: p.catatan || '', foto: !!p.file_id, dinilai_pada: p.pada } : null };
+      kendala: kd ? kd[1] : '', catatan: p.catatan || '', catatan_p: catatanP_(p.catatan_p), foto: !!p.file_id, dinilai_pada: p.pada } : null };
 }
 /** Penilaian yang melahirkan tugas: toko dan kategori sama, tanggal tugas dibuat. */
 function nilaiTugas_(t) {
@@ -208,6 +216,7 @@ function simpanPenilaian_(body) {
   if (!Number.isInteger(ul) || !Number.isInteger(total) || total > 9999 || sos == null) return { error: 'bad_request', message: 'Facing tidak sah: total harus lebih dari 0 dan facing Unilever tidak lebih dari total.' };
   const kendala = String(body.kendala || '');
   if (kendala && !KENDALA_6P.some(k => k[0] === kendala)) return { error: 'bad_request', message: 'Kendala tidak dikenal.' };
+  const catP = catatanP_(body.catatan_p);
   let foto = null;
   if (body.foto) { foto = bacaFoto_(body.foto); if (foto.error) return foto; }
   const placement = sos >= kat.target, skor = p5.filter(p => body[p]).length + (placement ? 1 : 0);
@@ -223,7 +232,7 @@ function simpanPenilaian_(body) {
     }
     tulis6_('PENILAIAN_6P', { r: old ? old.r : 0, tanggal: tgl, dt_kode: a.sc.dt_kode, toko_id: tokoId, kategori: kat.k, product: body.product, pack: body.pack, price: body.price,
       facing_ul: ul, facing_total: total, sos: sos, placement: placement, preposition: body.preposition, promo: body.promo, skor: skor, kendala: kendala,
-      catatan: String(body.catatan || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN), file_id: fileId, dinilai_oleh: oleh6_(a.me), pada: pada });
+      catatan: String(body.catatan || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN), file_id: fileId, dinilai_oleh: oleh6_(a.me), pada: pada, catatan_p: Object.keys(catP).length ? JSON.stringify(catP) : '' });
     return { ok: true, skor: skor, sos: sos, placement: placement, file_id: fileId };
   } finally { lock.releaseLock(); }
 }

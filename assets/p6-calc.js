@@ -50,7 +50,8 @@
     const lab = Object.fromEntries((kategori || []).map(k => [k.k, k.label])), per = {};
     (penilaian || []).forEach(o => { (per[o.toko_id] = per[o.toko_id] || []).push(o); });
     return Object.keys(per).map(id => {
-      const l = per[id].map(o => ({ k: o.kategori, label: lab[o.kategori] || o.kategori, skor: +o.skor || 0, gagal: P6.map(p => p[0]).filter(p => !o[p]).map(p => LABEL[p]), kendala: o.kendala || '' }))
+      const l = per[id].map(o => ({ k: o.kategori, label: lab[o.kategori] || o.kategori, skor: +o.skor || 0, gagal: P6.map(p => p[0]).filter(p => !o[p]).map(p => LABEL[p]), kendala: o.kendala || '',
+        catatan: P6.map(p => p[0]).filter(p => !o[p] && o.catatan_p && o.catatan_p[p]).map(p => LABEL[p] + ': ' + o.catatan_p[p]) }))
         .sort((a, b) => a.skor - b.skor || a.label.localeCompare(b.label));
       return { id, skor_rata: Math.round(l.reduce((n, x) => n + x.skor, 0) / l.length * 10) / 10, kategori: l };
     });

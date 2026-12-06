@@ -49,7 +49,8 @@
         det = 'Sekarang ' + n.facing_ul + ' dari ' + n.facing_total + ' facing (SOS ' + String(n.sos).replace('.', ',') + ' %), target ' + String(n.target).replace('.', ',') + ' %. ' +
           (kurang ? 'Tambah ' + kurang + ' facing Unilever, menggantikan facing lain.' : p.perbaiki);
       }
-      return '<li><b>' + esc(lab) + '</b><span class="fo-hint">' + esc(p.apa) + '</span><p>' + esc(det) + '</p></li>';
+      const cp = n && n.catatan_p && n.catatan_p[k];
+      return '<li><b>' + esc(lab) + '</b><span class="fo-hint">' + esc(p.apa) + '</span><p>' + esc(det) + '</p>' + (cp ? '<p class="tg-cat"><b>Catatan Supervisor:</b> ' + esc(cp) + '</p>' : '') + '</li>';
     }).join('');
     el.innerHTML = '<h2>Yang harus dikerjakan</h2>' +
       (T.arahan ? '<p class="tg-arahan"><b>Arahan Supervisor:</b> ' + esc(T.arahan) + '</p>' : '') +

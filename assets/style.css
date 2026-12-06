@@ -1939,3 +1939,12 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 .p6-fr{display:grid;gap:8px}
 @media (max-width:420px){.p6-p{grid-template-columns:1fr;gap:8px}}
 .fo-prev .fo-hint{color:var(--ink-2);padding:12px}
+.p6-blk{display:grid;gap:8px}
+.p6-more{border:1px solid var(--amb);border-radius:var(--r-s);background:var(--amb-soft)}
+.p6-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:500;color:var(--amb-ink)}
+.p6-more-b{display:grid;gap:8px;padding:0 12px 12px}
+.p6-sku{display:grid;gap:4px;font-size:13px;color:var(--ink-2)} .p6-sku b{font-weight:600;color:var(--ink)}
+.p6-sku ul{margin:0;padding-left:16px;display:grid;gap:4px;line-height:1.4}
+.p6-dlg input.p6-pn{font-size:14px}
+.p6-pnt{margin:0;font-size:13px;color:var(--ink-2)} .p6-pnt b{font-weight:600;color:var(--ink)}
+.tg-cat{margin:0;font-size:13px;color:var(--ink)} .tg-cat b{font-weight:600}

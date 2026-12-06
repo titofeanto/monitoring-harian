@@ -46,3 +46,11 @@ test('ringkasan hari per toko: rata-rata, kategori terendah dulu', () => {
   assert.deepEqual(r[0].kategori.map(k => k.label), ['Sabun', 'Odol']);
   assert.deepEqual(r[0].kategori[0].gagal, ['Price', 'Placement', 'Promo']);
 });
+
+test('ringkasHari memuat catatan per P hanya untuk P yang gagal', () => {
+  const kat = [{ k: 'a', label: 'Kat A' }];
+  const o = { toko_id: 'T', kategori: 'a', product: true, pack: true, price: false, placement: true, preposition: true, promo: false, skor: 4, catatan_p: { price: 'Tag hilang', product: 'tidak ikut karena Ya' } };
+  const r = C.ringkasHari([o], kat)[0].kategori[0];
+  assert.deepEqual(r.gagal, ['Price', 'Promo']); assert.deepEqual(r.catatan, ['Price: Tag hilang']);
+  assert.deepEqual(C.ringkasHari([Object.assign({}, o, { catatan_p: undefined })], kat)[0].kategori[0].catatan, []);
+});

@@ -74,7 +74,7 @@
     r.forEach(o => {
       const penuh = o.kategori.filter(k => k.skor === 6).length;
       out.push({ t: 'baris', a: nama(o.id), v: String(o.skor_rata).replace('.', ',') + '/6', s: o.kategori.length + ' dari ' + D.kategori.length + ' kategori dinilai, ' + penuh + ' kategori 6/6', p: o.skor_rata / 6, target: 1 });
-      o.kategori.filter(k => k.skor < 6).forEach(k => out.push({ t: 'item', a: k.label + ' ' + k.skor + '/6', s: k.gagal.join(', ') + (k.kendala ? '. Kendala: ' + kd(k.kendala) : '') }));
+      o.kategori.filter(k => k.skor < 6).forEach(k => out.push({ t: 'item', a: k.label + ' ' + k.skor + '/6', s: k.gagal.join(', ') + (k.kendala ? '. Kendala: ' + kd(k.kendala) : '') + (k.catatan && k.catatan.length ? '. Catatan: ' + k.catatan.join('; ') : '') }));
       // Foto rak Supervisor per kategori, skor terendah dulu
       const foto = o.kategori.map(k => ({ k, p: D.penilaian.find(z => z.toko_id === o.id && z.kategori === k.k) })).filter(z => z.p && z.p.file_id)
         .map(z => ({ id: z.p.file_id, label: z.k.label + ' ' + z.k.skor + '/6', kurang: z.k.skor < 6 }));
