@@ -1940,11 +1940,27 @@ dialog.fo-dlg[open]{display:grid;gap:12px}
 @media (max-width:420px){.p6-p{grid-template-columns:1fr;gap:8px}}
 .fo-prev .fo-hint{color:var(--ink-2);padding:12px}
 .p6-blk{display:grid;gap:8px}
-.p6-more{border:1px solid var(--amb);border-radius:var(--r-s);background:var(--amb-soft)}
-.p6-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:500;color:var(--amb-ink)}
-.p6-more-b{display:grid;gap:8px;padding:0 12px 12px}
+.p6-more{border:0;background:none}
+.p6-more summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--amb-ink);font-size:13px;font-weight:500}
+.p6-more summary::-webkit-details-marker{display:none}
+.p6-more summary::after{content:"";width:6px;height:6px;margin:-3px 0 0 2px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform .18s ease,margin .18s ease}
+.p6-more[open] summary::after{transform:rotate(-135deg);margin:3px 0 0 2px}
+.p6-more-b{display:grid;gap:6px;padding:0 0 4px;overflow:hidden}
 .p6-sku{display:grid;gap:4px;font-size:13px;color:var(--ink-2)} .p6-sku b{font-weight:600;color:var(--ink)}
 .p6-sku ul{margin:0;padding-left:16px;display:grid;gap:4px;line-height:1.4}
 .p6-dlg input.p6-pn{font-size:14px}
 .p6-pnt{margin:0;font-size:13px;color:var(--ink-2)} .p6-pnt b{font-weight:600;color:var(--ink)}
 .tg-cat{margin:0;font-size:13px;color:var(--ink)} .tg-cat b{font-weight:600}
+/* Form Penilaian 6P: kepadatan seperti aplikasi Claude (teks 13 px, bagian lipat 36 px, daftar SKU dibatasi tingginya) */
+dialog.p6-dlg{padding:16px}
+dialog.p6-dlg[open]{gap:10px}
+.p6-dlg .fo-dh h2{font-size:16px} .p6-dlg .fo-dh p{font-size:12px}
+.p6-dlg .p6-blk{gap:6px}
+.p6-dlg .p6-pl-t b{font-size:13px} .p6-dlg .p6-pl-t small{font-size:12px;line-height:1.35}
+.p6-dlg .st-seg{padding:3px;gap:3px} .p6-dlg .st-seg button{min-height:36px;font-size:13px}
+.p6-dlg .p6-p{gap:8px}
+.p6-dlg .p6-sku{font-size:12px} .p6-dlg .p6-sku b{font-size:12px}
+.p6-dlg .p6-sku ul{gap:2px;line-height:1.35;max-height:150px;overflow:auto;padding-right:4px}
+.p6-dlg input.p6-pn,.p6-dlg select,.p6-dlg input[type="text"],.p6-dlg input[type="number"]{min-height:40px;font-size:16px}
+.p6-dlg .p6-sos,.p6-dlg .p6-total{font-size:13px} .p6-dlg .p6-total b{font-size:18px}
+.p6-dlg .fo-hint{font-size:12px}

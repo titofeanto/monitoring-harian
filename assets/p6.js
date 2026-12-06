@@ -133,6 +133,19 @@
       el.innerHTML = isi.length ? '<b>' + judul + ' (' + isi.length + ')</b><ul>' + isi.map(x => '<li>' + esc(x.name) + '</li>').join('') + '</ul>' : '';
     });
   }
+  /* Buka dan tutup bagian lipat dengan animasi tinggi dan pudar (tanpa animasi bila perangkat meminta gerak dikurangi). */
+  $('p6Dlg').addEventListener('click', e => {
+    const sm = e.target.closest('summary'), d = sm && sm.parentNode;
+    if (!d || !d.classList.contains('p6-more')) return;
+    e.preventDefault();
+    const b = d.querySelector('.p6-more-b'), diam = window.matchMedia('(prefers-reduced-motion: reduce)').matches || !b.animate;
+    if (d.__anim) { d.__anim.cancel(); d.__anim = null; }
+    if (!d.open) {
+      d.open = true;
+      if (!diam) { const h = b.scrollHeight; d.__anim = b.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 180, easing: 'ease-out' }); d.__anim.onfinish = () => { d.__anim = null; }; }
+    } else if (diam) d.open = false;
+    else { const h = b.offsetHeight; d.__anim = b.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 150, easing: 'ease-in' }); d.__anim.onfinish = () => { d.__anim = null; d.open = false; }; }
+  });
   $('p6Dlg').addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.skud) BUKA[d.dataset.skud] = d.open; }, true);
   function dlgNilai(k) {
     const kat = katOf(k), t = tokoOf(S.toko), v = nilaiOf(S.toko, k), dlg = $('p6Dlg'), boleh = DATA.boleh_nilai;
