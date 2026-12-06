@@ -176,7 +176,7 @@
       const daftar = [...new Set(DATA.tugas.map(x => x.penerima_nama).filter(Boolean))];
       return '<div class="p6-tg"><h3>Buat tugas perombakan</h3><div class="st-seg two" role="group" aria-label="Penerima"><button type="button" data-pj="salesman" aria-pressed="true">Salesman</button><button type="button" data-pj="sba" aria-pressed="false">SBA</button></div>' +
         '<label for="p6Pn">Nama penerima</label><input type="text" id="p6Pn" maxlength="40" list="p6PnL" autocomplete="off" value="' + esc(nama) + '"><datalist id="p6PnL">' + daftar.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' +
-        '<button type="button" class="btn" data-tbuat>Buat tugas dan link</button></div>';
+        '<button type="button" class="btn plain" data-tbuat>Buat tugas dan link</button></div>';
     };
     const paint = () => {
       dlg.innerHTML = '<div class="fo-dh"><div><h2 id="p6DlgT">' + esc(kat.label) + '</h2><p>' + esc(t.nama) + ' · target SOS ' + kat.target + ' %</p></div><button type="button" class="fo-x" data-x aria-label="Tutup">×</button></div>' +

@@ -1714,7 +1714,7 @@ body[data-page="rank"] .sheet .kpi-list{gap:0;padding:0} body[data-page="rank"] 
 body[data-page="stok"] .st-seg{margin:0 0 12px} .st-seg.cs-m{grid-template-columns:repeat(4,minmax(0,1fr))}
 body[data-page="stok"] .chips{margin-top:8px} body[data-page="stok"] .chips button{font-weight:500} body[data-page="stok"] .chips .n{font-weight:400;margin-left:4px}
 body[data-page="stok"] #csWc{padding:0;margin:8px 0 0!important;background:none;border:0;color:var(--ink);font-size:13px} #csWc summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--minus);list-style:none} #csWc summary::after{content:"";margin-left:8px;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)} #csWc summary::-webkit-details-marker{display:none} #csWc .bk-list{margin-top:8px}
-body[data-page="stok"] .cs-bar .btn{background:var(--surface-2);color:var(--ink);border-color:transparent}
+body[data-page="stok"] .cs-bar .btn{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 body[data-page="stok"] .cs-item{border:1px solid var(--line);box-shadow:none;padding:16px 20px;border-radius:16px} body[data-page="stok"] .cs-item h3{font-size:14px;font-weight:500;line-height:1.4} body[data-page="stok"] .cs-item .meta{margin-top:4px}
 body[data-page="stok"] .cs-item .tag{padding:0;background:none;border:0;font-size:13px;font-weight:500;text-transform:none;color:var(--ink-2)} body[data-page="stok"] .cs-item .tag.r{color:var(--minus)} body[data-page="stok"] .cs-item h3 .tag{float:right;margin-left:12px}
 body[data-page="stok"] .cs-stok{margin-top:12px} body[data-page="stok"] .cs-stok b{font-size:20px;font-weight:500} body[data-page="stok"] .cs-note,body[data-page="stok"] .cs-need{padding:0;background:none;color:var(--ink-2);font-size:13px} body[data-page="stok"] .cs-cov b,body[data-page="stok"] .cs-need b{font-weight:500} body[data-page="stok"] .cs-up,body[data-page="stok"] .cs-dn{font-weight:500;color:var(--ink)}
@@ -1964,3 +1964,20 @@ dialog.p6-dlg[open]{gap:10px}
 .p6-dlg input.p6-pn,.p6-dlg select,.p6-dlg input[type="text"],.p6-dlg input[type="number"]{min-height:40px;font-size:16px}
 .p6-dlg .p6-sos,.p6-dlg .p6-total{font-size:13px} .p6-dlg .p6-total b{font-size:18px}
 .p6-dlg .fo-hint{font-size:12px}
+
+/* ---------- Flat UI: satu tombol terisi per layar, link bergaris bawah, tab aktif bertanda ---------- */
+/* Tab: yang aktif bergaris bawah tebal dan teks gelap; tidak aktif polos. Bukan kotak atau pil terisi. */
+.kt-tabs,.kt .kt-tabs{display:flex;flex-wrap:nowrap;gap:0;padding:0;border-radius:0;background:none;box-shadow:inset 0 -1px 0 var(--line);overflow-x:auto;scrollbar-width:none;width:auto}
+.kt-tabs::-webkit-scrollbar{display:none}
+.kt-tabs button,.kt .kt-tabs button{flex:1 0 auto;min-height:44px;height:44px;padding:0 16px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink-2);font-size:14px;font-weight:500;white-space:nowrap}
+.kt-tabs button[aria-selected="true"],.kt .kt-tabs button[aria-selected="true"]{background:none;color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--ink)}
+#poTabs{margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+@media (max-width:760px){#poTabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}}
+/* Pilihan filter (chip): terpilih = cincin gelap dan teks gelap, bukan blok grafit yang menyaingi tombol utama. */
+.chip[aria-pressed="true"],.chips button[aria-pressed="true"],body.jj .tb .chips button[aria-pressed="true"],body.jj .bv button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* Aksi sekunder: kontur tipis, supaya tombol utama satu-satunya yang terisi. */
+.btn.plain,.btn.soft{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.plain:hover,.btn.soft:hover{background:var(--surface-2);filter:none}
+/* Tautan teks dalam kalimat selalu bergaris bawah. */
+p a,li a,.muted a,small a,.fo-hint a{text-decoration:underline;text-underline-offset:3px}
