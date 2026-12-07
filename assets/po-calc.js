@@ -93,8 +93,26 @@
   const cmpAlloc = (a, b) => a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1
     : a.tgl_po < b.tgl_po ? -1 : a.tgl_po > b.tgl_po ? 1 : a.no_po < b.no_po ? -1 : a.no_po > b.no_po ? 1 : 0;
 
+  /* PO revisi menunjuk PO lama lewat revisi_dari. Hasil: { NOLAMA: NO pengganti terakhir } (rantai A <- B <- C: A dan B diganti C). */
+  function penggantiMap(po) {
+    const next = Object.create(null);
+    (po || []).slice().sort((a, b) => String(a.no_po) < String(b.no_po) ? -1 : 1).forEach(p => {
+      const lama = String(p.revisi_dari || '').toUpperCase();
+      if (lama && lama !== String(p.no_po).toUpperCase()) next[lama] = String(p.no_po);
+    });
+    const out = Object.create(null);
+    Object.keys(next).forEach(lama => {
+      const lihat = Object.create(null); lihat[lama] = true;
+      let no = next[lama];
+      while (next[no.toUpperCase()] && !lihat[no.toUpperCase()]) { lihat[no.toUpperCase()] = true; no = next[no.toUpperCase()]; }
+      if (no.toUpperCase() !== lama) out[lama] = no;
+    });
+    return out;
+  }
+
   function allocate(data, today) {
     const map = buildMap(data);                     // stokBc ini salinan kerja; data tidak diubah
+    const ganti = penggantiMap(data.po);
     const items = (data.po || []).map(po => {
       const flags = dateFlags(po, today);
       const kirim = (data.kirim || {})[po.no_po] || null;
@@ -105,8 +123,9 @@
         return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
       });
       const nonUli = lines.length > 0 && lines.every(l => l.res.sumber === 'non_uli');   // PO tanpa barang Unilever: tidak aktif, tidak jadi PO Mati
-      const aktif = !nonUli && !terkirim && !kosong && !flags.expired;
-      return { po, flags, kirim, terkirim, kosong, nonUli, aktif, lines };
+      const digantiOleh = ganti[String(po.no_po).toUpperCase()] || '';   // PO mati karena sudah ada penggantinya
+      const aktif = !digantiOleh && !nonUli && !terkirim && !kosong && !flags.expired;
+      return { po, flags, kirim, terkirim, kosong, nonUli, digantiOleh, aktif, lines };
     });
 
     items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
@@ -148,7 +167,8 @@
       const mapped = x.lines.filter(uli);
       let status, sl = null, nilaiHilang = 0, nilaiKirim = 0;
       const nilaiPo = mapped.reduce((s, l) => s + nilaiLn(l), 0);
-      if (x.nonUli) status = 'non_uli';
+      if (x.digantiOleh) status = 'digantikan';   // tidak dihitung stok, loss, atau rekap
+      else if (x.nonUli) status = 'non_uli';
       else if (x.terkirim) {
         status = 'terkirim';
         let kirimQty = 0, poQty = 0;
@@ -177,9 +197,14 @@
       const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
       const j = jenisPo(x.po, data.jenis);
       const itLn = x.lines.filter(l => l.itPcs > 0), itEta = itLn.reduce((a, l) => l.it.reduce((b, e) => e.eta && (!b || e.eta < b) ? e.eta : b, a), '');
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines });
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines, digantiOleh: x.digantiOleh, dikirimLama: !!x.digantiOleh && x.terkirim });
     });
-    return { po: out, stokTanggal: data.stokTanggal };
+    // Daftar PO mati karena revisi, termasuk PO lama yang belum pernah diunggah (diketahui dari catatan PO penggantinya).
+    const diganti = Object.keys(ganti).map(lama => {
+      const o = out.find(p => String(p.no_po).toUpperCase() === lama), b = out.find(p => p.no_po === ganti[lama]);
+      return { lama: o ? o.no_po : lama, baru: ganti[lama], tgl: b ? b.tgl_po : '', adaLama: !!o, dikirimLama: !!(o && o.dikirimLama), dikirimBaru: !!(b && b.status === 'terkirim') };
+    }).sort((a, b) => a.tgl > b.tgl ? -1 : a.tgl < b.tgl ? 1 : a.lama < b.lama ? -1 : 1);
+    return { po: out, stokTanggal: data.stokTanggal, diganti };
   }
 
   /* ---------- Intransit ---------- */
@@ -249,7 +274,7 @@
         if (p.aktif) {
           const sum = f => ls.reduce((s, l) => s + f(l), 0);
           po.push({ no_po: p.no_po, sisa: p.flags.sisa, cukup: ls.every(l => l.dapatPcs >= l.butuhPcs), dapat: sum(l => l.isi > 0 ? Math.floor(l.dapatPcs / l.isi) : 0), butuh: sum(l => +l.qty_ctn || 0) });
-        } else if (!poLalu || p.tgl_po > poLalu.tgl_po) {
+        } else if (p.status !== 'digantikan' && (!poLalu || p.tgl_po > poLalu.tgl_po)) {
           const q = p.kirim && p.kirim.lines, kirimNol = p.status === 'terkirim' && q && p.kirim.mode !== 'lengkap' && ls.every(l => !(+q[l.plu] > 0));
           poLalu = { no_po: p.no_po, tgl_po: p.tgl_po, pada: p.kirim ? p.kirim.pada : '', status: p.status === 'terkirim' && !kirimNol ? 'terkirim' : p.status === 'expired_belum' ? 'mati' : 'kosong' };
         }
@@ -280,7 +305,7 @@
       lengkap: akt.filter(p => p.status === 'lengkap').length,
       kurang: akt.filter(p => p.status === 'kurang').length,
       belumMap: akt.filter(p => p.status === 'belum_map').length,
-      hargaBeda: all.filter(p => p.status !== 'terkirim' && p.hargaBeda > 0).length,
+      hargaBeda: all.filter(p => p.status !== 'terkirim' && p.status !== 'digantikan' && p.hargaBeda > 0).length,
       h6: akt.filter(p => p.flags.h6).length,
       expiredBelum: all.filter(p => p.status === 'expired_belum').length,
       hampir: akt.filter(p => p.flags.sisa <= 3).length,
@@ -300,7 +325,7 @@
   function rekap(view) {
     const g = () => ({ n: 0, nilai: 0 }), r = { upload: g(), terkirim: g(), lossSebagian: g(), lossMati: g(), berjalan: g(), matiBelum: g() };
     view.po.forEach(p => {
-      if (p.status === 'non_uli') return;           // PO tanpa barang Unilever tidak ikut rekap
+      if (p.status === 'non_uli' || p.status === 'digantikan') return;   // PO tanpa barang Unilever atau sudah diganti tidak ikut rekap
       r.upload.n++; r.upload.nilai += p.nilaiPo;
       if (p.status === 'terkirim') {
         r.terkirim.n++; r.terkirim.nilai += p.nilaiKirim;
@@ -328,7 +353,7 @@
   function bedaHarga(view) {
     const out = [];
     view.po.forEach(p => p.lines.forEach(l => {
-      if (!uli(l) || l.harga.status === 'sesuai') return;
+      if (p.status === 'digantikan' || !uli(l) || l.harga.status === 'sesuai') return;
       const sel = l.harga.selisih;
       out.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: String(l.plu), nama: l.nama,
         barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', isi: +l.isi || 0, qty_ctn: +l.qty_ctn || 0,

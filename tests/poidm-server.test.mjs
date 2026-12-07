@@ -415,3 +415,18 @@ test('intransit: simpan per DT, centang sudah masuk bersama, unggah ulang member
   assert.equal(post(ctx, { action: 'simpanIntransit', code: SRG, rows: Array.from({ length: 5001 }, () => row('4500000001', '700001', 1)) }).error, 'bad_request');
   noCodes(tab(ds, 'INTRANSIT')); noCodes(tab(ds, 'INTRANSIT_MASUK'));
 });
+
+test('PO revisi: revisi_dari tersimpan dan terbaca; PO lama tidak bisa dikonfirmasi, pengganti bisa; unggah ulang melengkapi penanda', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('RHBQ90030')] });   // tersimpan dulu tanpa penanda
+  const r = post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('RHBQ90030', { revisi_dari: 'rhbq90001' })] });
+  assert.deepEqual([r.baru, r.sudahAda], [0, 1]);
+  assert.equal(get(ctx, { code: SRG, view: 'poidm' }).po.find(p => p.no_po === 'RHBQ90030').revisi_dari, 'RHBQ90001');
+  const k = post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'RHBQ90001', mode: 'lengkap' });
+  assert.equal(k.error, 'bad_request'); assert.match(k.message, /sudah diganti PO RHBQ90030/);
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: PUSAT, dt: 'D02', no_po: 'RHBQ90001', mode: 'batal' }).ok, true);
+  assert.equal(post(ctx, { action: 'konfirmasiKirimPo', code: SRG, no_po: 'RHBQ90030', mode: 'lengkap' }).ok, true);
+  post(ctx, { action: 'simpanPoIdm', code: SRG, kodeZip: 'Z', po: [poRec('RHBQ90031', { revisi_dari: 'RHBQ90031' }), poRec('RHBQ90032', { revisi_dari: '=1+1' })] });
+  const g = get(ctx, { code: SRG, view: 'poidm' });
+  assert.deepEqual(['RHBQ90031', 'RHBQ90032'].map(n => g.po.find(p => p.no_po === n).revisi_dari), ['', '']);
+});

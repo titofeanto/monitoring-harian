@@ -79,7 +79,7 @@
   }
 
   /* ---------- hitungan dan urutan ---------- */
-  const RANK = { terkirim: 2, mati_kosong: 2, expired_belum: 1 };
+  const RANK = { terkirim: 2, mati_kosong: 2, expired_belum: 1, digantikan: 3 };
   function compute() {
     VIEW = C.allocate(DATA, DATA.today); SUM = C.ringkas(VIEW);
     HAMPIR = C.hampirExpired(VIEW); REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW); RJ = C.rekapJenis(VIEW);
@@ -91,8 +91,8 @@
   }
   const FILTERS = [
     ['semua', 'Semua', () => true], ['lengkap', 'Lengkap', p => p.status === 'lengkap'], ['kurang', 'Kurang', p => p.status === 'kurang'],
-    ['harga', 'Harga beda', p => p.status !== 'terkirim' && p.hargaBeda > 0], ['h6', 'H+6', p => p.aktif && p.flags.h6], ['barkos', 'Barkos', p => !!BKP[p.no_po]],
-    ['expired', 'PO Mati', p => p.status === 'expired_belum'], ['kosong', 'Tidak terpenuhi', p => p.status === 'mati_kosong'], ['kirim', 'Sudah kirim', p => p.status === 'terkirim'],
+    ['harga', 'Harga beda', p => p.status !== 'terkirim' && p.status !== 'digantikan' && p.hargaBeda > 0], ['h6', 'H+6', p => p.aktif && p.flags.h6], ['barkos', 'Barkos', p => !!BKP[p.no_po]],
+    ['expired', 'PO Mati', p => p.status === 'expired_belum'], ['kosong', 'Tidak terpenuhi', p => p.status === 'mati_kosong'], ['kirim', 'Sudah kirim', p => p.status === 'terkirim'], ['diganti', 'Diganti', p => p.status === 'digantikan'],
   ];
   const fOf = k => (FILTERS.find(f => f[0] === k) || FILTERS[0])[2];
   /* Filter tanggal terbit PO dan pilihan NO PO (salesman mengerjakan satu per satu).
@@ -133,11 +133,11 @@
     const u = S.up, busy = S.busy === 'zip';
     let res = '';
     if (u) {
-      res = '<div class="po-res">' + (u.err ? '<p class="po-msg bad" role="alert">' + esc(u.err) + '</p>' : '<p class="po-msg" role="status"><b>' + u.baru + ' PO baru, ' + u.sudah + ' sudah ada.</b> ' + u.n + ' PO dan ' + u.lines + ' baris terbaca dari ' + u.zips + ' zip.' + (u.ditolak.length ? ' Ditolak server: ' + esc(u.ditolak.join(', ')) + '.' : '') + '</p>') +
+      res = '<div class="po-res">' + (u.err ? '<p class="po-msg bad" role="alert">' + esc(u.err) + '</p>' : '<p class="po-msg" role="status"><b>' + u.baru + ' PO baru, ' + u.sudah + ' sudah ada.</b> ' + u.n + ' PO dan ' + u.lines + ' baris terbaca dari ' + u.zips + ' file.' + (u.ditolak.length ? ' Ditolak server: ' + esc(u.ditolak.join(', ')) + '.' : '') + '</p>') +
         (u.unmapped.length ? '<details class="how po-how"><summary>PLU belum dipetakan (' + u.unmapped.length + ')</summary><ul class="po-ul">' + u.unmapped.map(x => '<li><b>' + esc(x.plu) + '</b> ' + esc(x.nama) + '</li>').join('') + '</ul></details>' : '') +
         (u.warnings.length ? '<details class="how po-how"><summary>Peringatan pembacaan (' + u.warnings.length + ')</summary><ul class="po-ul">' + u.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '') + '</div>';
     }
-    return head(esc(d.dt.nama || d.dt.kode), esc(sub), '<button type="button" class="btn sm ic" id="poZipBtn" title="Zip dari web PO IDM, maks 20 MB per file. Boleh beberapa zip sekaligus; PO yang sudah ada dilewati."' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Menyimpan…' : 'Unggah zip') + '</button>') + res;
+    return head(esc(d.dt.nama || d.dt.kode), esc(sub), '<button type="button" class="btn sm ic" id="poZipBtn" title="Zip atau PDF PO, maks 20 MB per file. Boleh beberapa file sekaligus; PO yang sudah ada dilewati."' + (busy ? ' disabled' : '') + '>' + svg('up') + (busy ? 'Menyimpan…' : 'Unggah PO') + '</button>') + res;
   }
 
   /* ---------- tab PO ---------- */
@@ -165,6 +165,7 @@
     return (bn ? '<span class="tag r">' + bn + ' barkos</span> ' : '') + jt + poTag0(p);
   }
   function poTag0(p) {
+    if (p.status === 'digantikan') return '<span class="tag r">Jangan diproses</span>';
     if (p.status === 'terkirim') return '<span class="tag g">Terkirim</span>' + editTag(p);
     if (p.status === 'mati_kosong') return '<span class="tag r">Tidak terpenuhi</span>' + editTag(p);
     if (p.flags.expired) return '<span class="tag r">PO Mati</span>';
@@ -174,6 +175,7 @@
   const STAT = {
     lengkap: ['ok', 'okc', 'Lengkap'], kurang: ['bad', 'neg', 'Kurang'], expired_belum: ['bad', 'neg', 'PO Mati'], mati_kosong: ['bad', 'neg', 'Tidak terpenuhi'],
     stok_kosong_data: ['mid', 'amb', 'Stok belum ada'], belum_map: ['mid', 'amb', 'Belum dipetakan'], non_uli: ['mid', 'mid', 'Non ULI'], terkirim: ['ok', 'okc', 'Terkirim'],
+    digantikan: ['bad', 'neg', 'Diganti'],
   };
   const ctn = (pcs, isi) => isi > 0 ? Math.floor(pcs / isi) : 0;
   function lineHtml(p, l) {
@@ -218,6 +220,12 @@
   function actHtml(p) {
     const no = esc(p.no_po), busy = S.busy === p.no_po, dis = busy || S.busy ? ' disabled' : '';
     let h = msgHtml('po:' + p.no_po);
+    if (p.status === 'digantikan') {   // PO mati: tidak ada tombol kirim; pusat bisa membatalkan konfirmasi yang terlanjur dibuat
+      h += '<p class="po-k">PO mati, sudah diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' PO ini sudah dikonfirmasi kirim oleh ' + esc(oleh(p.kirim.oleh)) + ': cek apakah dobel dengan PO pengganti.' : '') + '</p>';
+      if (!p.dikirimLama || DATA.peran !== 'pusat') return h;
+      if (S.conf === 'b:' + p.no_po) return h + '<div class="confirm"><span>Batalkan konfirmasi PO ' + no + '?</span><button type="button" class="btn plain" data-act="tutup">Tidak</button><button type="button" class="btn danger" data-act="batal-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, batalkan') + '</button></div>';
+      return h + '<div class="po-act"><button type="button" class="btn danger" data-act="batal" data-no="' + no + '"' + dis + '>Batalkan konfirmasi</button></div>';
+    }
     const lkConf = edit => { const n = p.lines.reduce((s, l) => s + (+l.qty_ctn || 0), 0);
       return '<div class="confirm po-ok"><span>' + (edit ? 'Ubah konfirmasi PO ' + no + ' menjadi terkirim lengkap?' : 'Tandai PO ' + no + ' terkirim lengkap?') + ' Semua baris dicatat sesuai qty PO (' + nf(n) + ' karton).</span><button type="button" class="btn plain" data-act="tutup">Batal</button><button type="button" class="btn" data-act="lengkap-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, kirim lengkap') + '</button></div>'; };
     if (p.status === 'terkirim' || p.status === 'mati_kosong') {
@@ -244,7 +252,7 @@
   function cardHtml(p) {
     const st = STAT[p.status] || STAT.kurang, open = S.open.has(p.no_po), id = 'pd-' + esc(p.no_po);
     const none = p.lines.filter(l => l.res.sumber === 'none').length;
-    const slTxt = p.status === 'terkirim' ? 'SL aktual ' + pct(p.sl) : p.status === 'expired_belum' ? 'belum dijawab DT' : p.status === 'mati_kosong' ? 'stok kosong, dikonfirmasi' : p.status === 'stok_kosong_data' ? 'stok gudang kosong' : p.status === 'belum_map' ? 'tidak ada baris terpetakan' : p.status === 'non_uli' ? 'tanpa barang Unilever' : 'SL ' + pct(p.sl);
+    const slTxt = p.status === 'digantikan' ? 'oleh ' + esc(p.digantiOleh) : p.status === 'terkirim' ? 'SL aktual ' + pct(p.sl) : p.status === 'expired_belum' ? 'belum dijawab DT' : p.status === 'mati_kosong' ? 'stok kosong, dikonfirmasi' : p.status === 'stok_kosong_data' ? 'stok gudang kosong' : p.status === 'belum_map' ? 'tidak ada baris terpetakan' : p.status === 'non_uli' ? 'tanpa barang Unilever' : 'SL ' + pct(p.sl);
     const ico = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'x' : 'clock', siCls = st[0] === 'ok' ? 'ok' : st[0] === 'bad' ? 'neg' : 'warn';
     return '<article class="rk po-card' + (open ? ' open' : '') + '" data-no="' + esc(p.no_po) + '">' +
       '<div class="rk-h"><span class="si ' + siCls + '" role="img" aria-label="' + st[2] + '">' + svg(ico) + '</span>' +
@@ -252,13 +260,15 @@
       '<div class="rk-s"><div class="' + st[1] + '"><small>Kelengkapan</small><b>' + st[2] + '</b><em>' + slTxt + '</em></div>' +
       '<div class="' + (p.nilaiHilang > 0 ? 'neg' : '') + '"><small>Nilai hilang</small><b>' + nf(p.nilaiHilang) + '</b><em>Rupiah</em></div>' +
       '<div class="' + (p.hargaBeda ? 'amb' : '') + '"><small>Harga beda</small><b>' + p.hargaBeda + '</b><em>baris' + (none ? ', ' + none + ' belum dipetakan' : '') + '</em></div></div>' +
+      (p.status === 'digantikan' ? '<p class="po-rev bad">Diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' Sudah terlanjur dikonfirmasi kirim.' : '') + '</p>'
+        : p.revisi_dari ? '<p class="po-rev">Pengganti PO ' + esc(p.revisi_dari) + '. PO lama jangan diproses.</p>' : '') +
       itKartu(p) +
       '<button type="button" class="po-tg" aria-expanded="' + open + '" aria-controls="' + id + '"><span>' + (open ? 'Tutup rincian' : 'Lihat rincian ' + p.lines.length + ' baris') + '</span>' + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
       '<div class="po-det" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? '<p class="po-k">Total ' + rp(p.total) + ' · TOP ' + nf(p.top) + ' hari · ' + esc(p.krm_ke || '') + (p.div ? ' · DIV ' + esc(p.div) : '') + '</p>' +
         '<ul class="po-lns">' + p.lines.map(l => lineHtml(p, l)).join('') + '</ul>' + actHtml(p) : '') + '</div></article>';
   }
   function listHtml() {
-    if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip dari web PO IDM.</p></div>';
+    if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip atau PDF PO dari web PO IDM.</p></div>';
     const all = VIEW.po.filter(nuOk).filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk), shown = all.slice(0, S.more);
     const meta = '<div class="tb-meta"><span>' + (S.f === 'kirim' || S.f === 'semua' ? '' : 'Hanya PO pada filter ini') + (S.pick.size ? (S.f === 'kirim' || S.f === 'semua' ? '' : ' · ') + 'Hanya NO PO yang dicentang' : '') + '</span><span>' + all.length + ' PO</span></div>';
     if (!all.length) return meta + '<div class="card"><p class="empty">Tidak ada PO pada filter ini' + (S.q ? ' dan pencarian "' + esc(S.q) + '"' : '') + '.</p></div>';
@@ -374,7 +384,7 @@
     XLSX.writeFile(wb, nama + '-' + (DATA.dt.kode || 'DT') + '-' + DATA.today + '.xlsx');
     toast('File Excel diunduh');
   }
-  const LBL = { lengkap: 'Aktif, stok lengkap', kurang: 'Aktif, stok kurang', stok_kosong_data: 'Aktif, stok belum ada', belum_map: 'Aktif, belum dipetakan', non_uli: 'Non ULI', terkirim: 'Terkirim', mati_kosong: 'Tidak terpenuhi (stok kosong)', expired_belum: 'PO Mati belum dijawab' };
+  const LBL = { lengkap: 'Aktif, stok lengkap', kurang: 'Aktif, stok kurang', stok_kosong_data: 'Aktif, stok belum ada', belum_map: 'Aktif, belum dipetakan', non_uli: 'Non ULI', terkirim: 'Terkirim', mati_kosong: 'Tidak terpenuhi (stok kosong)', expired_belum: 'PO Mati belum dijawab', digantikan: 'Diganti, jangan diproses' };
   function eksporHarga() {
     const jen = { po_rendah: 'PO lebih rendah (tagih)', po_tinggi: 'PO lebih tinggi', tidak_ada: 'Harga DT tidak ada' };
     unduh('PO-IDM-beda-harga', [['Beda harga', [['No PO', 'Tgl PO', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Isi', 'Qty karton', 'Harga PO (HRG SAT/ctn)', 'Harga seharusnya (DT)', 'Selisih per karton', 'Total selisih', 'Keterangan']]
@@ -448,10 +458,22 @@
     const back = fv ? document.querySelector('#sl-' + k + ' .po-slc[value="' + fv + '"]') : null; if (back) back.focus();
   }
 
+  /* PO yang sudah ada penggantinya, untuk diteruskan ke salesman supaya tidak diproses dua kali. */
+  function digantiTxt() {
+    return ['JANGAN DIPROSES, PO sudah diganti (' + (DATA.dt.nama || DATA.dt.kode) + '):'].concat(VIEW.diganti.map(x => '- ' + x.lama + ' diganti ' + x.baru)).join('\n');
+  }
+  function digantiHtml() {
+    const d = VIEW.diganti; if (!d.length) return '';
+    const dobel = d.filter(x => x.dikirimLama).length;
+    return fold('diganti', 'PO sudah diganti', '<b class="neg">' + d.length + ' PO jangan diproses</b>' + (dobel ? ' · ' + dobel + ' terlanjur dikonfirmasi kirim' : ''),
+      '<ul class="po-ganti">' + d.map(x => '<li><s>' + esc(x.lama) + '</s><span>diganti <b>' + esc(x.baru) + '</b></span>' +
+        (x.dikirimLama ? '<small class="neg">' + (x.dikirimBaru ? 'Dobel: PO lama dan pengganti sama-sama dikonfirmasi kirim' : 'PO lama terlanjur dikonfirmasi kirim') + '</small>' : '') + '</li>').join('') + '</ul>' +
+      '<div class="po-act"><button type="button" class="btn" data-act="ganti-salin">Salin untuk WA</button></div>', true);
+  }
   function pPo() {
     const s = SUM, nostok = DATA.stokTanggal ? '' : '<p class="notice">Stok gudang DT belum ada. Kelengkapan PO belum bisa dihitung sampai stok harian diunggah di aplikasi SBA.</p>';
     const ringkas = [s.aktif + ' aktif', s.lengkap + ' lengkap', s.kurang ? '<b class="neg">' + s.kurang + ' kurang</b>' : '0 kurang', s.expiredBelum ? '<b class="neg">' + s.expiredBelum + ' PO Mati</b>' : ''].filter(Boolean).join(' · ');
-    return h3Html() + nostok + penuhiHtml() + jenisHtml() +
+    return h3Html() + digantiHtml() + nostok + penuhiHtml() + jenisHtml() +
       fold('sum', 'Ringkasan PO', ringkas, '<p class="po-k">' + esc(DATA.stokTanggal ? 'Stok per ' + tgl(DATA.stokTanggal, 1) + ', dibagi ke PO yang paling cepat expired dulu' : '') + '</p>' + sumHtml() +
         '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Intransit hanya keterangan di baris yang kurang, tidak menambah Terpenuhi. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>', false) +
       rekapHtml() +
@@ -537,7 +559,7 @@
   function poBaruHtml() {
     const up = VIEW.po.reduce((m, p) => p.diunggah_pada > m ? p.diunggah_pada : m, ''), tb = VIEW.po.reduce((m, p) => poDay(p) > m ? poDay(p) : m, ''), hari = up ? Math.round((Date.parse(DATA.today) - Date.parse(up.slice(0, 10))) / 86400000) : 99, akt = VIEW.po.filter(p => p.aktif).length;
     if (hari <= 1 && akt) return '';
-    return '<p class="st-ingat" role="note">' + svg('clock') + '<span>' + (up ? 'PO terakhir diunggah ' + tgl(up) + ', terbit terbaru ' + tgl(tb) + (akt ? '' : ', dan tidak ada PO yang masih aktif') : 'Belum ada PO yang diunggah') + '. Unggah zip PO terbaru dulu sebelum mengirim email, supaya tidak meminta PO yang sebenarnya sudah terbit.</span></p>';
+    return '<p class="st-ingat" role="note">' + svg('clock') + '<span>' + (up ? 'PO terakhir diunggah ' + tgl(up) + ', terbit terbaru ' + tgl(tb) + (akt ? '' : ', dan tidak ada PO yang masih aktif') : 'Belum ada PO yang diunggah') + '. Unggah PO terbaru dulu sebelum mengirim email, supaya tidak meminta PO yang sebenarnya sudah terbit.</span></p>';
   }
   function emRender() { const l = $('bkEm'); if (l) l.outerHTML = emailHtml(); }
   function emailHtml() {
@@ -888,20 +910,39 @@
 
   /* ---------- unggah zip ---------- */
   /** Nama zip tanpa ekstensi dan tanpa awalan hash ("a1b2c3d4-F00001ABC.zip" -> "F00001ABC"). */
-  const kodeZipOf = n => String(n || '').replace(/^.*[\\/]/, '').replace(/\.zip$/i, '').split('-').pop();
-  /** Baca beberapa zip (File/Blob dengan .name) -> { po, warnings, kodes }. Tiap entri didekode ISO-8859-1. Dipakai juga oleh uji lokal. */
+  const kodeZipOf = n => String(n || '').replace(/^.*[\\/]/, '').replace(/\.(zip|pdf)$/i, '').split('-').pop();
+  /* PDF PO (mis. PO revisi harga) dibaca di perangkat dengan pdf.js, dimuat hanya saat ada PDF. Build legacy supaya jalan di HP lama. */
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/';
+  let pdfLib = null;
+  async function pdfText(bytes) {
+    if (!pdfLib) pdfLib = import(PDFJS + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; return m; }).catch(e => { pdfLib = null; throw new Error('Pembaca PDF belum termuat. Periksa koneksi'); });
+    const lib = await pdfLib, task = lib.getDocument({ data: bytes, isEvalSupported: false });
+    try {
+      const doc = await task.promise, pages = [];
+      for (let n = 1; n <= doc.numPages; n++) pages.push((await (await doc.getPage(n)).getTextContent()).items);
+      return P.teksPdf(pages);
+    } finally { await task.destroy(); }
+  }
+  /** Baca beberapa zip atau PDF (File/Blob dengan .name) -> { po, warnings, kodes }. TXT didekode ISO-8859-1. Dipakai juga oleh uji lokal. */
   async function readZips(files) {
     const dec = new TextDecoder('iso-8859-1'), po = [], warnings = [], kodes = [], seen = Object.create(null);
     for (const f of files) {
-      const kode = kodeZipOf(f.name);
-      let zip;
-      try { zip = await window.JSZip.loadAsync(f); } catch (e) { warnings.push(f.name + ' tidak terbaca sebagai zip.'); continue; }
-      const entries = [];
-      for (const e of Object.values(zip.files)) { if (!e.dir) entries.push({ name: e.name, text: dec.decode(await e.async('uint8array')) }); }
+      const kode = kodeZipOf(f.name), entries = [];
+      const tambah = async (name, bytes) => {
+        if (!/\.pdf$/i.test(name)) { entries.push({ name, text: dec.decode(bytes) }); return; }
+        const pdf = await pdfText(bytes).catch(e => { if (/belum termuat/.test(e.message)) throw e; warnings.push(kode + ': ' + name.split(/[\\/]/).pop() + ' tidak terbaca sebagai PDF.'); return null; });
+        if (pdf != null) entries.push({ name, text: pdf });
+      };
+      if (/\.pdf$/i.test(f.name)) await tambah(f.name, new Uint8Array(await f.arrayBuffer()));
+      else {
+        let zip;
+        try { zip = await window.JSZip.loadAsync(f); } catch (e) { warnings.push(f.name + ' tidak terbaca sebagai zip.'); continue; }
+        for (const e of Object.values(zip.files)) { if (!e.dir && !/(^|\/)(__MACOSX\/|\._)/.test(e.name)) await tambah(e.name, await e.async('uint8array')); }
+      }
       const r = P.mergeZip(entries, kode);
       kodes.push(kode);
       r.warnings.forEach(w => warnings.push(kode + ': ' + w));
-      r.po.forEach(p => { if (seen[p.no_po]) { warnings.push('PO ' + p.no_po + ' ada di dua zip; dipakai yang pertama.'); return; } seen[p.no_po] = 1; po.push(p); });
+      r.po.forEach(p => { if (seen[p.no_po]) { warnings.push('PO ' + p.no_po + ' ada di dua file; dipakai yang pertama.'); return; } seen[p.no_po] = 1; po.push(p); });
     }
     return { po, warnings, kodes };
   }
@@ -919,7 +960,7 @@
       const r = await readZips(files), map = C.buildMap(DATA), um = new Map();
       r.po.forEach(p => p.lines.forEach(l => { if (C.resolveLine(l, map).sumber === 'none' && !um.has(l.plu)) um.set(l.plu, { plu: l.plu, nama: l.nama }); }));
       const up = { n: r.po.length, lines: r.po.reduce((s, p) => s + p.lines.length, 0), zips: files.length, warnings: r.warnings, unmapped: [...um.values()], baru: 0, sudah: 0, ditolak: [] };
-      if (!r.po.length) { up.err = 'Tidak ada PO yang terbaca dari ' + files.length + ' zip. Pastikan file zip dari web PO IDM.'; S.up = up; return; }
+      if (!r.po.length) { up.err = 'Tidak ada PO yang terbaca dari ' + files.length + ' file. Pastikan zip atau PDF PO dari web PO IDM.'; S.up = up; return; }
       for (const ch of chunks(r.po)) {
         const res = await post('simpanPoIdm', { kodeZip: r.kodes.join(','), po: ch });
         up.baru += res.baru || 0; up.sudah += res.sudahAda || 0; up.ditolak = up.ditolak.concat(res.ditolak || []);
@@ -934,7 +975,7 @@
   const BATAS_MB = { zip: 20, xlsx: 30 };
   function cekBerkas(f, jenis) {
     const ext = ((/\.([a-z0-9]+)$/i.exec(f.name || '') || [])[1] || '').toLowerCase();
-    if (jenis === 'zip' ? ext !== 'zip' : !/^xlsx?$/.test(ext)) return f.name + ' bukan file ' + (jenis === 'zip' ? '.zip' : '.xlsx') + '. Pilih file yang benar.';
+    if (jenis === 'zip' ? !/^(zip|pdf)$/.test(ext) : !/^xlsx?$/.test(ext)) return f.name + ' bukan file ' + (jenis === 'zip' ? '.zip atau .pdf' : '.xlsx') + '. Pilih file yang benar.';
     if (f.size > BATAS_MB[jenis] * 1048576) return f.name + ' ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB, lebih dari batas ' + BATAS_MB[jenis] + ' MB.';
     return '';
   }
@@ -1064,6 +1105,7 @@
     'bk-xl': () => eksporBarkos(),
     'st-reset': () => { S.sbu.clear(); S.scat.clear(); S.sbr.clear(); render(); },
     'bk-salin': () => salin(bkFuTxt()),
+    'ganti-salin': () => salin(digantiTxt()),
     'it-x': () => { S.it = null; S.msg.it = null; render(); },
     'it-ok': () => { const m = S.it; save('it', () => post('simpanIntransit', { rows: m.rows }), 'Intransit disimpan (' + m.rows.length + ' baris)'); },
     'em-salin': () => emSalin(), 'em-x': () => emExcel(),

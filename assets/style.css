@@ -1984,3 +1984,10 @@ p a,li a,.muted a,small a,.fo-hint a{text-decoration:underline;text-underline-of
 
 /* Input berkas tersembunyi visual tapi bisa difokus: cincin fokus pindah ke tombol labelnya. */
 label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+/* PO revisi: PO lama (mati) dan penggantinya */
+.po-rev{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.po-rev.bad{color:var(--minus);font-weight:600}
+.po-ganti{list-style:none;margin:0 0 12px;padding:0}
+.po-ganti li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.po-ganti li+li{border-top:1px solid var(--line)}
+.po-ganti s{color:var(--ink-2)} .po-ganti b{font-weight:600} .po-ganti small{flex-basis:100%;font-size:12px}

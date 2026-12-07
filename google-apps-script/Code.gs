@@ -2398,7 +2398,7 @@ function katStok_(ss, mine, cat) {
 // Halaman PO IDM (spec docs/superpowers/specs/2026-11-27-po-idm-design.md): skrip hanya menyimpan dan membaca, perhitungan di halaman.
 const PO_TABS = { po: 'PO_IDM', dtl: 'PO_IDM_DTL', kirim: 'PO_IDM_KIRIM', map: 'PLU_MAP', harga: 'HARGA_IDM', barkos: 'BARKOS', jenis: 'PO_IDM_JENIS', item: 'IDM_ITEM_AKTIF', it: 'INTRANSIT', itm: 'INTRANSIT_MASUK' };
 const PO_HEADERS = {
-  PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh'],
+  PO_IDM: ['no_po', 'dt_kode', 'kode_zip', 'tgl_po', 'tgl_expired', 'div', 'top', 'krm_ke', 'total', 'diunggah_pada', 'diunggah_oleh', 'revisi_dari'],
   PO_IDM_DTL: ['no_po', 'plu', 'barcode_po', 'nama', 'isi', 'qty_ctn', 'fr', 'hrg_sat', 'diskon', 'disc_rinci', 'ppn', 'jumlah'],
   PO_IDM_KIRIM: ['no_po', 'plu', 'qty_kirim_ctn', 'mode', 'oleh', 'pada'],
   PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada', 'jenis', 'oleh'],
@@ -2474,7 +2474,7 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
       hrg_sat: poNum_(r.hrg_sat), diskon: poNum_(r.diskon), disc_rinci: str_(r.disc_rinci), ppn: poNum_(r.ppn), jumlah: poNum_(r.jumlah) });
   });
   const po = hdr.map(r => ({ no_po: str_(r.no_po), dt_kode: str_(r.dt_kode), kode_zip: str_(r.kode_zip), tgl_po: iso(r.tgl_po), tgl_expired: iso(r.tgl_expired), div: str_(r.div),
-    top: poNum_(r.top), krm_ke: str_(r.krm_ke), total: numOrNull_(r.total), diunggah_pada: str_(r.diunggah_pada), diunggah_oleh: str_(r.diunggah_oleh), lines: lines[str_(r.no_po)] || [] }));
+    top: poNum_(r.top), krm_ke: str_(r.krm_ke), total: numOrNull_(r.total), diunggah_pada: str_(r.diunggah_pada), diunggah_oleh: str_(r.diunggah_oleh), revisi_dari: str_(r.revisi_dari), lines: lines[str_(r.no_po)] || [] }));
   // kirim: grup baris terbaru (pada terbesar) per no_po; baris satu konfirmasi berbagi pada
   const kRows = readObjs_(ss, PO_TABS.kirim).filter(r => ok[str_(r.no_po)]), latest = Object.create(null);
   kRows.forEach(r => { const no = str_(r.no_po), p = str_(r.pada); if (!(no in latest) || p > latest[no]) latest[no] = p; });
@@ -2581,6 +2581,8 @@ function idmRingkasData_(ss, reg, sc, tutupAbs) {
 
 /** Nomor PO apa adanya dari file IDM (tanpa aturan format), cukup tidak kosong dan wajar panjangnya. */
 const poNoOk_ = no => { const s = str_(no).trim(); return s !== '' && s.length <= 40; };
+/** Nomor PO lama yang digantikan PO revisi ('' bila bukan revisi atau menunjuk dirinya sendiri). */
+const poRevisi_ = (v, no) => { const s = str_(v).trim().toUpperCase(); return /^[A-Z0-9]{6,20}$/.test(s) && s !== str_(no).trim().toUpperCase() ? s : ''; };
 /** Satu PoRecord terbaca utuh? true bila no_po ada, tanggal, angka (finite >= 0), dan minimal satu baris benar. */
 function poRecordOk_(p) {
   if (!p || typeof p !== 'object' || !poNoOk_(p.no_po)) return false;
@@ -2602,17 +2604,26 @@ function simpanPoIdm_(body) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet(), pada = poNow_();
     const poAll = poRowsOf_(ss, PO_TABS.po), dtlAll = poRowsOf_(ss, PO_TABS.dtl);
-    const ada = Object.create(null); poAll.forEach(r => { ada[str_(r[0])] = true; });
-    let baru = 0, sudahAda = 0; const ditolak = [];
+    const ada = Object.create(null); poAll.forEach(r => { ada[str_(r[0])] = r; });
+    const iRev = PO_HEADERS.PO_IDM.indexOf('revisi_dari');
+    let baru = 0, sudahAda = 0, revisiBaru = 0; const ditolak = [];
     po.forEach(p => {
       if (!poRecordOk_(p)) { ditolak.push(str_(p && p.no_po).slice(0, 20)); return; }
       p.no_po = str_(p.no_po).trim();
-      if (ada[p.no_po]) { sudahAda++; return; }
-      ada[p.no_po] = true; baru++;
-      poAll.push([p.no_po, dt, kodeZip, p.tgl_po, p.tgl_expired, poTxt_(p.div), +p.top, poTxt_(p.krm_ke), p.total === null || p.total === undefined || p.total === '' ? '' : +p.total, pada, oleh]);
+      const rev = poRevisi_(p.revisi_dari, p.no_po);
+      if (ada[p.no_po]) {   // PO yang sudah tersimpan tanpa penanda revisi dilengkapi saat zipnya diunggah ulang
+        sudahAda++;
+        const r = ada[p.no_po];
+        if (rev && str_(r[1]) === dt && !str_(r[iRev])) { r[iRev] = rev; revisiBaru++; }
+        return;
+      }
+      baru++;
+      const row = [p.no_po, dt, kodeZip, p.tgl_po, p.tgl_expired, poTxt_(p.div), +p.top, poTxt_(p.krm_ke), p.total === null || p.total === undefined || p.total === '' ? '' : +p.total, pada, oleh, rev];
+      ada[p.no_po] = row; poAll.push(row);
       p.lines.forEach(l => dtlAll.push([p.no_po, poTxt_(l.plu, 40).trim(), poTxt_(l.barcode_po, 40), poTxt_(l.nama), +l.isi, +l.qty_ctn, +l.fr, +l.hrg_sat, +l.diskon, poTxt_(l.disc_rinci), +l.ppn, +l.jumlah]));
     });
-    if (baru) { writeObjs_(ss, PO_TABS.po, PO_HEADERS.PO_IDM, poAll); writeObjs_(ss, PO_TABS.dtl, PO_HEADERS.PO_IDM_DTL, dtlAll); }
+    if (baru || revisiBaru) writeObjs_(ss, PO_TABS.po, PO_HEADERS.PO_IDM, poAll);
+    if (baru) writeObjs_(ss, PO_TABS.dtl, PO_HEADERS.PO_IDM_DTL, dtlAll);
     return { ok: true, baru: baru, sudahAda: sudahAda, ditolak: ditolak };
   } finally { lock.releaseLock(); }
 }
@@ -2630,6 +2641,11 @@ function konfirmasiKirimPo_(body) {
     const hdr = poRowsOf_(ss, PO_TABS.po).find(r => str_(r[0]) === no);
     if (!hdr) return { error: 'bad_request', message: 'PO tidak ditemukan.' };
     if (str_(hdr[1]) !== a.scope.dt_kode) return { error: 'forbidden', message: 'PO ini bukan milik DT Anda.' };
+    if (mode !== 'batal') {   // PO yang sudah ada revisinya adalah PO mati: tidak boleh dikonfirmasi lagi (mencegah dobel proses)
+      const iRev = PO_HEADERS.PO_IDM.indexOf('revisi_dari');
+      const ganti = poRowsOf_(ss, PO_TABS.po).find(r => str_(r[1]) === a.scope.dt_kode && str_(r[iRev]).toUpperCase() === no.toUpperCase());
+      if (ganti) return { error: 'bad_request', message: 'PO ' + no + ' sudah diganti PO ' + str_(ganti[0]) + '. Jangan diproses; konfirmasi di PO ' + str_(ganti[0]) + '.' };
+    }
     const qtyOf = Object.create(null);   // plu -> total qty PO
     poRowsOf_(ss, PO_TABS.dtl).forEach(r => { if (str_(r[0]) === no) qtyOf[str_(r[1])] = (qtyOf[str_(r[1])] || 0) + poNum_(r[5]); });
     const pada = poNow_(), oleh = poOleh_(a.me), out = [];

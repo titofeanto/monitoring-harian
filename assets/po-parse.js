@@ -31,6 +31,12 @@
       krm_ke: (g(/KRM KE:\s*(.*)$/).split(/\s{2,}/)[0] || '').trim(),
       total: tot ? num(tot[1]) : null, lines: [],
     };
+    // PO revisi (mis. selisih harga): catatan di bawah PO menyebut nomor PO lama yang digantikan, yang tidak boleh diproses lagi.
+    const rev = g(/^-\s*Revisi\s*:\s*([A-Za-z0-9]{6,20})\b/) || g(/^-\s*Rev\s+Harga\s+([A-Za-z0-9]{6,20})\b/);
+    if (rev && rev.toUpperCase() !== out.no_po.toUpperCase()) out.revisi_dari = rev.toUpperCase();
+    // PO revisi memuat "BARANG DIKIRIM TGL dd-mm-yyyy" alih-alih batas berlaku; dipakai hanya bila batas berlaku tidak ada di TXT maupun mcg.
+    const krm = find(/BARANG DIKIRIM TGL\s+(\d{2})-(\d{2})-(\d{4})/);
+    if (krm) out.tgl_kirim = `${krm[3]}-${krm[2]}-${krm[1]}`;
     for (let i = 0; i < L.length - 1; i++) {
       const a = RE_ITEM1.exec(L[i]); if (!a) continue;
       const b = RE_ITEM2.exec(L[i + 1]); if (!b || b[1] !== a[1]) continue;
@@ -63,6 +69,26 @@
     return res;
   }
 
+  /** Potongan teks pdf.js per halaman ([[{ str, width, transform }]]) -> teks baris seperti file .TXT. PDF PO dicetak dengan huruf lebar tetap,
+      jadi kolom dihitung dari posisi x dibagi lebar satu karakter. */
+  function teksPdf(pages) {
+    return (pages || []).map(items => {
+      const it = (items || []).filter(i => String(i.str || '').trim());
+      if (!it.length) return '';
+      const lebar = it.filter(i => i.width > 0).map(i => i.width / i.str.length).sort((a, b) => a - b);
+      const cw = lebar[lebar.length >> 1] || 4, kiri = Math.min(...it.map(i => i.transform[4]));
+      const baris = [];
+      it.slice().sort((a, b) => b.transform[5] - a.transform[5]).forEach(i => {
+        const r = baris[baris.length - 1];
+        if (r && r.y - i.transform[5] <= 2) r.it.push(i); else baris.push({ y: i.transform[5], it: [i] });
+      });
+      return baris.map(r => r.it.sort((a, b) => a.transform[4] - b.transform[4]).reduce((s, i) => {
+        const kol = Math.round((i.transform[4] - kiri) / cw);
+        return s + ' '.repeat(Math.max(kol - s.length, s && !/\s$/.test(s) && !/^\s/.test(i.str) && kol > s.length ? 1 : 0)) + i.str;
+      }, '').replace(/\s+$/, '')).join('\n');
+    }).join('\n');
+  }
+
   /** Gabung isi satu zip. files = [{ name, text }]. Hasil: { po: [PoRecord], warnings: [string] }. */
   function mergeZip(files, kodeZip) {
     const warnings = []; const txts = []; let mcg = null;
@@ -70,14 +96,15 @@
       const base = String(f.name || '').split(/[\\/]/).pop();
       if (/\.txt$/i.test(base) && base.toLowerCase() === 'mcg-indo.txt') {
         try { mcg = parseMcg(f.text); } catch (e) { warnings.push(`mcg-indo.txt tidak terbaca: ${e.message}`); }
-      } else if (/\.TXT$/i.test(base)) txts.push({ base, text: f.text });
-      else warnings.push(`File ${base || '(tanpa nama)'} diabaikan (bukan .TXT PO atau mcg-indo.txt).`);
+      } else if (/\.(txt|pdf)$/i.test(base)) txts.push({ base, text: f.text });
+      else warnings.push(`File ${base || '(tanpa nama)'} diabaikan (bukan .TXT atau .PDF PO, atau mcg-indo.txt).`);
     });
     const po = []; const seen = {};
     txts.forEach(f => {
       let p;
       try { p = parseTxt(f.text); } catch (e) { warnings.push(`${f.base} tidak terbaca: ${e.message}`); return; }
       if (!p.no_po || !p.lines.length) { warnings.push(`${f.base} diabaikan: tidak ada NO PO atau baris barang.`); return; }
+      if (/\.pdf$/i.test(f.base) && (p.total === null || Math.abs(p.lines.reduce((s, l) => s + l.jumlah, 0) - p.total) > 1)) { warnings.push(`${f.base} diabaikan: jumlah baris yang terbaca tidak sama dengan total PO ${p.no_po}.`); return; }
       if (seen[p.no_po]) { warnings.push(`PO ${p.no_po} muncul dua kali di zip; dipakai yang pertama.`); return; }
       seen[p.no_po] = 1;
       const m = mcg && mcg[p.no_po];
@@ -87,6 +114,7 @@
         if (!p.tgl_expired) p.tgl_expired = m.tgl_expired;
         else if (m.tgl_expired && m.tgl_expired !== p.tgl_expired) warnings.push(`PO ${p.no_po}: tanggal expired TXT ${p.tgl_expired} beda dari mcg-indo.txt ${m.tgl_expired}; dipakai TXT.`);
       }
+      if (!p.tgl_expired && p.tgl_kirim) { p.tgl_expired = p.tgl_kirim; warnings.push(`PO ${p.no_po}: tanpa batas berlaku; dipakai tanggal kirim ${p.tgl_kirim}.`); }
       const byPlu = {}; if (m) m.lines.forEach(x => { if (!byPlu[x.plu]) byPlu[x.plu] = x; });
       const lns = p.lines.map(l => {
         const x = byPlu[l.plu];
@@ -294,5 +322,5 @@
     return { rows, total, dtLain };
   }
 
-  window.MHPoParse = { parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos, parseItemAktif, parseIntransit, xlTgl };
+  window.MHPoParse = { teksPdf, parseTxt, parseMcg, mergeZip, parseIdDate, parsePluMap, parsePricelist, parseBarkos, parseItemAktif, parseIntransit, xlTgl };
 })();
