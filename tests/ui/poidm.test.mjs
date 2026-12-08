@@ -324,11 +324,31 @@ test('PO revisi: kartu daftar jangan diproses, PO lama tanpa tombol kirim, pengg
   try {
     const h = await dom(8851, '/po-idm.html?fx=dummy-poidm-revisi' + click('.po-card[data-no="RHBQ90001"] .po-tg'));
     const t = text(h);
-    assert.match(t, /Perlu kamu RHBQ90001 Diganti PO RHBQ90002\. Jangan diproses\. Salin WA/);
+    assert.match(t, /Perlu kamu RHBQ90001 Diganti PO RHBQ90002\. Jangan diproses\. Tutup/);
     assert.match(t, /Diganti PO \S+\. Jangan diproses\./); assert.match(t, /Pengganti PO RHBQ90001\. PO lama jangan diproses\./);
     assert.match(t, /PO mati, sudah diganti PO/);
     assert.ok(!/data-act="lengkap" data-no="RHBQ90001"/.test(h), 'PO lama tanpa tombol kirim');
     assert.match(h, /data-act="ganti-salin"/);
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
+});
+
+test('daftar panjang dikelompokkan per tanggal terbit; PO yang dibuka satu saja dan bisa ditutup dari tombolnya', { skip }, async () => {
+  const f = new URL('./fixtures/tmp-po-banyak.json', import.meta.url), d = JSON.parse(fs.readFileSync(new URL('./fixtures/dummy-poidm.json', import.meta.url)));
+  const asal = d.po.find(p => p.no_po === 'RHBQ90002');
+  for (let i = 0; i < 12; i++) d.po.push(Object.assign({}, asal, { no_po: 'RHBQ91' + String(i).padStart(3, '0'), tgl_po: i < 6 ? '2026-11-12' : '2026-11-13', tgl_expired: '2026-11-26' }));
+  fs.writeFileSync(f, JSON.stringify(d));
+  const srv = await startServer(8873, 'light');
+  try {
+    const U = '/po-idm.html?fx=tmp-po-banyak';
+    let h = await dom(8873, U + click('[data-act="view"][data-no="semua"]'));
+    assert.equal((h.match(/class="po-tgl-h"/g) || []).length, 5); assert.ok(cards(h) < 15, 'tidak semua PO tampil sekaligus');
+    assert.equal((h.match(/class="po-tgl-h"[^>]*aria-expanded="true"/g) || []).length, 1);
+    h = await dom(8873, U + click('[data-act="view"][data-no="semua"]|[data-act="tgl"][data-no="2026-11-12"]|.po-card[data-no="RHBQ91000"] .po-tg|.po-card[data-no="RHBQ91001"] .po-tg'));
+    assert.deepEqual([...h.matchAll(/po-card po-row open" data-no="([^"]+)"/g)].map(m => m[1]), ['RHBQ91001'], 'hanya satu terbuka');
+    assert.match(h, /data-act="tutup-row" data-no="RHBQ91001"/);
+    h = await dom(8873, U + click('[data-act="view"][data-no="semua"]|[data-act="tgl"][data-no="2026-11-12"]|.po-card[data-no="RHBQ91000"] .po-tg|[data-act="tutup-row"]'));
+    assert.doesNotMatch(h, /po-card po-row open/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); fs.rmSync(f, { force: true }); }
 });

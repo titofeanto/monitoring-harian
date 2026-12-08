@@ -7,7 +7,7 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), view: 'perlu', fp: false, nm: 4, jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
+  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), tgo: {}, view: 'perlu', fp: false, nm: 4, jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
   let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], BKP = {}, TREN = null, CODE = '', REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
@@ -196,7 +196,6 @@
   /* Satu baris barang: nama dan PLU di kiri, jumlah di kanan. Yang normal tidak diberi tanda; harga dan diskon ada di lipatan bawah. */
   function lineHtml(p, l) {
     const nu = l.res.sumber === 'non_uli', none = !dikenal(l);
-    const src = l.res.sumber === 'po' ? '<span class="tag a">dari PO, belum ada di mapping</span>' : l.res.bedaPo ? '<span class="tag a">barcode mapping beda dengan PO (' + esc(l.barcode_po) + ')</span>' : '';
     const bk = BKP[p.no_po] && BKP[p.no_po][l.plu] ? '<span class="tag r">Barkos W' + DATA.barkos.minggu + ', stok ready' + (ulangTxt(l.plu) ? ', ' + ulangTxt(l.plu).toLowerCase() : '') + '</span>' : '';
     const lain = nu ? '<span class="tag">Non ULI</span> <span class="po-k">bukan barang Unilever; tidak ikut hitungan</span>' : none ? '<span class="tag r">Belum dipetakan</span> <span class="po-k">non-Unilever atau PLU belum ada di mapping; tidak ikut hitungan stok</span>' : '';
     const terkirim = !none && p.status === 'terkirim', hitung = !none && p.aktif && p.status !== 'stok_kosong_data';
@@ -205,12 +204,12 @@
     const h = l.harga, beda = none || h.status === 'sesuai' ? '' : '<p class="po-ln-w">Harga beda: ' + (h.status === 'tidak_ada' ? 'harga DT tidak ada' : (h.status === 'po_rendah' ? 'PO lebih rendah ' : 'PO lebih tinggi ') + rp(Math.abs(h.selisih)) + ' (PO ' + rp(l.hrg_sat) + ', DT ' + rp(h.harga) + ')') + '</p>';
     return '<li class="po-ln' + (none ? ' none' : '') + '"><div class="po-ln-r"><div class="po-ln-h"><b>' + esc(l.nama) + '</b><span class="po-k">PLU ' + esc(l.plu) + ' · isi ' + nf(l.isi) + '</span></div>' +
       '<div class="po-ln-q"><b>' + (dapat == null ? nf(l.qty_ctn) : nf(dapat) + ' / ' + nf(l.qty_ctn)) + ' ctn</b>' + (kurang ? '<small class="neg">kurang ' + nf(l.kurangCtn) + '</small>' : terkirim ? '<small>dikirim</small>' : '') + '</div></div>' +
-      (bk || src || lain ? '<div class="po-tags">' + bk + src + lain + '</div>' : '') + beda + itLineHtml(p, l) + '</li>';
+      (bk || lain ? '<div class="po-tags">' + bk + lain + '</div>' : '') + beda + itLineHtml(p, l) + '</li>';
   }
   function hargaHtml(p) {
     return '<details class="how po-hrg"><summary>Harga, diskon, PPN, barcode</summary><ul class="po-ul">' + p.lines.map(l => {
       const bcs = l.res.barcodes.length ? l.res.barcodes.join(', ') : (l.barcode_po || '–'), h = l.harga;
-      return '<li><b>' + esc(l.nama) + '</b><span class="po-k">HRG SAT ' + rp(l.hrg_sat) + ' per karton · harga DT ' + (dikenal(l) && h.harga != null ? rp(h.harga) + ' tanpa PPN' : '–') + (dikenal(l) && h.sku ? ' · SKU ' + esc(h.sku) : '') + ' · Barcode ' + esc(bcs) + '</span>' +
+      return '<li><b>' + esc(l.nama) + '</b><span class="po-k">HRG SAT ' + rp(l.hrg_sat) + ' per karton · harga DT ' + (dikenal(l) && h.harga != null ? rp(h.harga) + ' tanpa PPN' : '–') + (dikenal(l) && h.sku ? ' · SKU ' + esc(h.sku) : '') + ' · Barcode ' + esc(bcs) + (l.res.sumber === 'po' ? ' (dari PO, belum ada di mapping)' : l.res.bedaPo ? ' (beda dengan PO: ' + esc(l.barcode_po) + ')' : '') + '</span>' +
         '<span class="po-k">Diskon ' + (l.disc_rinci ? esc(l.disc_rinci.split(';').join(' · ')) + ' = ' : '') + rp(l.diskon) + ' · PPN ' + rp(l.ppn) + ' · Jumlah ' + rp(l.jumlah) + '</span></li>';
     }).join('') + '</ul></details>';
   }
@@ -227,12 +226,13 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><ul>' +
       l.it.map(e => { const c = etaCat(p, e.eta); return '<li><div><b>' + esc(e.no) + '</b><b>' + kar(e.pcs) + ' ctn</b></div><small>' + esc([e.status, e.tgl ? 'berangkat ' + tgl(e.tgl) : '', e.eta ? 'ETA ' + tgl(e.eta) : '', e.rencana].filter(Boolean).join(' · ')) + '</small>' + (c ? '<em>' + c + '</em>' : '') + '</li>'; }).join('') + '</ul></details>';
   }
-  const itKartu = p => p.aktif && p.itBaris ? '<p class="po-itn">' + p.itBaris + ' baris kurang ada di intransit' + (p.itEta ? ', ETA paling awal ' + tgl(p.itEta) + (p.itEta > p.tgl_expired ? ' (setelah PO expired)' : '') : '') + '</p>' : '';
+  const itKartu = p => p.aktif && p.itBaris ? '<p class="po-itn">' + p.itBaris + ' baris kurang ada di intransit' + (p.itEta ? ', ETA paling awal ' + tgl(p.itEta) + (p.itEta > p.tgl_expired ? ' (setelah PO expired)' : p.itEta < DATA.today ? ' (sudah lewat, cek apakah sudah masuk stok)' : '') : '') + '</p>' : '';
   function actHtml(p) {
     const no = esc(p.no_po), busy = S.busy === p.no_po, dis = busy || S.busy ? ' disabled' : '';
     let h = msgHtml('po:' + p.no_po);
     if (p.status === 'digantikan') {   // PO mati: tidak ada tombol kirim; pusat bisa membatalkan konfirmasi yang terlanjur dibuat
       h += '<p class="po-k">PO mati, sudah diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' PO ini sudah dikonfirmasi kirim oleh ' + esc(oleh(p.kirim.oleh)) + ': cek apakah dobel dengan PO pengganti.' : '') + '</p>';
+      h += '<div class="po-act"><button type="button" class="btn plain" data-act="ganti-salin">Salin untuk WA</button></div>';
       if (!p.dikirimLama || DATA.peran !== 'pusat') return h;
       if (S.conf === 'b:' + p.no_po) return h + '<div class="confirm"><span>Batalkan konfirmasi PO ' + no + '?</span><button type="button" class="btn plain" data-act="tutup">Tidak</button><button type="button" class="btn danger" data-act="batal-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, batalkan') + '</button></div>';
       return h + '<div class="po-act"><button type="button" class="btn danger" data-act="batal" data-no="' + no + '"' + dis + '>Batalkan konfirmasi</button></div>';
@@ -262,7 +262,9 @@
     const sedia = p.status === 'kurang' ? stokKirim(p) : 0;
     const utama = p.status === 'lengkap' ? btn('lengkap', 'Kirim lengkap') : sedia > 0 ? btn('isi-stok', 'Kirim ' + nf(sedia) + ' ctn') : btn('sebagian', 'Kirim sebagian');
     const lain = p.status === 'lengkap' ? btn('sebagian', 'Kirim sebagian', ' plain') : btn('lengkap', 'Kirim lengkap', ' plain') + (sedia > 0 ? btn('sebagian', 'Isi jumlah sendiri', ' plain') : '');
-    return h + '<div class="po-act">' + utama + '</div><details class="how po-lain"><summary>Pilihan lain</summary><div class="po-act">' + lain + '</div></details>';
+    const kosong = p.status === 'kurang' && !sedia;
+    return h + (kosong ? '<p class="po-k">Stok kosong, belum ada yang bisa dikirim.</p>' : '<div class="po-act">' + utama + '</div>') +
+      '<details class="how po-lain"><summary>' + (kosong ? 'Sudah dikirim? Konfirmasi di sini' : 'Pilihan lain') + '</summary><div class="po-act">' + (kosong ? btn('sebagian', 'Kirim sebagian', ' plain') : '') + lain + '</div></details>';
   }
   /* Jumlah yang bisa dikirim sekarang per PLU (karton): stok yang teralokasi; barang di luar hitungan stok tetap qty PO. */
   function stokPlu(p) {
@@ -291,6 +293,7 @@
   }
   function aksi(p) {
     const no = esc(p.no_po), b = (act, label, main) => '<button type="button" class="po-r-a' + (main ? ' main' : '') + '" data-act="' + act + '" data-no="' + no + '"' + (S.busy ? ' disabled' : '') + '>' + label + '</button>';
+    if (S.open.has(p.no_po)) return b('tutup-row', 'Tutup');
     if (!perlu(p)) return '';
     if (p.status === 'digantikan') return b('ganti-salin', 'Salin WA');
     if (p.status === 'expired_belum') return b('buka-row', 'Jawab');
@@ -315,8 +318,8 @@
       p.jenis === 'reguler' ? '' : '<span>' + JN[p.jenis] + ', ' + umurTxt(p) + '</span>'].filter(Boolean).join(' ');
     return '<article class="po-card po-row' + (open ? ' open' : '') + '" data-no="' + esc(p.no_po) + '">' +
       '<div class="po-r"><button type="button" class="po-tg" aria-expanded="' + open + '" aria-controls="' + id + '"><span class="po-r-no">' + esc(p.no_po) + (waktu ? ' <small>· ' + waktu + '</small>' : '') + '</span>' +
-      '<span class="po-r-s ' + k[0] + '">' + k[1] + '</span>' + (x ? '<span class="po-r-x">' + x + '</span>' : '') + '</button>' + aksi(p) + '</div>' + itKartu(p) +
-      '<div class="po-det" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? '<p class="po-k">Terbit ' + tgl(p.tgl_po, 1) + ' · berlaku s.d. ' + tgl(p.tgl_expired) + ' · TOP ' + nf(p.top) + ' hari · ' + esc(p.krm_ke || '') + (p.div ? ' · DIV ' + esc(p.div) : '') + ' · ' + rp(p.total) + (p.nilaiHilang > 0 ? ' · nilai hilang ' + rp(p.nilaiHilang) : '') + '</p>' +
+      '<span class="po-r-s ' + k[0] + '">' + k[1] + '</span>' + (x ? '<span class="po-r-x">' + x + '</span>' : '') + '</button>' + aksi(p) + '</div>' + (open ? '' : itKartu(p)) +
+      '<div class="po-det" id="' + id + '"' + (open ? '' : ' hidden') + '>' + (open ? itKartu(p) + '<p class="po-k">Terbit ' + tgl(p.tgl_po, 1) + ' · berlaku s.d. ' + tgl(p.tgl_expired) + ' · TOP ' + nf(p.top) + ' hari · ' + esc(p.krm_ke || '') + (/[A-Za-z0-9]/.test(p.div || '') ? ' · DIV ' + esc(p.div) : '') + ' · ' + rp(p.total) + (p.nilaiHilang > 0 ? ' · nilai hilang ' + rp(p.nilaiHilang) : '') + '</p>' +
         jenisPilih(p) + '<ul class="po-lns">' + p.lines.map(l => lineHtml(p, l)).join('') + '</ul>' + hargaHtml(p) + actHtml(p) : '') + '</div></article>';
   }
   const grup = (t, isi) => '<section class="po-grp">' + (t ? '<h2>' + t + '</h2>' : '') + '<div class="po-list">' + isi + '</div></section>';
@@ -332,10 +335,22 @@
       '<details class="how"><summary>Cara baca</summary><p class="hint">PO aktif = belum dikirim dan belum expired. Intransit hanya keterangan di baris yang kurang, tidak menambah Terpenuhi. Stok DT dibagi ke PO aktif mulai yang paling cepat expired. Lengkap = semua barang Unilever di PO tercukupi stok. Nilai hilang = karton kurang dikali HRG SAT. PO Mati = lewat expired tanpa konfirmasi; DT menjawab di tab PO Mati. Harga beda = HRG SAT PO tidak sama dengan harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). H+6 = tanggal PO ditambah 6 hari, batas aman kirim. Barang belum dipetakan tidak ikut hitungan stok.</p></details>' +
       rekapHtml(), false, 'po-sumline');
   }
+  /* Daftar panjang (mis. satu bulan) dibuka per tanggal terbit: satu tanggal satu baris, isi tampil bila diketuk. */
+  const PER_TGL = 10;
+  function perTanggal(all) {
+    const m = new Map(); all.forEach(p => { const d = poDay(p); if (!m.has(d)) m.set(d, []); m.get(d).push(p); });
+    const hari = [...m.keys()].sort().reverse(), awal = hari.find(d => m.get(d).some(perlu)) || hari[0];
+    return '<div class="tb-meta"><span>' + hari.length + ' tanggal terbit</span><span>' + all.length + ' PO</span></div>' + hari.map(d => {
+      const g = m.get(d), n = g.filter(perlu).length, o = d in S.tgo ? S.tgo[d] : d === awal || g.some(p => S.open.has(p.no_po));
+      return '<section class="po-grp po-tgl"><button type="button" class="po-tgl-h" data-act="tgl" data-no="' + esc(d) + '" aria-expanded="' + o + '"><span><b>Terbit ' + tgl(d, 1) + '</b><small>' + g.length + ' PO' + (n ? ' · <em>' + n + ' perlu kamu</em>' : '') + '</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+        (o ? '<div class="po-list">' + g.slice().sort((a, b) => perlu(b) - perlu(a)).map(cardHtml).join('') + '</div>' : '') + '</section>';
+    }).join('');
+  }
   function listHtml() {
     if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip atau PDF PO dari web PO IDM.</p></div>';
     const all = dasar().filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk);
     const lagi = (id, n) => n > 0 ? '<button type="button" class="btn plain more" id="' + id + '">Tampilkan ' + n + ' lagi</button>' : '';
+    if ((adaFilter() || S.view === 'semua') && !S.q.trim() && all.length > PER_TGL) return perTanggal(all) + ringkasPoHtml();
     if (adaFilter() || S.view === 'semua') {
       const shown = all.slice(0, S.more), meta = '<div class="tb-meta"><span>' + (adaFilter() ? 'Sesuai filter atau pencarian' : '') + '</span><span>' + all.length + ' PO</span></div>';
       if (!all.length) return meta + '<div class="card"><p class="empty">Tidak ada PO pada filter ini' + (S.q ? ' dan pencarian "' + esc(S.q) + '"' : '') + '.</p></div>';
@@ -503,7 +518,7 @@
     return n ? '<label class="po-nu"><input type="checkbox" id="poHideNu"' + (S.hideNu ? ' checked' : '') + '><span>Sembunyikan PO Non ULI (' + n + ' PO tanpa barang Unilever). PO ini tidak dihitung di ringkasan dan rekap loss.</span></label>' : '';
   }
   function slChanged(k) {
-    S.more = 60;
+    S.more = 60; S.tgo = {};
     if (k === 'po') pickSave();
     slPangkas(k);
     // filter mengubah rekap loss dan isi slicer lain: gambar ulang, fokus kembali ke centang yang sama
@@ -919,6 +934,7 @@
     [['po', 'Daftar PO'], ['mati', 'PO Mati (' + SUM.expiredBelum + ')'], ['harga', 'Beda harga (' + BEDA.length + ')'], ['belum', 'Belum dipetakan (' + unmapped().length + ')']].concat(DATA.peran === 'pusat' ? [['master', 'Master']] : []);
   function render() {
     if (!DATA) return;
+    const hdr = document.querySelector('header.top'); if (hdr && hdr.offsetHeight) document.documentElement.style.setProperty('--hdr', hdr.offsetHeight + 'px');
     const dts = DATA.peran === 'pusat' ? DATA.dts : [];
     $('poDtSec').hidden = dts.length < 2;
     $('poDt').innerHTML = dts.map(d => '<button type="button" data-dt="' + esc(d.kode) + '" aria-pressed="' + (d.kode === DATA.dt.kode) + '">' + esc(d.nama) + '</button>').join('');
@@ -1128,17 +1144,21 @@
   $('poDlg').addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });
 
   /* ---------- peristiwa ---------- */
-  function toggle(card) {
-    const no = card.dataset.no; S.open.has(no) ? S.open.delete(no) : S.open.add(no);
-    renderList();
-    const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) n.querySelector('.po-tg').focus();
-  }
   const kartu = no => [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no);
-  function bukaBaris(no, conf) { S.open.add(no); if (conf) S.conf = conf; render(); const n = kartu(no); if (n) { n.scrollIntoView({ block: 'nearest' }); n.querySelector('.po-tg').focus({ preventScroll: true }); } }
+  function bukaBaris(no, conf) {
+    S.open.clear(); S.open.add(no); S.conf = conf || ''; render();
+    const n = kartu(no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus({ preventScroll: true }); }
+  }
+  function tutupBaris(no) {
+    S.open.delete(no); S.conf = ''; render();
+    const n = kartu(no); if (n) { n.scrollIntoView({ block: 'nearest' }); n.querySelector('.po-tg').focus({ preventScroll: true }); }
+  }
+  function toggle(card) { const no = card.dataset.no; S.open.has(no) ? tutupBaris(no) : bukaBaris(no); }
   const ACT = {
-    'buka-row': no => bukaBaris(no), 'kirim-row': no => bukaBaris(no, 'l:' + no),
+    'buka-row': no => bukaBaris(no), 'kirim-row': no => bukaBaris(no, 'l:' + no), 'tutup-row': no => tutupBaris(no),
+    tgl: (d, b) => { S.tgo[d] = b.getAttribute('aria-expanded') !== 'true'; renderList(); const n = document.querySelector('[data-act="tgl"][data-no="' + d + '"]'); if (n) n.focus({ preventScroll: true }); },
     'isi-stok': (no, b) => { const p = poOf(no); if (p) openDlg(p, b, true); },
-    view: v => { S.view = v; S.f = 'semua'; S.q = ''; S.bl.clear(); S.tg.clear(); S.jn.clear(); S.pick.clear(); pickSave(); S.more = 60; render(); const n = document.querySelector('.po-seg [data-no="' + v + '"]'); if (n) n.focus(); },
+    view: v => { S.tgo = {}; S.view = v; S.f = 'semua'; S.q = ''; S.bl.clear(); S.tg.clear(); S.jn.clear(); S.pick.clear(); pickSave(); S.more = 60; render(); const n = document.querySelector('.po-seg [data-no="' + v + '"]'); if (n) n.focus(); },
     fp: () => { S.fp = !S.fp; render(); const n = document.querySelector('.po-fbtn'); if (n) n.focus(); },
     lengkap: (no) => { S.conf = 'l:' + no; render(); }, batal: (no) => { S.conf = 'b:' + no; render(); }, tutup: () => { S.conf = ''; render(); },
     'lengkap-ok': (no) => kirim(no, { mode: 'lengkap' }, 'PO ' + no + ' tercatat terkirim lengkap'),
@@ -1160,7 +1180,7 @@
     },
     'nonuli-batal': (plu) => petakan(plu, { jenis: 'batal' }, 'Tanda non ULI PLU ' + plu + ' dibatalkan'),
     'kosong-ok': (no) => kirim(no, { mode: 'kosong' }, 'PO ' + no + ' tercatat tidak terpenuhi'),
-    buka: (no) => { S.tab = 'po'; S.view = 'semua'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
+    buka: (no) => { S.open.clear(); S.tgo = {}; S.tab = 'po'; S.view = 'semua'; S.f = 'semua'; S.q = ''; S.open.add(no); render(); const n = [...document.querySelectorAll('.po-card')].find(x => x.dataset.no === no); if (n) { n.scrollIntoView({ block: 'start' }); n.querySelector('.po-tg').focus(); } },
     'sl-all': (k) => { const s = slSet(k); slItems[k]().forEach(x => s.add(x.v)); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'sl-none': (k) => { slSet(k).clear(); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
