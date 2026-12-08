@@ -215,32 +215,32 @@ test('Stock SKU aktif: kondisi WC, status Y bawaan, kelompok lipat, drill tidak 
     const U = '/idm-stok.html?fx=dummy-poidm-stok';
     let h = await dom(8858, U);
     const grp = () => [...h.matchAll(/data-sg="(\w+)" aria-expanded="(true|false)"/g)].map(m => m[1] + (m[2] === 'true' ? '+' : '-'));
-    const rows = () => (h.match(/<li class="st-row"/g) || []).length;
+    const rows = () => (h.match(/<li class="st-row /g) || []).length;
     assert.match(h, /<a[^>]*href="idm-stok\.html"[^>]*aria-current="page"/); assert.ok(!/id="__errs"/.test(h));
     assert.ok(/id="poTabs"[^>]*hidden/.test(h)); assert.ok(/id="poHead"[^>]*hidden/.test(h));
-    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-']); assert.equal(rows(), 2);
+    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada+', 'aman-', 'lebih-', 'cek-']); assert.equal(rows(), 3);
     assert.match(text(h), /2 dari 6 PLU perlu dijaga/); assert.match(text(h), /2,2 mgg/); assert.match(text(h), /Jan–Sep 2026/);
     assert.match(text(h), /Data penjualan baru sampai September 2026, omzet IDM baru sampai Oktober 2026\. Closing November 2026 belum masuk/);
     assert.equal((h.match(/class="st-ingat"/g) || []).length, 1, 'satu pengingat saja');
     const bu = [...h.matchAll(/class="rk-n l0"[^>]*>[\s\S]*?<span class="rk-nm">([^<]+)<\/span><span class="rk-pc">([^<]+)</g)].map(m => m[1] + ' ' + m[2]);
     assert.deepEqual(bu, ['Foods 80%', 'Home Care 20%', 'Belum Terpetakan 0%']);
-    h = await dom(8858, U + click('[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]'));
+    h = await dom(8858, U + click('[data-fold="omzet"]|[data-rk="FOODS"]|[data-rk="FOODS / SAUS"]'));
     assert.match(h, /data-rk="FOODS \/ SAUS" aria-expanded="true"/); assert.match(text(h), /Merek Saus/);
-    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada-', 'aman-', 'lebih-', 'cek-'], 'drill tidak mengubah daftar'); assert.equal(rows(), 2);
+    assert.deepEqual(grp(), ['kosong+', 'kritis+', 'waspada+', 'aman-', 'lebih-', 'cek-'], 'drill tidak mengubah daftar'); assert.equal(rows(), 3);
     assert.ok(!/data-rkb/.test(h) && !/Hapus filter/.test(text(h)), 'drill tidak memasang filter');
     assert.equal((h.match(/<details class="po-sl" id="sl-s/g) || []).length, 3, 'slicer BU, Kategori, Brand model centang');
     assert.ok(!/Update SKU Aktif/.test(text(h)), 'DT tidak melihat unggah');
-    h = await dom(8858, U + click('#sl-scat .po-slc[value="SAUS"]'));
+    h = await dom(8858, U + click('.po-fbtn|#sl-scat summary|#sl-scat .po-slc[value="SAUS"]'));
     assert.match(text(h), /dari 2 PLU perlu dijaga/); assert.match(text(h), /1 dicentang/); assert.match(text(h), /Hapus filter/);
-    h = await dom(8858, U + click('#sl-scat .po-slc[value="SAUS"]|#sl-sbu .po-slc[value="HOME CARE"]'));
+    h = await dom(8858, U + click('.po-fbtn|#sl-scat summary|#sl-scat .po-slc[value="SAUS"]|#sl-sbu summary|#sl-sbu .po-slc[value="HOME CARE"]'));
     assert.match(text(h), /dari 1 PLU perlu dijaga/, 'centang kategori di luar BU dilepas');
-    h = await dom(8858, U + click('[data-sg="cek"]')); assert.match(text(h), /Barcode tidak cocok ke SKU DT/); assert.equal(rows(), 3);
-    h = await dom(8858, U + click('[data-st="N"]')); assert.deepEqual(grp(), ['aman-']);
-    h = await dom(8858, U + click('[data-sk="waspada"]')); assert.deepEqual(grp(), ['waspada+']); assert.equal(rows(), 1);
+    h = await dom(8858, U + click('[data-sg="cek"]')); assert.match(text(h), /Barcode tidak cocok ke SKU DT/); assert.equal(rows(), 4);
+    h = await dom(8858, U + click('.po-fbtn|[data-st="N"]')); assert.deepEqual(grp(), ['aman-']);
+    h = await dom(8858, U + click('.po-fbtn|[data-sk="waspada"]')); assert.deepEqual(grp(), ['waspada+']); assert.equal(rows(), 1);
   } finally { srv.close(); }
 });
 
-test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { skip }, async () => {
+test('Barkos: tren 12 minggu dengan target 5, Perlu kamu, Berulang 3x', { skip }, async () => {
   const srv = await startServer(8859, 'light');
   try {
     const h = await dom(8859, '/idm-barkos.html?fx=dummy-poidm-stok');
@@ -248,12 +248,10 @@ test('Barkos: tren 12 minggu dengan target 5, Segera penuhi, Berulang 3x', { ski
     assert.ok(!/id="__errs"/.test(h));
     assert.equal((h.match(/<div class="bt-c/g) || []).length, 12);
     assert.equal((h.match(/<div class="bt-c over"/g) || []).length, 3, 'W39, W42, W46 di atas 5'); assert.match(text(h), /3 dari 12 minggu di atas target/);
-    assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /4 barkos W47/);
-    const seg = /<section class="card po-fold bk-seg"[\s\S]*?<\/section>/.exec(h);
-    assert.ok(seg, 'kartu Segera penuhi');
-    assert.match(seg[0], /class="po-fh" data-fold="seg-barkos" aria-expanded="true"/, 'bisa dilipat, bawaan terbuka');
-    assert.match(text(seg[0]), /Fokus barkos target 5 SKU: W47 4 SKU ?, sesuai target/); assert.match(seg[0], /data-act="po-go" data-no="RHBQ90002"/);
-    assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
+    assert.match(text(h), /Target 5 barkos per minggu/); assert.match(text(h), /4 barkos di minggu 47/);
+    const seg = /<section class="po-grp" id="bkPenuhi">[\s\S]*?<\/section>/.exec(h);
+    assert.ok(seg, 'bagian Perlu kamu'); assert.match(text(h), /Sesuai target 5/);
+    assert.match(seg[0], /data-act="po-go" data-no="RHBQ90002"/); assert.match(text(seg[0]), /Barang dummy PO aktif/); assert.match(text(seg[0]), /Berulang 3×/);
     assert.match(seg[0], /data-act="bk-salin"/);
   } finally { srv.close(); }
 });
@@ -279,8 +277,8 @@ test('Barkos menyambung PO: email pengajuan (AAM / HO), centang; PO Monitoring m
     let h = await dom(8863, U), em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0];
     assert.match(text(em), /1 SKU barkos stok DT ready, PO belum ada/); assert.match(text(em), /Yth\. Bapak\/Ibu AAM/); assert.match(text(em), /Barang dummy stok ada, PLU 20000004/); assert.match(text(em), /Salin email \(1 SKU\)/);
     assert.match(em, /href="mailto:\?subject=Permohonan%20PO/);
-    h = await dom(8863, U + click('[data-emk="ho"]')); assert.match(text(h), /Yth\. Bapak\/Ibu HO dan MD IDM/);
-    h = await dom(8863, U + click('.bk-ck')); em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0]; assert.match(text(em), /Salin email \(0 SKU\)/); assert.match(em, /data-act="em-salin" disabled/);
+    h = await dom(8863, U + click('[data-fold="ajukan"]|[data-emk="ho"]')); assert.match(text(h), /Yth\. Bapak\/Ibu HO dan MD IDM/);
+    h = await dom(8863, U + click('[data-fold="ajukan"]|.bk-ck')); em = /id="bkEm"[\s\S]*?<\/section>/.exec(h)[0]; assert.match(text(em), /Salin email \(0 SKU\)/); assert.match(em, /data-act="em-salin" disabled/);
     h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok');
     assert.match(h, /data-act="isi-stok" data-no="RHBQ90002"/, 'PO barkos ada di Perlu kamu dengan tombol kirim'); assert.doesNotMatch(h, /data-fold="seg-po"/, 'kartu Segera penuhi hanya di halaman Barkos'); assert.match(h, /<span class="tag r">1 barkos<\/span>/);
     h = await dom(8863, '/po-idm.html?fx=dummy-poidm-stok' + click('.po-fbtn|[data-f="barkos"]')); assert.equal(cards(h), 1);
@@ -299,10 +297,9 @@ test('Intransit: kartu dan slicer shipment, Tunggu intransit di Barkos, + ctn in
     assert.ok(it, 'kartu intransit'); assert.match(text(it[0]), /1 dari 2 shipment dihitung, 8 ctn/);
     assert.match(it[0], /class="it-ck" value="4500000001" checked/); assert.match(it[0], /class="it-ck" value="4500000002">/);
     assert.match(it[0], /id="poItBtn"/);
-    assert.match(text(h), /Tunggu intransit/); assert.match(h, /data-act="bk-xl"/);
+    assert.match(text(h), /Menunggu, belum ada tindakan/); assert.match(text(h), /Datang 24 Nov, stok DT kosong/); assert.match(h, /data-act="bk-xl"/);
     h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it' + click('[data-act="bk-xl"]'));
     assert.ok(!/id="__errs"/.test(h), 'ekspor Excel tanpa galat'); assert.match(text(h), /File Excel diunduh/);
-    h = await dom(8871, '/idm-barkos.html?fx=dummy-poidm-it' + click('[data-sg="b:tunggu_it"]'));
     assert.match(text(h), /intransit 4 ctn, shipment 4500000001, ETA 24 Nov/);
     h = await dom(8871, '/idm-stok.html?fx=dummy-poidm-it');
     assert.ok(!/id="__errs"/.test(h));
