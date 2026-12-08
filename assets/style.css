@@ -2048,3 +2048,58 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
   .cmdk li.cmdk-none{color:var(--ink-2);cursor:default}
 }
 @media print{.top-cari,dialog.cmdk{display:none}}
+/* ---------- PO Monitoring mudah dibaca: satu baris per PO (nomor, satu kalimat, satu tindakan) ---------- */
+.po-upb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--shell-3);border-radius:var(--r-s);background:transparent;color:var(--shell-ink);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;flex:0 0 auto}
+.po-upb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.po-upb[hidden]{display:none}
+@media (max-width:899px){.po-upb{order:2}}
+@media (max-width:560px){
+  body[data-hal="po"] header.top{gap:8px}
+  body[data-hal="po"] .top-h{font-size:15px}
+  body[data-hal="po"] .sync>span,body[data-hal="po"] .sync-info{display:none}
+  body[data-hal="po"] .po-upb svg{display:none}
+}
+.po-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r-s);overflow:hidden;background:var(--surface);max-width:520px}
+.po-seg button{min-height:44px;border:0;background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.po-seg button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);font-weight:600}
+.po-bar{display:flex;gap:8px;max-width:520px}
+.po-bar .po-q{flex:1;min-width:0;margin:0}
+.po-fbtn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.po-fbtn[aria-expanded="true"]{border-color:var(--brand)}
+.po-grp{display:grid;gap:8px;min-width:0}
+.po-grp h2{margin:0;font-size:13px;font-weight:600;color:var(--ink-2)}
+.po-grp .po-list{display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.po-row{padding:12px 16px;min-width:0;background:transparent;border-radius:0;box-shadow:none;cursor:pointer}
+.po-row+.po-row{border-top:1px solid var(--line)}
+.po-row.open{box-shadow:none;background:var(--surface)}
+.po-r{display:flex;align-items:center;gap:12px}
+.po-r .po-tg{flex:1;min-width:0;display:block;width:auto;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.po-r-no{display:block;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.po-r-no small{font-size:12px;font-weight:400;color:var(--ink-3);white-space:nowrap}
+.po-r-s{display:block;font-size:13px;line-height:1.45;color:var(--ink-2)}
+.po-r-s.bad{color:var(--minus)}
+.po-r-s.warn{color:var(--warn-ink)}
+.po-r-x{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.po-r-a{flex:0 0 auto;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.po-r-a.main{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
+.po-hilang{cursor:auto}
+.po-hilang .po-tg{cursor:auto}
+.po-row .po-itn{margin:4px 0 0}
+.po-row .po-det{padding-top:12px}
+.po-row .po-lns{gap:0}
+.po-row .po-ln{background:transparent;border-radius:0;padding:12px 0;border-top:1px solid var(--line);box-shadow:none}
+.po-ln-r{display:flex;align-items:flex-start;gap:12px}
+.po-ln-r .po-ln-h{flex:1;min-width:0}
+.po-ln-q{text-align:right;white-space:nowrap}
+.po-ln-q b{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.po-ln-q small{display:block;font-size:12px;color:var(--ink-2)}
+.po-ln-q small.neg{color:var(--minus)}
+.po-ln-w{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--warn-ink)}
+.po-hrg,.po-lain{margin:0}
+.po-jp{display:grid;gap:8px}
+.po-sumline>.po-fh .ch-t{min-width:0}
+.po-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.po-3 small{display:block;font-size:12px;font-weight:400;color:var(--ink-3)}
+.po-3 b{display:block;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.po-sumline .po-rekap{margin-top:12px;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding-left:0;padding-right:0}
+.po-sumline .po-rekap .po-fh,.po-sumline .po-rekap .po-fb{padding-left:0;padding-right:0}
