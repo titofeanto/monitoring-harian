@@ -2137,3 +2137,8 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
 .po-tgl-h em{font-style:normal;color:var(--minus)}
 .po-tgl-h svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .po-tgl-h[aria-expanded="true"] svg{transform:rotate(180deg)}
+
+.po .k-selesai{--k:color-mix(in srgb,var(--ink-3) 25%,var(--surface))}
+.po-grp-h .po-k{display:inline;text-align:right}
+.po-sumline .po-rekap{margin-top:0;border:1px solid var(--line);border-radius:var(--r);padding-left:16px;padding-right:16px}
+.po-sumline .po-rekap .po-fh{padding-left:0;padding-right:0}
