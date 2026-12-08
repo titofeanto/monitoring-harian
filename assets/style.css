@@ -1991,3 +1991,60 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
 .po-ganti li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;font-size:14px;font-variant-numeric:tabular-nums}
 .po-ganti li+li{border-top:1px solid var(--line)}
 .po-ganti s{color:var(--ink-2)} .po-ganti b{font-weight:600} .po-ganti small{flex-basis:100%;font-size:12px}
+
+/* ===== Laptop (>=1200px): kartu berdampingan, bukan satu kolom selebar layar ===== */
+@media (min-width:1200px){
+  body[data-page="gs"] #tab-skor,body[data-page="gs"] #tab-fop,body[data-page="gs"] #secAsrt,body[data-page="gs"] #secPs{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  body[data-page="gs"] #tab-skor>:nth-child(-n+2),body[data-page="gs"] #tab-fop>.jl,body[data-page="gs"] #secAsrt>:last-child,body[data-page="gs"] #secPs>:last-child{grid-column:1/-1}
+  body[data-page="gs"] #tab-skor{grid-template-rows:auto auto auto auto auto 1fr}
+  body[data-page="gs"] #tab-skor>:nth-child(1){grid-row:1}
+  body[data-page="gs"] #tab-skor>:nth-child(2){grid-row:2}
+  body[data-page="gs"] #tab-skor>:nth-child(3){grid-column:1;grid-row:3/span 4}
+  body[data-page="gs"] #tab-skor>:nth-child(4){grid-column:2;grid-row:3}
+  body[data-page="gs"] #tab-skor>:nth-child(5){grid-column:2;grid-row:4}
+  body[data-page="gs"] #tab-skor>:nth-child(6){grid-column:2;grid-row:5}
+  /* Ringkasan: daftar DSR dua kolom, baris Total DT selebar penuh */
+  body[data-page="mon"] #tOverview,body[data-page="mon"] #allDsrList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;align-items:start}
+  body[data-page="mon"] #tOverview>.rk[data-pin],body[data-page="mon"] #allDsrList>.rk[data-pin]{grid-column:1/-1}
+  /* Laporan: kontrol di kolom kiri 360 px yang ikut tergulir, pratinjau mengisi kolom kanan */
+  body[data-page="mon"] #p-lap:not([hidden]){grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+  body[data-page="mon"] #p-lap>.card:first-child{position:sticky;top:76px}
+  body[data-page="mon"] #p-lap>.card:only-child{grid-column:1/-1;position:static}
+  body[data-page="mon"] #p-lap .lap-act{grid-template-columns:1fr}
+  /* Penilaian 6P: kartu utama dua kolom, urutan baca kiri ke kanan */
+  body[data-page="p6"] main{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  body[data-page="p6"] main>#dtSec,body[data-page="p6"] main>#p6Rekap{grid-column:1/-1}
+  /* Tab garis bawah selebar teksnya, rata kiri */
+  body[data-page="kategori"] .kt-tabs,body[data-page="poidm"] .kt-tabs,body[data-page="idmstok"] .kt-tabs,body[data-page="idmbk"] .kt-tabs{gap:24px;width:auto;justify-self:start}
+  body[data-page="kategori"] .kt-tabs button,body[data-page="poidm"] .kt-tabs button,body[data-page="idmstok"] .kt-tabs button,body[data-page="idmbk"] .kt-tabs button{flex:0 0 auto;padding:0 2px}
+  /* Performa: grafik tren dan filter berdampingan */
+  body[data-page="kategori"] main.kt{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+  body[data-page="kategori"] main.kt>.kt-tabs,body[data-page="kategori"] main.kt>.kt-panel{grid-column:1/-1}
+  body[data-page="kategori"] .kt-fg{grid-template-columns:1fr}
+  /* Foto toko: kontrol segmen tidak direntangkan selebar halaman */
+  body[data-page="foto"] #foTabs{max-width:480px;width:100%;margin-left:0;margin-right:auto;justify-self:start}
+  /* Stock SKU Aktif: Intransit dan Kontribusi omzet berdampingan */
+  body[data-page="idmstok"] #poPanel{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:start}
+  body[data-page="idmstok"] #poPanel>*{grid-column:1/-1}
+  body[data-page="idmstok"] #poPanel>.it-card:has(+.st-rk){grid-column:1}
+  body[data-page="idmstok"] #poPanel>.it-card+.st-rk{grid-column:2}
+  body[data-page="idmstok"] .it-card .st-lh{grid-template-columns:minmax(0,1fr)}
+  body[data-page="idmstok"] .it-card .st-lh .btn{grid-column:1;justify-self:start}
+  /* Palet perintah (Ctrl K): tombol Cari di bilah atas dan dialog pencarian halaman */
+}
+.top-cari{display:none}
+@media (min-width:1200px) and (pointer:fine){
+  .top-cari{display:inline-flex;align-items:center;gap:8px;flex:none;height:32px;padding:0 8px 0 12px;border:1px solid var(--shell-ink-3);border-radius:var(--r-s);background:transparent;color:var(--shell-ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .top-cari:hover{background:var(--shell-3)}
+  .top-cari kbd{font:inherit;font-size:12px;font-weight:400;color:var(--shell-ink-2);padding:0 4px}
+  dialog.cmdk{width:560px;max-width:calc(100vw - 32px);margin:15vh auto auto;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-s);overflow:hidden}
+  dialog.cmdk::backdrop{background:rgba(0,0,0,.35)}
+  .cmdk-in{display:grid}
+  .cmdk input{height:48px;padding:0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;outline:none;box-shadow:none}
+  .cmdk input:focus-visible{outline:none;box-shadow:inset 0 -2px 0 var(--focus)}
+  .cmdk ul{list-style:none;margin:0;padding:8px;max-height:min(360px,60vh);overflow:auto}
+  .cmdk li{padding:10px 12px;border-radius:var(--r-s);font-size:14px;cursor:pointer}
+  .cmdk li.on{background:var(--surface-2)}
+  .cmdk li.cmdk-none{color:var(--ink-2);cursor:default}
+}
+@media print{.top-cari,dialog.cmdk{display:none}}

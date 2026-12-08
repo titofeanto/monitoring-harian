@@ -253,4 +253,71 @@
   [menuBtn, document.getElementById('navClose'), scrim].forEach(hapLabel);
   place();
   sync();
+
+  /* Palet perintah (laptop saja): Ctrl+K atau Cmd+K membuka daftar halaman yang terlihat di menu samping akun ini.
+     Daftar dibaca dari menu yang sedang tampil, bukan daftar tetap, supaya halaman yang disembunyikan untuk suatu peran tetap tersembunyi. */
+  const LAPTOP = '(min-width:1200px) and (pointer:fine)';
+  const cmd = document.createElement('dialog');
+  cmd.className = 'cmdk'; cmd.id = 'cmdkDlg'; cmd.setAttribute('aria-label', 'Cari halaman');
+  cmd.innerHTML = '<div class="cmdk-in"><input type="text" id="cmdkQ" role="combobox" aria-expanded="true" aria-controls="cmdkList" aria-autocomplete="list" aria-label="Cari halaman" placeholder="Ketik nama halaman" autocomplete="off" spellcheck="false">' +
+    '<ul role="listbox" id="cmdkList" aria-label="Halaman"></ul></div>';
+  document.body.appendChild(cmd);
+  const cq = cmd.querySelector('#cmdkQ'), cl = cmd.querySelector('#cmdkList');
+  let cItems = [], cShow = [], cAct = 0, cFrom = null;
+  const cItemsNow = () => [...nav.querySelectorAll('a.side-i, button.side-i')].filter(el => !el.hidden && !(el.closest('.side-g') || {}).hidden)
+    .map(el => ({ el, label: ((el.querySelector('.side-l') || el).textContent || '').trim() })).filter(x => x.label);
+  const cPaint = () => {
+    const q = cq.value.trim().toLowerCase();
+    cShow = cItems.filter(x => !q || x.label.toLowerCase().includes(q));
+    if (cAct >= cShow.length) cAct = Math.max(0, cShow.length - 1);
+    cl.textContent = '';
+    cShow.forEach((x, i) => {
+      const li = document.createElement('li');
+      li.id = 'cmdkO' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(i === cAct)); li.textContent = x.label;
+      if (i === cAct) li.className = 'on';
+      li.addEventListener('mousemove', () => { if (cAct !== i) { cAct = i; cMark(); } });
+      li.addEventListener('click', () => cGo(i));
+      cl.appendChild(li);
+    });
+    if (!cShow.length) { const li = document.createElement('li'); li.className = 'cmdk-none'; li.setAttribute('role', 'presentation'); li.textContent = 'Tidak ada halaman yang cocok'; cl.appendChild(li); }
+    cMark();
+  };
+  const cMark = () => {
+    [...cl.querySelectorAll('[role="option"]')].forEach((li, i) => { li.classList.toggle('on', i === cAct); li.setAttribute('aria-selected', String(i === cAct)); });
+    if (cShow.length) { cq.setAttribute('aria-activedescendant', 'cmdkO' + cAct); const li = document.getElementById('cmdkO' + cAct); if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' }); } else cq.removeAttribute('aria-activedescendant');
+  };
+  const cGo = i => {
+    const x = cShow[i]; if (!x) return;
+    if (cmd.open) cmd.close();
+    if (x.el.tagName === 'A' && x.el.href) location.replace(x.el.href); else x.el.click();
+  };
+  const cOpen = () => {
+    if (!window.matchMedia(LAPTOP).matches || cmd.open || dlg.open || typeof cmd.showModal !== 'function') return;
+    cFrom = document.activeElement; cItems = cItemsNow(); cq.value = ''; cAct = 0; cPaint(); cmd.showModal(); cq.focus();
+  };
+  cq.addEventListener('input', () => { cAct = 0; cPaint(); });
+  cq.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (cShow.length) { cAct = (cAct + 1) % cShow.length; cMark(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (cShow.length) { cAct = (cAct + cShow.length - 1) % cShow.length; cMark(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); cGo(cAct); }
+  });
+  cmd.addEventListener('click', e => { if (e.target === cmd) cmd.close(); });
+  cmd.addEventListener('close', () => { if (cFrom && cFrom.focus && document.contains(cFrom)) cFrom.focus(); cFrom = null; });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      if (!window.matchMedia(LAPTOP).matches) return;
+      e.preventDefault(); cOpen();
+    }
+  });
+  const headTop = app.querySelector('.top'), syncWrap = headTop && headTop.querySelector('.sync-wrap');
+  if (headTop) {
+    const mac = /Mac|iPhone|iPad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+    const cb = document.createElement('button');
+    cb.type = 'button'; cb.className = 'top-cari'; cb.id = 'cmdkBtn'; cb.setAttribute('aria-haspopup', 'dialog'); cb.setAttribute('aria-label', 'Cari halaman');
+    const sp = document.createElement('span'); sp.textContent = 'Cari';
+    const kb = document.createElement('kbd'); kb.textContent = mac ? '\u2318K' : 'Ctrl K';
+    cb.append(sp, kb);
+    cb.addEventListener('click', cOpen);
+    headTop.insertBefore(cb, syncWrap || null);
+  }
 })();
