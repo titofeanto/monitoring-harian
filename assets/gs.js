@@ -502,97 +502,102 @@
     return Object.keys(m).map(k => m[k]).sort((a, b) => a.bought - b.bought || (a.sku_kode < b.sku_kode ? -1 : a.sku_kode > b.sku_kode ? 1 : 0));
   }
   /* bysku:end */
-  let BND = {};
-  const BV = {};
+  /* Banded: satu channel, satu ringkasan, satu kategori. Daftar pendek (5), satu baris terbuka. */
+  const BD = { ch: '', v: '', kat: '', q: '', n: 5, open: '' };
+  let BNDX = {};
+  const BD_CH = [['SPM', 'Supermarket'], ['MINIS', 'Local Minis']];   // SPM dulu: channel wajib
+  const BD_KAT = {
+    toko: [['dekat', 'Tinggal 1-2 SKU', 'amb'], ['belum', 'Kurang 3 SKU lebih', 'bad'], ['hit', 'Tercapai', 'ok']],
+    sku: [['rendah', 'Di bawah 50% toko', 'bad'], ['sedang', 'Belum capai ambang', 'amb'], ['cukup', 'Sudah capai ambang', 'ok']],
+  };
+  const bdSimpan = () => { try { localStorage.setItem('mh_gs_bnd', JSON.stringify({ ch: BD.ch, v: BD.v })); } catch (e) { /* mode privat */ } };
   /** Banded dari Extract DMS: toko tercapai kalau bagian SKU banded channel-nya yang sudah dibeli >= ambang (config). */
   function renderBandedLive(kMinis, kSpm) {
-    const cfg = DATA.mon.cfg, ms = DATA.live.summary.mon;
-    const names = {}; (DATA.mon.bandedSku || []).forEach(b => { names[b.sku_kode] = b.sku_nama; });
-    const groups = [['SPM', 'Supermarket (SPM)', kSpm, num(cfg.banded_spm) || 0.8], ['MINIS', 'Local Minis', kMinis, num(cfg.banded_minis) || 0.7]];   // SPM dulu: channel wajib
-    $('secBanded').innerHTML = ciTitle('box', 'Banded', '', 'EVB ' + esc(ms.qLabel)) + monNote() +
-      `<details class="how"><summary>Cara baca</summary><p class="hint">EVB ${esc(ms.qLabel)}: toko tercapai kalau SKU banded channel-nya yang pernah dibeli sepanjang kuartal ini minimal ${Math.round((num(cfg.banded_spm) || 0.8) * 100)}% (Supermarket) atau ${Math.round((num(cfg.banded_minis) || 0.7) * 100)}% (Local Minis). Bulan yang terhitung: ${esc(ms.qMonths.map(bulanLbl).join(', '))}; bulan lalu diambil dari rekap yang tersimpan, bulan berjalan dari Extract DMS sampai ${tgl(ms.tanggal)}. Hanya toko ber-REMARK monitoring. Ini hitungan sendiri, bukan angka HO.</p></details>` +
-      '<div class="kpi-list" style="margin:4px 0 18px">' + groups.map(g => {
-        const rows = monStores(g[0]), hit = rows.filter(o => o.bHit).length, k = g[2];
-        const det = rows.length ? U.barItem({ name: 'Toko tercapai', p: hit / rows.length, tone: U.toneOf(hit / rows.length, ''), sisa: nf(rows.length - hit) + ' toko', left: nf(hit) + ' toko', right: nf(rows.length) + ' toko' }) : '';
-        if (!k) return '';
-        const has = k.target > 0 && k.aktual != null, p = has ? k.aktual / k.target : NaN, tone = LV_TONE[k.level] || U.toneOf(p, '');
-        return U.kpiRow({ id: 'bd-top-' + g[0], name: esc(g[1]) + (g[0] === 'SPM' ? ' wajib' : ''), icon: U.stIcon(tone, false), p, tone, big: pct(k.aktual), target: has ? pct(k.target) : '', sisa: has ? pct(Math.max(0, k.target - k.aktual)) : '', detail: det });
-      }).join('') + '</div>' +
-      groups.map(g => `<div class="card" style="margin-top:10px"><h3 style="margin:0 0 6px">${esc(g[1])} ${g[2] ? `<span class="lv ${g[2].level}">${pct(g[2].aktual)} / target ${pct(g[2].target)}</span>` : ''}</h3><div id="bd-${g[0]}"></div></div>`).join('');
-    BND = {};
-    groups.forEach(g => {
-      const ch = g[0], thr = g[3], rows = monStores(ch), tot = rows.length ? rows[0].bTotal : 0;
-      const minSku = Math.ceil(thr * tot - 1e-9);
-      const need = o => Math.max(Math.ceil(thr * o.bTotal - 1e-9) - o.bBought, 0);
-      const hit = rows.filter(o => o.bHit).length;
-      const box = $('bd-' + ch);
-      if (!rows.length) { box.innerHTML = '<div class="empty">Belum ada toko monitoring di channel ini.</div>'; return; }
-      if (!tot) { box.innerHTML = '<div class="empty">Daftar SKU banded channel ini belum diupload di tool upload.</div>'; return; }
-      const skus = mergeBySku(monDts().map(d => d.bySku && d.bySku[ch]));
-      const hasSku = skus.length > 0;
-      // toko yang belum membeli tiap SKU (penyaringan tampilan dari bMiss)
-      const missBy = {};
-      rows.forEach(o => (o.bMiss || []).forEach(k => { (missBy[k] = missBy[k] || []).push(o); }));
-      const pctHit = rows.length ? Math.round(hit / rows.length * 100) : 0;
-      const summary = `<div class="hero-units"><div><b>${hit}/${rows.length}</b><span>Tercapai</span></div><div><b>${minSku}<small class="muted" style="font-weight:600;font-size:12px"> dari ${tot}</small></b><span>Ambang SKU</span></div><div><b>${rows.length - hit}</b><span>Kurang toko</span></div></div>` +
-        `<div class="bar"><i style="width:${pctHit}%"></i></div><div class="bar-meta"><span>EVB ${esc(ms.qLabel)}</span><span>${pctHit}% toko tercapai</span></div>`;
-      const skuList = () => mountList('bsku' + ch, {
-        listCls: 'lega', st: true, more: [['sudah', 'Paling banyak sudah', (a, b) => b.bought - a.bought || (a.sku_kode < b.sku_kode ? -1 : 1)]], rows: skus, defaultF: 'kurang', empty: 'Belum ada SKU banded.', unit: 'SKU', ph: 'Cari nama atau kode SKU',
-        chips: [['kurang', 'Paling banyak belum'], ['semua', 'Semua SKU']],
-        test: (f, b) => f === 'semua' || b.bought < b.total,
-        hay: b => (b.sku_nama + ' ' + b.sku_kode).toLowerCase(),
-        sort: (a, b) => a.bought - b.bought || (a.sku_kode < b.sku_kode ? -1 : a.sku_kode > b.sku_kode ? 1 : 0),
-        row: b => {
-          const r = b.total ? b.bought / b.total : 0, ic = r >= thr ? 'ok' : r >= 0.5 ? 'warn' : 'neg', belum = b.total - b.bought, miss = missBy[b.sku_kode] || [];
-          const cls = ic === 'ok' ? 'okc' : ic === 'warn' ? 'amb' : 'neg';
-          return `<div class="rk"><div class="rk-h"><span class="si ${ic}">${svg(ic === 'ok' ? 'check' : ic === 'warn' ? 'warn' : 'down')}</span>` +
-            `<div class="it-i"><div class="nm">${esc(b.sku_nama || b.sku_kode)}</div><div class="sk">${esc(b.sku_kode)}</div></div><span class="tag ${ic === 'ok' ? 'g' : ic === 'warn' ? 'a' : 'r'}">${belum > 0 ? nf(belum) + ' toko belum' : 'Semua sudah'}</span></div>` +
-            `<div class="bar" style="margin-top:10px;height:6px"><i style="width:${(r * 100).toFixed(0)}%"></i></div>` +
-            `<div class="rk-s two"><div class="${cls}"><small>Sudah dibeli (kuartal)</small><b>${nf(b.bought)} / ${nf(b.total)}</b><em>${Math.round(r * 100)}%</em></div><div><small>Bulan ini</small><b>${nf(b.month)}</b></div></div>` +
-            (miss.length ? `<details class="box" style="margin-top:8px"><summary><span>Toko yang belum membeli (${nf(miss.length)})</span></summary><ul class="sku-list">${miss.slice(0, 30).map(o => `<li>${esc(o.outlet_nama)} · ${esc(o.dist_nama)}</li>`).join('')}${miss.length > 30 ? `<li>dan ${nf(miss.length - 30)} lagi</li>` : ''}</ul></details>` : '') + '</div>';
-        },
-      });
-      const tokoList = () => mountList('bnd' + ch, {
-        listCls: 'lega', st: true, more: [['sku', 'SKU terbanyak sudah', (a, b) => b.bBought - a.bBought || String(a.outlet_nama).localeCompare(b.outlet_nama)], ['kurang', 'Kurang SKU terbanyak', (a, b) => need(b) - need(a) || String(a.outlet_nama).localeCompare(b.outlet_nama)]],
-        rows, defaultF: 'belum', empty: 'Belum ada toko.',
-        chips: [['belum', 'Belum tercapai'], ['dekat', 'Tinggal 1-2 SKU'], ['hit', 'Tercapai'], ['semua', 'Semua']],
-        test: (f, o) => f === 'semua' || (f === 'belum' && !o.bHit) || (f === 'hit' && !!o.bHit) || (f === 'dekat' && !o.bHit && need(o) <= 2),
-        hay: o => (o.outlet_nama + ' ' + o.dist_nama + ' ' + o.remark).toLowerCase(),
-        sort: (a, b) => (!!a.bHit) - (!!b.bHit) || need(a) - need(b) || String(a.outlet_nama).localeCompare(b.outlet_nama),
-        row: o => {
-          const ok = !!o.bHit, near = need(o) <= 2, miss = ok ? [] : (o.bMiss || []);
-          const v = minSku ? Math.min(1, o.bBought / minSku) : 0;
-          return `<div class="rk"><div class="rk-h"><span class="si ${ok ? 'ok' : near ? 'warn' : 'neg'}">${svg(ok ? 'check' : near ? 'warn' : 'down')}</span>` +
-            `<div class="it-i"><div class="nm">${esc(o.outlet_nama)}</div><div class="sk">${esc(o.dist_nama)} · ${esc(o.remark)}</div></div><span class="tag ${ok ? 'g' : near ? 'a' : 'r'}">${ok ? 'Tercapai' : 'Kurang ' + need(o) + ' SKU'}</span></div>` +
-            `<div class="bar" style="margin-top:10px;height:6px"><i style="width:${(v * 100).toFixed(0)}%"></i></div>` +
-            `<div class="rk-s two"><div class="${ok ? 'okc' : near ? 'amb' : 'neg'}"><small>SKU sudah dibeli</small><b>${o.bBought} / ${minSku}</b><em>${ok ? 'tercapai' : 'kurang ' + need(o) + ' SKU'}</em></div><div><small>Bulan ini</small><b>${o.bMonth}</b><em>${o.bShare == null ? '-' : Math.round(o.bShare * 100) + '% dari SKU'}</em></div></div>` + detailBtn(o.outlet_kode, ch) +
-            (miss.length ? `<div class="skc">${miss.slice(0, 3).map(k => `<span title="${esc(k)}">${esc(names[k] || k)}</span>`).join('')}${miss.length > 3 ? `<button type="button" data-skmore="1">+${miss.length - 3}</button>` : ''}</div>` +
-              `<details class="box skm" style="margin-top:8px"><summary><span>Belum dibeli (${miss.length} SKU)</span></summary><ul class="sku-list">${miss.map(k => `<li>${esc(k)} ${esc(names[k] || '')}</li>`).join('')}</ul></details>` : '') + '</div>';
-        },
-      });
-      BND[ch] = { hasSku, skuList, tokoList };
-      const sw = hasSku ? `<div class="chips bv" role="group" aria-label="Pandangan ${esc(g[1])}" id="bvs-${ch}"></div>` : '';
-      box.innerHTML = summary + `<details class="how"><summary>Cara baca</summary><p class="hint" style="margin:10px 0 8px">${hasSku ? 'Per SKU: SKU mana yang belum dibeli banyak toko. Per toko: toko mana yang masih kurang SKU. Dihitung sepanjang kuartal.' : `${hit} dari ${rows.length} toko tercapai · ${tot} SKU banded, ambang ${minSku} SKU per toko (sepanjang kuartal).`}</p></details>` + sw + `<div id="bv-${ch}"></div>`;
-      paintBanded(ch);
-    });
+    const cfg = DATA.mon.cfg, names = {}; (DATA.mon.bandedSku || []).forEach(b => { names[b.sku_kode] = b.sku_nama; });
+    BNDX = { names, k: { SPM: kSpm, MINIS: kMinis }, thr: { SPM: num(cfg.banded_spm) || 0.8, MINIS: num(cfg.banded_minis) || 0.7 } };
+    if (!BD.ch) { let sv = {}; try { sv = JSON.parse(localStorage.getItem('mh_gs_bnd') || '{}') || {}; } catch (e) { /* mode privat */ } BD.ch = sv.ch === 'MINIS' ? 'MINIS' : 'SPM'; BD.v = sv.v === 'sku' ? 'sku' : 'toko'; }
+    BD.n = 5; BD.open = '';
+    const el = $('secBanded'); el.className = 'bnd';
+    el.innerHTML = monNote() + '<div id="bdAtas"></div><label class="sbox">' + svg('search') + '<input type="search" id="bdQ" autocomplete="off" value="' + esc(BD.q) + '"></label><div id="bdIsi"></div><div id="bdCara"></div>';
+    paintBanded();
   }
-
-  /* Pandangan Banded per channel: 'sku' atau 'toko'. Bawaan: SPM per SKU (wajib 80%), Minis per toko; pilihan diingat per channel. */
-  const bandedView = ch => {
-    let sv = {}; try { sv = JSON.parse(localStorage.getItem('mh_gs_bnd_view') || '{}') || {}; } catch (e) { /* mode privat */ }
-    const v = BV[ch] || sv[ch] || (ch === 'SPM' ? 'sku' : 'toko');
-    return v === 'sku' && BND[ch] && BND[ch].hasSku ? 'sku' : 'toko';
-  };
-  function paintBanded(ch) {
-    const b = BND[ch], el = $('bv-' + ch); if (!b || !el) return;
-    const v = bandedView(ch), sw = $('bvs-' + ch);
-    if (sw) sw.innerHTML = [['sku', 'Per SKU'], ['toko', 'Per toko']].map(x => `<button type="button" data-bv="${ch}" data-v="${x[0]}" aria-pressed="${v === x[0]}">${x[1]}</button>`).join('');
-    el.innerHTML = v === 'sku' ? b.skuList() : b.tokoList();
-    fillList(v === 'sku' ? 'bsku' + ch : 'bnd' + ch);
+  function bdData() {
+    const ch = BD.ch, thr = BNDX.thr[ch], rows = monStores(ch), tot = rows.length ? rows[0].bTotal : 0;
+    const need = o => Math.max(Math.ceil(thr * o.bTotal - 1e-9) - o.bBought, 0);
+    const skus = mergeBySku(monDts().map(d => d.bySku && d.bySku[ch]));
+    const v = BD.v === 'sku' && skus.length ? 'sku' : 'toko';
+    const miss = {}; rows.forEach(o => (o.bMiss || []).forEach(k => { (miss[k] = miss[k] || []).push(o); }));
+    const nama = x => String(v === 'sku' ? x.sku_nama || x.sku_kode : x.outlet_nama);
+    const rasio = b => b.total ? b.bought / b.total : 0;
+    const kat = v === 'sku' ? b => rasio(b) >= thr ? 'cukup' : rasio(b) >= 0.5 ? 'sedang' : 'rendah' : o => o.bHit ? 'hit' : need(o) <= 2 ? 'dekat' : 'belum';
+    const list = (v === 'sku' ? skus.slice() : rows.slice()).sort(v === 'sku' ? (a, b) => a.bought - b.bought || nama(a).localeCompare(nama(b)) : (a, b) => need(a) - need(b) || nama(a).localeCompare(nama(b)));
+    return { ch, thr, rows, tot, need, skus, v, miss, nama, kat, list, hit: rows.filter(o => o.bHit).length };
   }
-  function setBandedView(ch, v) {
-    try { const sv = JSON.parse(localStorage.getItem('mh_gs_bnd_view') || '{}') || {}; sv[ch] = v; localStorage.setItem('mh_gs_bnd_view', JSON.stringify(sv)); } catch (e) { /* mode privat */ }
-    BV[ch] = v; paintBanded(ch);
+  const bdBaris = (key, nama, kalimat, tone, ket, open, isi) => `<div class="po-row po-card${open ? ' open' : ''}" data-bdr="${esc(key)}"><div class="po-r"><button type="button" class="po-tg" data-bdo="${esc(key)}" aria-expanded="${open}"><span class="po-r-no">${esc(nama)}</span><span class="po-r-s${tone ? ' ' + tone : ''}">${esc(kalimat)}</span>${ket ? `<span class="po-r-x">${esc(ket)}</span>` : ''}</button><button type="button" class="po-r-a" data-bdo="${esc(key)}">${open ? 'Tutup' : 'Buka'}</button></div>${open ? `<div class="po-det">${isi()}</div>` : ''}</div>`;
+  const bdDaftar = (judul, kodes) => kodes.length ? `<p class="bnd-j">${judul}</p><ul class="sku-list">${kodes.join('')}</ul>` : '';
+  function bdRow(d, x) {
+    if (d.v === 'sku') {
+      const belum = d.miss[x.sku_kode] || [], n = x.total - x.bought, key = x.sku_kode;
+      return bdBaris(key, x.sku_nama || x.sku_kode, n > 0 ? nf(n) + ' toko belum beli' : 'Semua toko sudah beli', d.kat(x) === 'rendah' ? 'bad' : d.kat(x) === 'sedang' ? 'warn' : '', nf(x.bought) + ' dari ' + nf(x.total) + ' toko, bulan ini ' + nf(x.month), BD.open === key,
+        () => bdDaftar('Toko yang belum membeli', belum.slice(0, 30).map(o => `<li>${esc(o.outlet_nama)} · ${esc(o.dist_nama)}</li>`).concat(belum.length > 30 ? [`<li>dan ${nf(belum.length - 30)} lagi</li>`] : [])) || '<p class="hint">Tidak ada toko yang tertinggal.</p>');
+    }
+    const o = x, key = String(o.outlet_kode || o.outlet_nama), miss = o.bMiss || [];
+    return bdBaris(key, o.outlet_nama, o.bHit ? 'Tercapai, ' + o.bBought + ' SKU' : 'Kurang ' + d.need(o) + ' SKU', o.bHit ? '' : d.need(o) <= 2 ? 'warn' : 'bad', o.dist_nama + (o.remark ? ' · ' + o.remark : ''), BD.open === key,
+      () => `<p class="bnd-j">${nf(o.bBought)} dari ${nf(o.bTotal)} SKU sudah dibeli, bulan ini ${nf(o.bMonth)}</p>` +
+        (bdDaftar('Belum dibeli (' + miss.length + ' SKU)', miss.map(k => `<li>${esc(BNDX.names[k] || k)} <small>${esc(k)}</small></li>`)) || '') +
+        (o.outlet_kode ? `<button type="button" class="btn plain more" data-store="${esc(o.outlet_kode)}" data-g="${d.ch}">Detail toko</button>` : ''));
+  }
+  function paintBanded() {
+    const atas = $('bdAtas'); if (!atas) return;
+    const d = bdData(), ms = DATA.live.summary.mon, k = BNDX.k[d.ch];
+    const seg = (attr, items, on, label) => `<div class="st-seg two" role="group" aria-label="${label}">${items.map(x => `<button type="button" ${attr}="${x[0]}" aria-pressed="${on === x[0]}">${x[1]}</button>`).join('')}</div>`;
+    const pilihCh = seg('data-bch', BD_CH, d.ch, 'Channel');
+    const q = $('bdQ'), isi = $('bdIsi'), cara = $('bdCara');
+    if (!d.rows.length || !d.tot) {
+      atas.innerHTML = pilihCh; q.closest('label').hidden = true; cara.innerHTML = '';
+      isi.innerHTML = `<div class="card"><div class="empty">${!d.rows.length ? 'Belum ada toko monitoring di channel ini.' : 'Daftar SKU banded channel ini belum diupload di tool upload.'}</div></div>`; return;
+    }
+    q.closest('label').hidden = false;
+    q.placeholder = d.v === 'sku' ? 'Cari nama atau kode SKU' : 'Cari nama toko atau distributor'; q.setAttribute('aria-label', q.placeholder);
+    const cats = BD_KAT[d.v], cnt = {}; d.list.forEach(x => { const c = d.kat(x); cnt[c] = (cnt[c] || 0) + 1; });
+    const pilih = cnt[BD.kat] ? BD.kat : (cats.find(c => cnt[c[0]]) || cats[0])[0];
+    const target = k && k.target > 0 ? k.target : 0, kurang = target ? Math.max(0, Math.ceil(target * d.rows.length - 1e-9) - d.hit) : 0;
+    const angka = k && k.aktual != null ? pct(k.aktual) : pct(d.hit / d.rows.length);
+    const ket = nf(d.hit) + ' dari ' + nf(d.rows.length) + ' toko, ambang ' + Math.ceil(d.thr * d.tot - 1e-9) + ' dari ' + d.tot + ' SKU.' + (target ? ' Target ' + pct(target) + (kurang ? ', butuh ' + nf(kurang) + ' toko lagi.' : ', sudah tercapai.') : '');
+    atas.innerHTML = pilihCh + `<section class="card st-top"><p class="st-big"><b>${angka}</b><span>toko tercapai<small>${ket}</small></span></p>` +
+      (d.skus.length ? seg('data-bv', [['toko', 'Per toko'], ['sku', 'Per SKU']], d.v, 'Pandangan') : '') +
+      `<div class="st-bar" aria-hidden="true">${cats.map(c => cnt[c[0]] ? `<i class="k-${c[2]}" style="flex-grow:${cnt[c[0]]}"></i>` : '').join('')}</div>` +
+      `<div class="st-sum" role="group" aria-label="Pilih kategori yang ditampilkan">${cats.map(c => `<button type="button" class="k-${c[2]}" data-bdk="${c[0]}" aria-pressed="${pilih === c[0]}"><i class="st-dot"></i><span>${c[1]}</span><b>${nf(cnt[c[0]] || 0)}</b></button>`).join('')}</div></section>`;
+    cara.innerHTML = `<details class="how"><summary>Cara baca</summary><p class="hint">EVB ${esc(ms.qLabel)}: toko tercapai kalau SKU banded channel-nya yang pernah dibeli sepanjang kuartal ini minimal ${Math.round(d.thr * 100)}%. Bulan yang terhitung: ${esc(ms.qMonths.map(bulanLbl).join(', '))}; bulan lalu diambil dari rekap yang tersimpan, bulan berjalan dari Extract DMS sampai ${tgl(ms.tanggal)}. Hanya toko ber-REMARK monitoring. Ini hitungan sendiri, bukan angka HO.</p></details>`;
+    paintBandedList(d, pilih);
+  }
+  function paintBandedList(d, pilih) {
+    d = d || bdData();
+    const el = $('bdIsi'); if (!el) return;
+    const cats = BD_KAT[d.v];
+    if (!pilih) pilih = (cats.find(c => c[0] === BD.kat && d.list.some(x => d.kat(x) === c[0])) || cats.find(c => d.list.some(x => d.kat(x) === c[0])) || cats[0])[0];
+    const q = BD.q.trim().toLowerCase();
+    const rows = d.list.filter(x => q ? (d.v === 'sku' ? x.sku_nama + ' ' + x.sku_kode : x.outlet_nama + ' ' + x.dist_nama + ' ' + x.remark).toLowerCase().includes(q) : d.kat(x) === pilih);
+    if (!rows.length) { el.innerHTML = '<div class="card"><div class="empty">Tidak ada yang cocok.</div></div>'; return; }
+    const shown = rows.slice(0, BD.n), sisa = rows.length - shown.length;
+    el.innerHTML = `<section class="po-grp"><h2>${q ? 'Hasil pencarian' : cats.find(c => c[0] === pilih)[1]} · ${nf(rows.length)}</h2><div class="po-list">${shown.map(x => bdRow(d, x)).join('')}</div></section>` +
+      (sisa ? `<button type="button" class="btn plain more" data-bdmore>Tampilkan ${Math.min(5, sisa)} lagi (sisa ${nf(sisa)})</button>` : '');
+  }
+  /** Ketukan di tab Banded; true kalau sudah ditangani. */
+  function bandedKlik(t) {
+    if (!t.closest('#secBanded')) return false;
+    const c = t.closest('[data-bch]'), v = t.closest('[data-bv]'), k = t.closest('[data-bdk]'), o = t.closest('[data-bdo]');
+    if (c) { BD.ch = c.dataset.bch; BD.kat = ''; BD.q = ''; $('bdQ').value = ''; }
+    else if (v) { BD.v = v.dataset.bv; BD.kat = ''; BD.q = ''; $('bdQ').value = ''; }
+    else if (k) { BD.kat = k.dataset.bdk; BD.q = ''; $('bdQ').value = ''; }
+    else if (t.closest('[data-bdmore]')) { BD.n += 5; paintBandedList(); return true; }
+    else if (o) {
+      const key = o.dataset.bdo; BD.open = BD.open === key ? '' : key; paintBandedList();
+      const row = [...$('bdIsi').querySelectorAll('[data-bdr]')].find(r => r.dataset.bdr === key);
+      if (row) { const h = document.querySelector('header.top'); if (h && h.offsetHeight) document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); row.scrollIntoView({ block: 'nearest' }); row.querySelector('.po-tg').focus({ preventScroll: true }); }
+      return true;
+    } else return false;
+    BD.n = 5; BD.open = ''; bdSimpan(); paintBanded(); return true;
   }
 
   /* ---- tab Toko: semua toko monitoring dalam satu daftar, ketuk untuk lembar detail ---- */
@@ -761,15 +766,14 @@
     window.scrollTo({ top: 0 });
   }
   $('tabsNav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
-  document.addEventListener('input', e => { const id = e.target.getAttribute && e.target.getAttribute('data-q'); if (!id) return; LST[id].q = e.target.value; LST[id].limit = 60; $('tb-' + id).querySelector('.clr').hidden = !e.target.value; fillList(id); });
+  document.addEventListener('input', e => { if (e.target.id === 'bdQ') { BD.q = e.target.value; BD.n = 5; BD.open = ''; paintBandedList(); return; } const id = e.target.getAttribute && e.target.getAttribute('data-q'); if (!id) return; LST[id].q = e.target.value; LST[id].limit = 60; $('tb-' + id).querySelector('.clr').hidden = !e.target.value; fillList(id); });
   document.addEventListener('change', e => { const id = e.target.getAttribute && e.target.getAttribute('data-sort'); if (!id) return; LST[id].s = e.target.value; LST[id].limit = 60; fillList(id); });
   document.addEventListener('click', e => {
     const st = e.target.closest('[data-store]'); if (st) { openStore(st.dataset.store, st.dataset.g); return; }
     const c = e.target.closest('[data-ch]'); if (c) { LST[c.dataset.ch].f = c.dataset.f; LST[c.dataset.ch].limit = 60; fillList(c.dataset.ch); return; }
     const x = e.target.closest('[data-clr]'); if (x) { const id = x.dataset.clr; LST[id].q = ''; $('tb-' + id).querySelector('input').value = ''; x.hidden = true; fillList(id); return; }
     const m = e.target.closest('[data-more]'); if (m) { const id = m.dataset.more; LST[id].limit = (LST[id].limit || 60) + 60; fillList(id); return; }
-    const bv = e.target.closest('[data-bv]'); if (bv) { setBandedView(bv.dataset.bv, bv.dataset.v); return; }
-    const sm = e.target.closest('[data-skmore]'); if (sm) { const d = sm.closest('.rk').querySelector('details.skm'); if (d) d.open = !d.open; return; }
+    if (bandedKlik(e.target)) return;
     const go = e.target.closest('[data-go]'); if (go) { setTab(go.dataset.go); return; }
     const r = e.target.closest('[data-reset]'); if (r) { const id = r.dataset.reset; LST[id].q = ''; LST[id].f = LISTS[id].defaultF; $('tb-' + id).querySelector('input').value = ''; fillList(id); return; }
     $('syncPop').hidden = true;

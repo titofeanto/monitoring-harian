@@ -2142,3 +2142,16 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
 .po-grp-h .po-k{display:inline;text-align:right}
 .po-sumline .po-rekap{margin-top:0;border:1px solid var(--line);border-radius:var(--r);padding-left:16px;padding-right:16px}
 .po-sumline .po-rekap .po-fh{padding-left:0;padding-right:0}
+
+/* ---------- Banded: ringkasan per kategori, daftar pendek, satu baris terbuka ---------- */
+.bnd{display:grid;gap:16px}
+.bnd #bdAtas{display:grid;gap:16px}
+.bnd #bdAtas>.st-seg{margin:0}
+.bnd .st-top .st-seg{margin:0 0 16px}
+.bnd .st-top{margin:0}
+.bnd .sbox{margin:0}
+.bnd .k-bad{--k:var(--minus)} .bnd .k-amb{--k:var(--amb)} .bnd .k-ok{--k:color-mix(in srgb,var(--ok) 72%,var(--surface))}
+.bnd #bdIsi .more,.bnd .po-det .more{margin-top:12px}
+.bnd-j{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.bnd .sku-list small{color:var(--ink-3)}
+.bnd .sbox>input#bdQ,.bnd .sbox>input#bdQ:focus{border:0;background:none;box-shadow:none;padding:0;margin:0}
