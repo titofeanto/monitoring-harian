@@ -205,7 +205,7 @@ html.nav-lock,html.nav-lock body{overflow:hidden}
   .top-s>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sync-pop{right:24px}
 }
-main{position:relative;width:100%;max-width:1100px;margin:0 auto;padding:16px 16px 40px;display:grid;gap:12px}
+main{position:relative;width:100%;max-width:1100px;margin:0 auto;padding:16px 16px 40px;display:grid;align-content:start;gap:12px}
 @media (min-width:900px){main{padding:24px 24px 48px}}
 .tab{display:grid;gap:12px;min-width:0}
 .tab>*{min-width:0}
