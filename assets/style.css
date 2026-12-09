@@ -1042,7 +1042,7 @@ dialog.po-dlg{width:min(460px,calc(100vw - 32px))}
 .po-dq input{text-align:right;font-variant-numeric:tabular-nums}
 .po-dq input[aria-invalid="true"]{border-color:var(--minus)}
 .po-dlg .lg-err{margin:0 0 12px}
-@media (min-width:1200px){.po-card.open{grid-column:1/-1}.po-card.open .po-lns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1200px){.po-card.open{grid-column:1/-1}}
 
 /* ---------- Brand kit grafit 2026 (DESIGN.md "Brand kit"): bingkai grafit, isi putih, amber hanya di satu-dua titik ---------- */
 /* Header: grafit polos, tanpa gradien dan bayangan */
@@ -2062,9 +2062,9 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
 .po-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r-s);overflow:hidden;background:var(--surface);max-width:520px}
 .po-seg button{min-height:44px;border:0;background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .po-seg button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);font-weight:600}
-.po-bar{display:flex;gap:8px;max-width:520px}
+.po-bar{display:flex;align-items:flex-start;gap:8px;max-width:520px}
 .po-bar .po-q{flex:1;min-width:0;margin:0}
-.po-fbtn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.po-fbtn{min-height:44px;height:44px;flex:none;padding:0 16px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .po-fbtn[aria-expanded="true"]{border-color:var(--brand)}
 .po-grp{display:grid;gap:8px;min-width:0}
 .po-grp h2{margin:0;font-size:13px;font-weight:600;color:var(--ink-2)}
