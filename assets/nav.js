@@ -21,6 +21,7 @@
     gauge: '<path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     out: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
+    up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
   };
   /* [kunci, label, ikon, halaman (untuk tombol tab) atau berkas tujuan] */
   const GROUPS = [
@@ -65,7 +66,16 @@
     if (m.peran === 'pusat') return { a: m.jabatan || 'Pusat', b: 'Semua DT' };
     return { a: m.jabatan || 'Akun DT', b: m.nama_dt || m.dt_kode || '' };
   };
+  /* Tautan ke tool upload (Apps Script terpisah, akses pemilik). Tampil hanya untuk Pusat dan Supervisor. */
+  const UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbwNTIBXnfd-fK3XsIySpjo1GMvjnJUItTlxZkrCn2bKfa7I2Hhu1Xn6tQ56BLgQdaYw/exec';
+  const bolehUpload = m => !!m && (m.peran === 'pusat' || /^(supervisor|spv)\b/i.test(m.jabatan || ''));
+  const alat = document.getElementById('sgl' + (GROUPS.length - 1));
+  const upl = document.createElement('a');
+  upl.className = 'side-i'; upl.id = 'navUpload'; upl.href = UPLOAD_URL; upl.target = '_blank'; upl.rel = 'noopener'; upl.hidden = true;
+  upl.innerHTML = `${ico('up')}<span class="side-l">Upload data</span>`;
+  if (alat) alat.appendChild(upl);
   const whoPaint = m => {
+    upl.hidden = !bolehUpload(m);
     const el = document.getElementById('sideWho'), t = whoText(m);
     if (!el) return;
     el.hidden = !t;
@@ -185,7 +195,7 @@
   nav.addEventListener('click', e => {
     const a = e.target.closest('.side-i'); if (!a) return;
     // Pindah halaman tanpa menambah riwayat browser: geser tepi (kembali/maju) tidak punya halaman aplikasi untuk dituju
-    if (a.href && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); location.replace(a.href); return; }
+    if (a.href && a.target !== '_blank' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); location.replace(a.href); return; }
     setOpen(false, true);
   });
   document.addEventListener('keydown', e => {
@@ -289,7 +299,7 @@
   const cGo = i => {
     const x = cShow[i]; if (!x) return;
     if (cmd.open) cmd.close();
-    if (x.el.tagName === 'A' && x.el.href) location.replace(x.el.href); else x.el.click();
+    if (x.el.tagName === 'A' && x.el.href) { if (x.el.target === '_blank') window.open(x.el.href, '_blank', 'noopener'); else location.replace(x.el.href); } else x.el.click();
   };
   const cOpen = () => {
     if (!window.matchMedia(LAPTOP).matches || cmd.open || dlg.open || typeof cmd.showModal !== 'function') return;
