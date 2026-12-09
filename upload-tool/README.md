@@ -4,7 +4,7 @@ Tool upload + indikator status untuk update data mentah per DT. Proyek Apps Scri
 terpisah dari API baca (`../google-apps-script/Code.gs`), terpasang di Sheet PUSAT.
 
 - Web app: Execute as Me, akses Only myself. Buka URL `/exec`-nya sebagai pemilik, izinkan sekali.
-- Halaman satu daftar: angka "data perlu diurus", lalu baris per jenis data (tiap hari, minggu, bulan, saat berubah). Ketuk baris, pilih file per DT, konfirmasi, baca hasil per file.
+- Tampilan meniru Jendela Jasper: menu samping grafit (laci geser di HP) dengan kelompok yang bisa dilipat (Tiap hari, Tiap minggu, Tiap bulan, Saat ada perubahan, Upload di halaman web). Tiap jenis data punya item sendiri dengan titik status (muncul hanya bila belum beres) dan membuka satu layar berisi pilihan file, tombol simpan, dan hasil. "Ringkasan" menampilkan angka "data perlu diurus" dan daftar baris; mengetuk satu baris membuka layar jenis data itu. Bawaan Ringkasan hanya menampilkan yang merah atau kuning; "Semua" menampilkan seluruhnya.
 - Bawaan hanya menampilkan yang merah atau kuning; "Semua" menampilkan seluruhnya.
 - Uji: `node --test tests/ui/upload.test.mjs` (semua pembaca file memakai file contohnya sendiri).
 - Upload menimpa tab DT yang sesuai, mengisi `CONFIG.tanggal_data` / `ngdms_tanggal_data`, dan
