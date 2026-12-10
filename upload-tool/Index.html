@@ -89,7 +89,7 @@
   .ln { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--ink3); }
   .lns { display: flex; flex-wrap: wrap; gap: 0 20px; }
   .res { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--card2); font-size: 13px; } .res b { font-weight: 500; } .res ul { margin: 4px 0 0; padding-left: 16px; } .res + .res { margin-top: 8px; } .res.red { background: var(--red-bg); } .res.amber { background: var(--warn-bg); }
-  .ask { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } .ask div { display: flex; gap: 8px; margin-top: 12px; } .ask .go { margin: 0; } .ask .no { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; }
+  .ask { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } #pre-JUL + .ask { padding: 12px 0 0; border: 0; } .ask div { display: flex; gap: 8px; margin-top: 12px; } .ask .go { margin: 0; } .ask .no { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; }
   details.set { margin-top: 12px; border-top: 1px solid var(--line); } details.set > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-size: 13px; font-weight: 500; } details.set > summary::-webkit-details-marker { display: none; } details.set > summary::after { content: ""; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--ink2); border-bottom: 1.5px solid var(--ink2); transform: rotate(-45deg); } details.set[open] > summary::after { transform: rotate(45deg); }
   .tb { display: grid; gap: 8px; } .tb > div { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 8px; align-items: center; font-size: 13px; } .tb.two > div { grid-template-columns: minmax(0, 1fr) 72px 72px; } .tb input { margin: 0; text-align: right; }
   .lk { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 20px; border-top: 1px solid var(--line); color: inherit; text-decoration: none; } .lk b { font-weight: 500; } .lk small { display: block; font-size: 13px; color: var(--ink2); }
@@ -287,7 +287,55 @@
       for (var q = 0; q < n; q++) vals.push(Math.round((a[minI + q] || 0) / 1000));
       return [p[0], p[1], p[2], mulai, vals.join(',')];
     });
-    return { rows: out2, mulai: mulai, bulan: n, lain: Object.keys(unk) };
+    return { rows: out2, mulai: mulai, bulan: n, lain: Object.keys(unk), ring: ringkasJual(out2) };
+  }
+  /* {kode DT: {'YYYY-MM': total ribuan}} dari baris [dt, sku, bkt, mulai, 'v1,v2,..'] */
+  function ringkasJual(rows) {
+    var o = {};
+    rows.forEach(function (r) {
+      var p = String(r[3]).split('-'), i0 = +p[0] * 12 + (+p[1]) - 1, d = o[r[0]] = o[r[0]] || {};
+      String(r[4]).split(',').forEach(function (v, q) { var i = i0 + q, ym = Math.floor(i / 12) + '-' + ('0' + (i % 12 + 1)).slice(-2); d[ym] = (d[ym] || 0) + (+v || 0); });
+    });
+    return o;
+  }
+  var BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function blnId(ym) { var p = String(ym).split('-'); return BLN[+p[1]] + ' ' + p[0]; }
+  function ymIdx(ym) { var p = String(ym).split('-'); return +p[0] * 12 + (+p[1]) - 1; }
+  function idxYm(i) { return Math.floor(i / 12) + '-' + ('0' + (i % 12 + 1)).slice(-2); }
+  function juta(ribu) { return nf(Math.round(ribu / 1000)) + ' juta'; }
+  /* Pemeriksaan sebelum simpan: bulan yang terbaca, mana yang menimpa data lama, dan tanda file belum lengkap. */
+  function periksaJual(p, srv) {
+    var baris = [], cek = [], reg = srv.dts || {}, kode = Object.keys(p.ring), dalam = kode.filter(function (k) { return reg[k]; }), luar = kode.filter(function (k) { return !reg[k]; });
+    var all = {}; dalam.forEach(function (k) { Object.keys(p.ring[k]).forEach(function (ym) { if (p.ring[k][ym]) all[ym] = 1; }); });
+    var yms = Object.keys(all).sort();
+    if (!yms.length) throw new Error('Tidak ada DT di file yang terdaftar di Monitoring Daily.');
+    var ganti = [], baru = [];
+    baris.push('File memuat ' + yms.length + ' bulan, ' + blnId(yms[0]) + ' sampai ' + blnId(yms[yms.length - 1]) + '. File compile hanya berisi bulan, tanpa tanggal.');
+    yms.forEach(function (ym) {
+      var seg = [], adaLama = false;
+      dalam.forEach(function (k) {
+        var v = p.ring[k][ym], lama = reg[k].bln[ym], nm = reg[k].nama || k;
+        if (!v) { cek.push(nm + ' tidak punya data ' + blnId(ym) + ' di file ini.'); return; }
+        if (lama) { adaLama = true; seg.push(nm + ' ' + juta(v) + ' (ganti ' + juta(lama) + ')'); if (v < lama * 0.8) cek.push(nm + ' ' + blnId(ym) + ': angka baru ' + juta(v) + ' lebih kecil dari data lama ' + juta(lama) + '. Cek apakah file sudah lengkap satu bulan penuh.'); }
+        else seg.push(nm + ' ' + juta(v) + ' (baru)');
+      });
+      (adaLama ? ganti : baru).push(ym);
+      baris.push(blnId(ym) + ': ' + seg.join(', '));
+    });
+    for (var i = ymIdx(yms[0]); i < ymIdx(yms[yms.length - 1]); i++) if (!all[idxYm(i)]) cek.push('Bulan ' + blnId(idxYm(i)) + ' tidak ada di file, padahal bulan sebelum dan sesudahnya ada.');
+    var akhir = yms[yms.length - 1], ini = TODAY.slice(0, 7);
+    if (ini && akhir >= ini) cek.push('Bulan berjalan (' + blnId(ini) + ') ikut di file. Bulan itu belum tutup, angkanya belum lengkap.');
+    var tutup = ini ? idxYm(ymIdx(ini) - 1) : '';
+    if (tutup && akhir < tutup) cek.push('Bulan tertutup terakhir (' + blnId(tutup) + ') belum ada di file.');
+    dalam.forEach(function (k) {
+      var ms = Object.keys(p.ring[k]).filter(function (m) { return p.ring[k][m]; }).sort(), la = ms[ms.length - 1], lain = ms.slice(0, -1).map(function (m) { return p.ring[k][m]; }).sort(function (a, b) { return a - b; });
+      if (lain.length >= 2 && !reg[k].bln[la] && p.ring[k][la] < lain[Math.floor(lain.length / 2)] * 0.5) cek.push((reg[k].nama || k) + ' ' + blnId(la) + ': angka kurang dari separuh bulan-bulan sebelumnya di file. Mungkin belum lengkap.');
+    });
+    Object.keys(reg).forEach(function (k) { if (!p.ring[k] || !Object.keys(p.ring[k]).some(function (m) { return p.ring[k][m]; })) cek.push((reg[k].nama || k) + ' tidak ada di file. Datanya tidak diubah.'); });
+    if (luar.length) cek.push('DT di file yang tidak terdaftar akan dilewati: ' + luar.join(', ') + '.');
+    var fin = 'Data trend penjualan ' + dalam.map(function (k) { return reg[k].nama || k; }).join(' dan ') + ' untuk bulan ' + yms.map(blnId).join(', ') + ' akan disimpan. ' +
+      (ganti.length ? 'Bulan ' + ganti.map(blnId).join(', ') + ' sudah ada datanya dan akan ditimpa dengan isi file ini. ' : 'Semua bulan ini belum ada datanya, tidak ada yang ditimpa. ') + 'Bulan lain tidak diubah. Yakin disimpan?';
+    return { res: [{ level: 'info', judul: 'Bulan yang terbaca', baris: baris, cek: [] }].concat(cek.length ? [{ level: 'amber', judul: 'Perlu dicek', baris: [], cek: cek }] : []), fin: fin };
   }
 
   /* ---- File contoh: dibuat langsung di browser (SheetJS), jadi selalu sama dengan format yang dibaca tool ini ---- */
@@ -399,7 +447,7 @@
      Satu baris per jenis data, dikelompokkan menurut kapan diupdate. Semua memakai alur yang sama: pilih file, simpan, baca hasil. */
   var GRP = [['hari', 'Tiap hari', 'Setiap hari kerja atau setiap tarik report.'], ['minggu', 'Tiap minggu', ''], ['bulan', 'Tiap bulan', 'Awal bulan, setelah closing.'], ['ubah', 'Saat ada perubahan', 'Cukup kalau isinya berubah.']];
   var LVT = { red: 'Belum ada atau salah', amber: 'Perlu update', green: 'Beres', wait: 'Mengecek' };
-  var DTS = [], SPECS = [], T = {}, ST = {}, ORD = [], BOX = {}, NOTES = {}, OPEN = {}, RES = {}, FILES = {}, BUSY = {}, ASK = {}, MODE = 'perlu', EXP = '', VIEW = 'ring', GOPEN = {};
+  var DTS = [], SPECS = [], T = {}, ST = {}, ORD = [], BOX = {}, NOTES = {}, OPEN = {}, RES = {}, FILES = {}, BUSY = {}, ASK = {}, STEP = {}, STEPAT = {}, PARSED = {}, TODAY = '', MODE = 'perlu', EXP = '', VIEW = 'ring', GOPEN = {};
   var JUDUL = { DMS_EXTRACT: 'Extract DMS', NGDMS_ASRT: 'Report NGDMS', TARGET: 'Target SS dan assortment', NORMS_SKU: 'Norms SKU', OUTLET_MASTER: 'Outlet Master', SKU_FOKUS: 'SKU Fokus', DSR: 'Daftar DSR', KPI: 'Komponen KPI', MASTER_PRODUK: 'Master Produk', HARI_LIBUR: 'Hari libur' };
   function reg(t) { T[t.id] = t; ORD.push(t.id); ST[t.id] = { level: 'wait', text: 'Mengecek…' }; }
   function dtNm(k) { var d = DTS.filter(function (x) { return x.kode === k; })[0]; return d ? d.nama || d.kode : k; }
@@ -416,8 +464,8 @@
   reg({ id: 'PS', g: 'minggu', n: 'Perfect Store', d: 'Sheet Perfect Stores apa adanya (.xlsx), satu baris per toko.', acc: '.xlsx', btn: 'Simpan Perfect Store', extra: 'ps',
     run: function (f) { return readB64(f).then(function (b) { return call('processPerfectStores', b, f.name); }).then(function (r) { return ok('Perfect Store tersimpan', [r.perfect + ' toko perfect dari target ' + r.target + ' (Full ' + r.full + ', Lite ' + r.lite + ')', (r.prevPerfect != null ? 'Upload sebelumnya ' + r.prevPerfect + ' toko. ' : '') + r.stores + ' toko di file'], r.warnings); }); } });
   reg({ id: 'MAN', g: 'minggu', n: 'Rank nasional dan %DR', d: 'Dua angka dari HO yang tidak bisa dihitung dari DMS.', extra: 'man' });
-  reg({ id: 'JUL', g: 'bulan', n: 'Trend penjualan', d: 'Compile Trend Sales (.xlsx, Sheet1 dan Sheet2). Dipakai Cek Stok dan Stock SKU IDM. Mengganti semua data jual, jadi file harus lengkap dari tahun lalu. File besar, pakai laptop dan tunggu sampai satu menit.', acc: '.xlsx', smp: 'JUL', btn: 'Simpan trend penjualan', ganti: 1,
-    run: function (f) { return readXlsxBig(f).then(function (wb) { var p = parseTrend(wb); return call('saveJualSku', p.rows).then(function (r) { return ok('Trend penjualan tersimpan', [p.bulan + ' bulan mulai ' + p.mulai + ', ' + nf(r.rows) + ' baris', Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]); }).join(', ')], [r.dropped ? nf(r.dropped) + ' baris dari DT yang tidak terdaftar dilewati' : '', p.lain.length ? 'Subchannel tanpa tanda GT/LMT masuk Lain: ' + p.lain.join(', ') : '']); }); }); } });
+  reg({ id: 'JUL', g: 'bulan', n: 'Trend penjualan', d: 'Compile Trend Sales (.xlsx, Sheet1 dan Sheet2). Dipakai Cek Stok dan Stock SKU IDM. Boleh berisi satu bulan, satu quarter atau semuanya. Bulan yang ada di file menggantikan bulan yang sama di data lama, bulan lain tidak diubah. Sebelum disimpan, bulan yang terbaca diperiksa dulu. File besar, pakai laptop dan tunggu sampai satu menit.', acc: '.xlsx', smp: 'JUL', btn: 'Periksa file trend penjualan', pre: 1,
+    run: function (f) { var c = PARSED.JUL && PARSED.JUL.f === f ? Promise.resolve(PARSED.JUL.p) : readXlsxBig(f).then(parseTrend); return c.then(function (p) { return call('saveJualSku', p.rows).then(function (r) { return ok('Trend penjualan tersimpan', [p.bulan + ' bulan mulai ' + p.mulai + ', ' + nf(r.rows) + ' baris', Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]); }).join(', '), (r.ganti && r.ganti.length ? 'Ditimpa: ' + r.ganti.map(blnId).join(', ') + '. ' : '') + (r.baru && r.baru.length ? 'Ditambah: ' + r.baru.map(blnId).join(', ') + '. ' : '') + (r.dari ? 'Data sekarang ' + blnId(r.dari) + ' sampai ' + blnId(r.sampai) + ', ' + nf(r.total) + ' baris.' : '')], [r.dropped ? nf(r.dropped) + ' baris dari DT yang tidak terdaftar dilewati' : '', p.lain.length ? 'Subchannel tanpa tanda GT/LMT masuk Lain: ' + p.lain.join(', ') : '']); }); }); } });
   reg({ id: 'HPL', g: 'ubah', n: 'Daftar harga Unilever', d: 'SUMMARY PRICE LIST (.xlsx) dengan sheet HARGA BARU dan HARGA LAMA. Berlaku untuk semua DT.', acc: '.xlsx', smp: 'HPL', btn: 'Simpan daftar harga', ganti: 1,
     run: function (f) { return readXlsx(f).then(function (wb) { var p = parseHarga(wb); return call('saveHargaPL', p.rows, p.tanggal).then(function (r) { return ok('Daftar harga tersimpan', [nf(r.rows) + ' SKU, ' + nf(r.naik) + ' harga naik' + (p.tanggal ? ', daftar harga ' + tgl(p.tanggal) : '')]); }); }); } });
   reg({ id: 'FLG', g: 'ubah', n: 'Daftar SKU SAT, IDM, Hypermart', d: 'Untuk Cek Stok. Kolom barcode dicari otomatis. Hanya channel yang dipilih yang diganti.', acc: '.xlsx', smp: 'FLG', btn: 'Simpan daftar SKU', extra: 'flg',
@@ -525,10 +573,11 @@
     if (t.acc) {
       h += '<div class="fl">' + (t.perDt ? DTS.map(function (d) { return fileRow(id, d.kode, d.nama || d.kode); }).join('') : fileRow(id, '', t.multi ? 'File (boleh lebih dari satu)' : 'File')) + '</div>';
       if (t.spec && t.spec.needsDate) h += '<label class="f" for="date-' + id + '">' + esc(t.spec.dateLabel) + '<input type="date" id="date-' + id + '"></label>';
-      h += ASK[id] ? '<div class="ask">' + esc(ASK[id]) + '<div><button type="button" class="no" data-no="' + id + '">Batal</button><button type="button" class="go" data-yes="' + id + '">Ya, simpan</button></div></div>'
-        : '<button type="button" class="go" data-go="' + id + '"' + (busy || !picked(id) ? ' disabled' : '') + '>' + (busy ? 'Menyimpan, jangan tutup halaman…' : esc(t.btn)) + '</button>';
+      if (STEP[id] && ASK[id]) h += '<div id="pre-' + id + '">' + resHtml(RES[id]) + '</div>';
+      h += ASK[id] ? '<div class="ask">' + esc(ASK[id]) + '<div><button type="button" class="no" data-no="' + id + '">Batal</button><button type="button" class="go" data-yes="' + id + '">' + (STEP[id] === 1 ? 'Ya, benar, lanjut' : STEP[id] === 2 ? 'Ya, yakin, simpan' : 'Ya, simpan') + '</button></div></div>'
+        : '<button type="button" class="go" data-go="' + id + '"' + (busy || !picked(id) ? ' disabled' : '') + '>' + (busy === 'baca' ? 'Membaca file, tunggu sebentar…' : busy ? 'Menyimpan, jangan tutup halaman…' : esc(t.btn)) + '</button>';
     }
-    h += '<div id="res-' + id + '">' + resHtml(RES[id]) + '</div>';
+    h += '<div id="res-' + id + '">' + (STEP[id] && ASK[id] ? '' : resHtml(RES[id])) + '</div>';
     var ln = t.smp ? '<button type="button" class="ln" data-sample="' + t.smp + '">Unduh contoh file</button>' : '';
     if (t.perDt) DTS.forEach(function (d) { var b = BOX[d.kode] && BOX[d.kode][id]; if (b && b.hasBackup) ln += '<button type="button" class="ln" data-back="' + id + '" data-k="' + esc(d.kode) + '">Batalkan upload terakhir ' + esc(d.nama || d.kode) + '</button>'; });
     h += ln ? '<div class="lns">' + ln + '</div>' : '';
@@ -558,16 +607,24 @@
   function ask(id) {
     var t = T[id], js = jobs(id), odd = js.filter(function (j) { return !extOk(t, j.f); });
     if (odd.length) { RES[id] = odd.map(function (j) { return gagal(j.nm, 'File ' + j.f.name + ' bukan ' + t.acc.replace(/,/g, ' atau ') + '.'); }); paintPanel(id); return; }
+    if (t.pre) { periksa(id, js[0]); return; }
     if (!t.ganti) { go(id, js); return; }
     var dv = el('date-' + id); t.date = dv ? dv.value : '';
     ASK[id] = (t.perDt ? js.map(function (j) { return j.nm; }).join(', ') + ': d' : 'D') + 'ata ' + t.n + ' yang sekarang diganti seluruhnya dengan isi file.' + (id === 'DMS_EXTRACT' ? ' Pastikan file berisi tanggal 1 sampai hari ini, bukan 1 atau 2 hari saja.' : ''); paintPanel(id); restoreDate(id);
   }
+  function periksa(id, j) {
+    BUSY[id] = 'baca'; RES[id] = []; ASK[id] = ''; STEP[id] = 0; paintPanel(id);
+    Promise.all([readXlsxBig(j.f).then(parseTrend), call('getJualRingkas')]).then(function (a) {
+      var v = periksaJual(a[0], a[1]); PARSED[id] = { f: j.f, p: a[0], fin: v.fin }; RES[id] = v.res; STEP[id] = 1; STEPAT[id] = Date.now();
+      ASK[id] = 'Bulan yang terbaca di atas sudah benar dan datanya lengkap?';
+    }, function (e) { RES[id] = [gagal(T[id].n, e)]; }).then(function () { BUSY[id] = false; paintPanel(id); });
+  }
   function restoreDate(id) { var d = el('date-' + id); if (d && T[id].date) d.value = T[id].date; }
   // Satu per satu supaya tidak bentrok kunci tulis di server; hasil tiap file ditampilkan begitu selesai.
   function go(id, js) {
-    var kind = el('flgKind') && el('flgKind').value; BUSY[id] = true; ASK[id] = ''; RES[id] = []; paintPanel(id); restoreDate(id); if (kind && el('flgKind')) el('flgKind').value = kind;
+    var kind = el('flgKind') && el('flgKind').value; BUSY[id] = true; ASK[id] = ''; STEP[id] = 0; RES[id] = []; paintPanel(id); restoreDate(id); if (kind && el('flgKind')) el('flgKind').value = kind;
     js.reduce(function (c, j) { return c.then(function () { return j.run(); }).then(function (r) { RES[id].push(r); }, function (e) { RES[id].push(gagal(j.nm, e)); }).then(function () { if (el('res-' + id)) el('res-' + id).innerHTML = resHtml(RES[id]); }); }, Promise.resolve()).then(function () {
-      BUSY[id] = false; T[id].date = '';
+      BUSY[id] = false; T[id].date = ''; delete PARSED[id];
       if (RES[id].every(function (r) { return r.level !== 'red'; })) Object.keys(FILES).forEach(function (k) { if (k === id || k.indexOf(id + '--') === 0) delete FILES[k]; });
       return (RELOAD[id] || loadDt)();
     }).then(function () { paintPanel(id); });
@@ -580,8 +637,13 @@
     if ((b = q('[data-nav]'))) { setView(b.dataset.nav); return; }
     if ((b = q('[data-gt]'))) { GOPEN[b.dataset.gt] = b.getAttribute('aria-expanded') !== 'true'; navPaint(); return; }
     if ((b = q('[data-go]'))) { id = b.dataset.go; var dv = el('date-' + id); T[id].date = dv ? dv.value : ''; ask(id); return; }
-    if ((b = q('[data-yes]'))) { go(b.dataset.yes, jobs(b.dataset.yes)); return; }
-    if ((b = q('[data-no]'))) { ASK[b.dataset.no] = ''; paintPanel(b.dataset.no); restoreDate(b.dataset.no); return; }
+    if ((b = q('[data-yes]'))) {
+      id = b.dataset.yes;
+      if (STEP[id] === 2 && Date.now() - STEPAT[id] < 300) return;
+      if (STEP[id] === 1) { STEP[id] = 2; STEPAT[id] = Date.now(); ASK[id] = PARSED[id].fin; paintPanel(id); return; }
+      go(id, jobs(id)); return;
+    }
+    if ((b = q('[data-no]'))) { if (STEP[b.dataset.no]) RES[b.dataset.no] = []; ASK[b.dataset.no] = ''; STEP[b.dataset.no] = 0; delete PARSED[b.dataset.no]; paintPanel(b.dataset.no); restoreDate(b.dataset.no); return; }
     if ((b = q('[data-back]'))) {
       id = b.dataset.back; var k = b.dataset.k; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Ketuk lagi untuk mengembalikan ' + T[id].n + ' ' + dtNm(k); return; }
       b.disabled = true; call('restoreFromBackup', k, id).then(function (r) { RES[id] = [ok(dtNm(k) + ' dikembalikan ke isi sebelum upload terakhir', [r.rowsWritten != null ? nf(r.rowsWritten) + ' baris' : ''])]; }, function (e) { RES[id] = [gagal(dtNm(k), e)]; }).then(loadDt).then(function () { paintPanel(id); }); return;
@@ -665,7 +727,7 @@
   build();
   loadStk(); loadGs(); loadPs(); loadRef(); loadMan(); loadAt();
   call('getInit').then(function (r) {
-    DTS = r.dts; SPECS = r.specs;
+    DTS = r.dts; SPECS = r.specs; TODAY = r.today || '';
     if (!DTS.length) { el('patok').textContent = 'Tidak ada DT aktif di tab DAFTAR_DT'; return; }
     regSpecs(); build(); return loadDt();
   }).catch(function (e) { el('patok').innerHTML = '<span class="fail">Gagal memuat daftar DT: ' + esc(e.message) + '</span>'; });

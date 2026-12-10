@@ -64,9 +64,9 @@ const SPECS = [
   },
   {
     key: 'NORMS_SKU', label: 'Norms SKU (SOQ)', group: 'monthly', kind: 'monthly', mode: 'replace', accept: '.xlsx,.csv',
-    desc: 'File target SOQ bulan ini.',
+    desc: 'File target SOQ bulan ini. Boleh satu file berisi dua DT (kolom DT Key): baris DT lain dilewati. Format lama (LEVEL-9, Target SOQ) dan baru (Basepack, #Norms_Qty) sama-sama dibaca.',
     replaceWarn: 'Mengganti total isi NORMS_SKU.',
-    required: [['OutletCode'], ['LEVEL-9'], ['PACKTYPE'], ['SUB DIVISION2'], ['Target SOQ (in pcs)', 'Target SOQ', 'SOQ']],
+    required: [['OutletCode'], ['LEVEL-9', 'Basepack'], ['PACKTYPE'], ['SUB DIVISION2'], ['Target SOQ (in pcs)', 'Target SOQ', 'SOQ', '#Norms_Qty (in pcs)']],
     textCols: [['OutletCode'], ['LEVEL-9']], longCodeCols: [['OutletCode']],
   },
   {
@@ -470,6 +470,8 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     let rows = picked.rows;
     if (spec.mode !== 'raw') rows = rows.slice(picked.header.rowIdx); // buang baris judul di atas header
     rows = rows.filter(row => row.some(c => c !== '' && c !== null && c !== undefined));
+    let catatanNorms = [];
+    if (key === 'NORMS_SKU') { rows = adaptNorms_(rows, r.dt_kode); catatanNorms = rows.catatan || []; }
     if (spec.mode !== 'raw') {
       const mism = distMismatch_(rows, spec, r.dt_kode);
       if (mism) throw new Error(mism);
@@ -485,6 +487,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     const prev = readFacts_(ss, spec);
     const prevLog = readLogMap_(ss)[spec.key] || null;
     const warnings = uploadWarnings_(spec, nw, prev, ctx, spec.needsDate ? dateStr : '', prevLog);
+    catatanNorms.forEach(c => warnings.push(c));
     if (spec.kind === 'report') {
       const rp = reportPeriod_(rows, picked.header.rowIdx);
       if (rp && ctx.periode && rp !== ctx.periode) warnings.push('Report berisi periode ' + fmtPeriodeID_(rp) + ', sedangkan CONFIG periode ' + fmtPeriodeID_(ctx.periode) + '.');
@@ -507,6 +510,34 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Norms SKU: samakan format baru dengan format yang dibaca aplikasi.
+ * Basepack ("kode-nama") menjadi LEVEL-9 (kode saja), #Norms_Qty (in pcs) menjadi Target SOQ (in pcs).
+ * Kalau ada kolom DT Key ("kode-nama DT"), hanya baris DT ini yang dipakai. rows[0] = header.
+ */
+function adaptNorms_(rows, dtKode) {
+  const hdr = rows[0].slice(), txt = v => String(v === null || v === undefined ? '' : v).trim();
+  const cB = colIdx_(hdr, ['Basepack']), cL = colIdx_(hdr, ['LEVEL-9']), cN = colIdx_(hdr, ['#Norms_Qty (in pcs)']), cS = colIdx_(hdr, ['Target SOQ (in pcs)', 'Target SOQ', 'SOQ']), cD = colIdx_(hdr, ['DT Key']);
+  let out = rows.map(r => r.slice()); const catatan = [];
+  if (cL < 0 && cB >= 0) {
+    out[0][cB] = 'LEVEL-9'; let tanpa = 0;
+    for (let i = 1; i < out.length; i++) { const t = txt(out[i][cB]); if (t.indexOf('-') < 0) tanpa++; out[i][cB] = t.split('-')[0].trim(); }
+    if (tanpa) catatan.push(tanpa + ' baris Basepack tanpa tanda "-", disimpan apa adanya sebagai LEVEL-9 dan mungkin tidak cocok dengan MASTER_PRODUK.');
+  }
+  if (cS < 0 && cN >= 0) out[0][cN] = 'Target SOQ (in pcs)';
+  const kode = r => txt(r[cD]).split('-')[0].trim();
+  if (cD >= 0 && out.slice(1).some(r => kode(r))) {
+    const keep = out.slice(1).filter(r => kode(r) === String(dtKode));
+    if (!keep.length) {
+      const ada = {}; out.slice(1).forEach(r => { if (kode(r)) ada[kode(r)] = true; });
+      throw new Error('File ini tidak berisi data DT ' + dtKode + '. DT di file: ' + Object.keys(ada).join(', ') + '. Upload dibatalkan, data tidak diubah.');
+    }
+    out = [out[0]].concat(keep);
+  }
+  out.catatan = catatan;
+  return out;
 }
 
 function infoLine_(spec, nw, compare) {
@@ -1600,8 +1631,58 @@ function saveSkuFlag(flag, rows) {
 
 /**
  * Riwayat penjualan bulanan (GSV, ribuan rupiah) per DT x SKU x bucket (SAT, IDM, GT, LMT, LAIN), dari compile Trend Sales.
- * rows: [[dt_kode, sku, bkt, mulai 'YYYY-MM', 'v1,v2,...' satu angka per bulan berurutan]]. Ganti total; DT yang tidak terdaftar dibuang.
+ * rows: [[dt_kode, sku, bkt, mulai 'YYYY-MM', 'v1,v2,...' satu angka per bulan berurutan]].
+ * Digabung ke data lama: bulan yang ada di file menggantikan bulan yang sama untuk DT yang ada di file; bulan lain tidak diubah.
  */
+function jualIdx_(ym) {
+  const t = Object.prototype.toString.call(ym) === '[object Date]' ? Utilities.formatDate(ym, Session.getScriptTimeZone(), 'yyyy-MM') : String(ym), p = t.split('-');
+  return /^\d{4}$/.test(p[0]) && +p[1] >= 1 && +p[1] <= 12 ? +p[0] * 12 + (+p[1]) - 1 : NaN;
+}
+function jualYm_(i) { return Math.floor(i / 12) + '-' + pad2_(i % 12 + 1); }
+/** {kode_dt: {'YYYY-MM': total ribuan}} dari baris JUAL_SKU. */
+function jualRingkas_(rows) {
+  const o = {};
+  rows.forEach(r => {
+    const i0 = jualIdx_(r[3]); if (isNaN(i0)) return;
+    const d = o[String(r[0])] = o[String(r[0])] || {};
+    String(r[4]).split(',').forEach((v, q) => { const ym = jualYm_(i0 + q); d[ym] = (d[ym] || 0) + (+v || 0); });
+  });
+  return o;
+}
+/** Gabung baris baru ke baris lama. Hasil: baris dengan rentang bulan seragam. */
+function jualGabung_(lama, baru) {
+  // Rentang bulan yang diganti dihitung per DT: bulan pertama sampai terakhir yang punya angka di file.
+  const rg = {};
+  baru.forEach(r => {
+    const i0 = jualIdx_(r[3]); if (isNaN(i0)) return;
+    String(r[4]).split(',').forEach((v, q) => { if (+v) { const g = rg[String(r[0])] = rg[String(r[0])] || { lo: Infinity, hi: -Infinity }; g.lo = Math.min(g.lo, i0 + q); g.hi = Math.max(g.hi, i0 + q); } });
+  });
+  const m = {};
+  const tarik = (r, timpa) => {
+    const i0 = jualIdx_(r[3]); if (isNaN(i0)) return;
+    const k = [r[0], r[1], r[2]].map(String).join('|'), o = m[k] = m[k] || {}, g = rg[String(r[0])];
+    String(r[4]).split(',').forEach((v, q) => { const i = i0 + q; if (timpa ? (g && i >= g.lo && i <= g.hi) : !(g && i >= g.lo && i <= g.hi)) o[i] = +v || 0; });
+  };
+  lama.forEach(r => tarik(r, false));
+  baru.forEach(r => tarik(r, true));
+  let a = Infinity, z = -Infinity;
+  Object.keys(m).forEach(k => Object.keys(m[k]).forEach(i => { if (m[k][i]) { a = Math.min(a, +i); z = Math.max(z, +i); } }));
+  if (a === Infinity) return [];
+  const mulai = jualYm_(a), out = [];
+  Object.keys(m).forEach(k => {
+    const v = []; let ada = false;
+    for (let i = a; i <= z; i++) { const x = m[k][i] || 0; if (x) ada = true; v.push(x); }
+    if (ada) { const p = k.split('|'); out.push([p[0], p[1], p[2], mulai, v.join(',')]); }
+  });
+  return out;
+}
+/** Ringkasan data jual yang sudah tersimpan per DT terdaftar, untuk pemeriksaan sebelum upload. */
+function getJualRingkas() {
+  const reg = {}; readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => { reg[String(x.dt_kode)] = x.nama_dt; });
+  const r = jualRingkas_(readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), JUAL_TAB, JUAL_HEADER)), dts = {};
+  Object.keys(reg).forEach(k => { dts[k] = { nama: reg[k], bln: r[k] || {} }; });
+  return { dts: dts };
+}
 function saveJualSku(rows) {
   if (!Array.isArray(rows) || rows.length < 50) throw new Error('Data penjualan terlalu sedikit (' + (rows ? rows.length : 0) + ' baris). Upload dibatalkan.');
   const reg = {}; readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => { reg[String(x.dt_kode)] = x.nama_dt; });
@@ -1612,8 +1693,15 @@ function saveJualSku(rows) {
     const out = rows.filter(r => reg[String(r[0])]);
     if (!out.length) throw new Error('Tidak ada DT di file yang terdaftar di Monitoring Daily.');
     const dts = {}; out.forEach(r => { dts[reg[String(r[0])]] = (dts[reg[String(r[0])]] || 0) + 1; });
-    writeTextTab_(ss, JUAL_TAB, JUAL_HEADER, out);
-    return { ok: true, rows: out.length, dropped: rows.length - out.length, dts: dts };
+    const lama = readTextTab_(ss, JUAL_TAB, JUAL_HEADER), before = jualRingkas_(lama);
+    const bulanFile = {}; out.forEach(r => { const i0 = jualIdx_(r[3]); String(r[4]).split(',').forEach((v, q) => { if (+v) bulanFile[String(r[0]) + '|' + jualYm_(i0 + q)] = 1; }); });
+    const ganti = {}, baru = {};
+    Object.keys(bulanFile).forEach(k => { const p = k.split('|'); ((before[p[0]] && before[p[0]][p[1]]) ? ganti : baru)[p[1]] = 1; });
+    const gab = jualGabung_(lama, out);
+    if (!gab.length || (lama.length && gab.length < lama.length * 0.5)) throw new Error('Hasil gabungan hanya ' + gab.length + ' baris dari ' + lama.length + ' baris lama. Upload dibatalkan, data tidak diubah.');
+    writeTextTab_(ss, JUAL_TAB, JUAL_HEADER, gab);
+    return { ok: true, rows: out.length, total: gab.length, dropped: rows.length - out.length, dts: dts, ganti: Object.keys(ganti).sort(), baru: Object.keys(baru).sort(),
+      dari: gab.length ? gab[0][3] : '', sampai: gab.length ? jualYm_(jualIdx_(gab[0][3]) + String(gab[0][4]).split(',').length - 1) : '' };
   } finally { lock.releaseLock(); }
 }
 

@@ -229,7 +229,7 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 |---|---|---|
 | `HARGA_PL` | Daftar harga Unilever (harga lama dan baru per karton dan pcs, barcode, tanggal berlaku). Ganti total, semua DT. | Tool upload, kotak "Daftar Harga Unilever" (file SUMMARY PRICE LIST, sheet HARGA BARU + HARGA LAMA) |
 | `STOK_GUDANG` | Stok karton/lusin/pcs per SKU per DT, Hanya baris DT di file yang diganti. | Tool upload, kotak "Stok Gudang DT" (Distributor Stock Report; DT dibaca dari file) |
-| `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Ganti total. | Tool upload, kotak "Trend Penjualan (compile)" |
+| `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
 - Update Apps Script API (`google-apps-script/Code.gs`, endpoint `?view=stok`) lalu deploy ulang di deployment yang sama.
@@ -248,7 +248,7 @@ Di halaman Cek Stok, pilih **SAT (Alfamart)** atau **IDM** untuk melihat apakah 
 - Cover (minggu) = stok dalam karton ÷ rata-rata jual per minggu.
 - Status: Habis, Kritis (cover kurang dari 1 minggu), Menipis (kurang dari 2 minggu), Aman, Tanpa penjualan (ada stok, tidak ada jual di rentang itu), Tidak ada di laporan (SKU belum ada di laporan stok DT).
 - Pembanding tahun lalu: 3 bulan terakhir vs 3 bulan yang sama tahun lalu, dan pola 2 bulan ke depan tahun lalu. Kalau pola itu naik, kolom "kurang untuk 2 minggu" sudah memperhitungkannya.
-- Data trend hanya sampai bulan compile terakhir. Bulan berjalan belum masuk; ganti compile tiap awal bulan.
+- Data trend hanya sampai bulan compile terakhir. Bulan berjalan belum masuk; tiap awal bulan cukup upload compile berisi bulan baru (atau satu quarter). Tool memeriksa bulan yang terbaca dan meminta dua konfirmasi sebelum menyimpan.
 - Barcode yang sama di dua SKU (mis. kemasan ML ke G) digabung jadi satu baris. Export Excel mengikuti daftar yang tampil. IDM Pareto diberi badge.
 - Batas minggu ada di `CFG` di `assets/stok.js`. Kolom RPP laporan stok tidak dipakai.
 

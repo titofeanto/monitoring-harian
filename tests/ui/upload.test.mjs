@@ -19,6 +19,7 @@ const DATA = {
   getStokStatus: { harga: { level: 'green', text: '9 SKU' }, jual: { level: 'amber', text: 'Data sampai Sep 2026, closing Nov 2026 belum masuk' }, flag: { level: 'green', text: 'SAT 1' }, hadir: { level: 'green', text: 'Timika: data s.d. 1 Des', dts: [] }, stok: [{ nama: 'Timika', level: 'green', text: 'a' }, { nama: 'Sorong', level: 'amber', text: 'stok per 29 Nov 2026' }] },
   getGreatSalesStatus: { level: 'green', text: 'Rank 9' }, getPsStatus: { level: 'red', text: 'Belum pernah diupload', targets: [{ dist_nama: 'Timika', target_full: 1, target_lite: 2 }] },
   getGsRefStatus: { level: 'green', text: 'ok', cfg: { remark_spm: 'A' }, rekap: [] }, getManualStatus: { level: 'green', text: 'Rank 9', rank: 9, dr: 96.4 }, getAsrtTargets: [{ dist_nama: 'Timika', channel: 'LOCAL MINIS', target_lines: 5 }],
+  getJualRingkas: { dts: { "15168386": { nama: "Timika", bln: {} }, '18078740': { nama: 'Sorong', bln: { '2026-09': 3000, '2026-10': 90000000 } } } },
   getStatus: null,
 };
 const STATUS = k => ({ expected: '2026-12-01', global: k === 'D01' ? [{ level: 'red', text: 'CONFIG periode masih Nov 2026' }] : [], boxes: [box('DMS_EXTRACT', k === 'D01' ? 'amber' : 'green', k === 'D01' ? 'data baru s.d. 29 Nov 2026' : 'Sudah update', true), box('TARGET', 'green', 'ada'), box('DSR', 'green', 'Terisi (3 baris)')] });
@@ -27,7 +28,7 @@ const __D=${JSON.stringify(DATA)},__ST=${STATUS.toString()};function box(key,lev
 const __RET={saveJualSku:a=>({rows:a[0].length,dropped:2,dts:{Sorong:a[0].length}}),saveStokGudang:a=>({dt:'Sorong',rows:a[2].length}),saveHargaPL:a=>({rows:a[0].length,naik:3}),saveSkuFlag:a=>({flag:a[0],rows:a[1].length}),saveKehadiran:a=>({rows:a[0].length,dropped:0,dts:['Timika 5'],dari:'2026-10-01',sampai:'2026-10-03',baru:1}),processUpload:a=>{if(a[0]==='D02')throw new Error('Exception: File ini untuk DT lain');return{rowsWritten:1234,info:'Data s.d. 1 Des 2026',cacheCleared:true,warnings:['Jumlah baris TURUN DRASTIS'],snapshot:null}}};
 const __mk=(ok,no)=>new Proxy({},{get:(t,p)=>p==='withSuccessHandler'?f=>__mk(f,no):p==='withFailureHandler'?f=>__mk(ok,f):(...a)=>{__calls.push(p+':'+JSON.stringify(a).slice(0,160));setTimeout(()=>{try{ok(p==="getStatus"?__ST(a[0]):__RET[p]?__RET[p](a):__D[p])}catch(e){no(e)}},20)}});
 window.google={script:{run:__mk(()=>{},()=>{})}};
-window.addEventListener('load',()=>setTimeout(async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms*4)),$=s=>document.querySelector(s);
+window.addEventListener('load',()=>setTimeout(async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms*4)),$=s=>document.querySelector(s);const real=ms=>{const t=Date.now();return new Promise(r=>{(function f(){Date.now()-t>=ms?r():setTimeout(f,20)})()})};const until=async s=>{for(let i=0;i<400&&!$(s);i++)await new Promise(r=>setTimeout(r,50))};
 const put=async(sel,key,kind)=>{const o=sampleBooks(key,kind||'SAT'),f=new File([XLSX.write(o.wb,{type:'array',bookType:'xlsx'})],o.name),dt=new DataTransfer();dt.items.add(f);const i=$(sel);i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));await wait(50)};
 try{${after || ''}}catch(e){__errs.push('uji:'+e.message)}const o=document.createElement('pre');o.id='__out';o.textContent=JSON.stringify({errs:__errs,calls:__calls});document.body.appendChild(o)},400));</script>`;
 async function run(port, after) {
@@ -53,10 +54,30 @@ test('status: satu angka, per DT digabung, yang beres disembunyikan, catatan CON
 
 test('semua pembaca file browser jalan dengan file contoh, termasuk trend penjualan', { skip }, async () => {
   const r = await run(8892, `$('[data-mode="semua"]').click();
-    for (const id of ['JUL','STK','HPL','FLG','HDR']) { $('[data-open="'+id+'"]').click(); await put('[data-file="'+id+'"]',id); $('[data-go="'+id+'"]').click(); await wait(150); const y=$('[data-yes="'+id+'"]'); if(y)y.click(); await wait(900); }`);
+    for (const id of ['JUL','STK','HPL','FLG','HDR']) { $('[data-open="'+id+'"]').click(); await put('[data-file="'+id+'"]',id); $('[data-go="'+id+'"]').click(); await (id==='JUL'?until('[data-yes="JUL"]'):wait(150)); const y=$('[data-yes="'+id+'"]'); if(y)y.click(); if(id==='JUL'){await real(350);$('[data-yes="JUL"]').click();} await wait(900); }`);
   const t = text(r.h); assert.deepEqual(r.errs, []);
   ['saveJualSku', 'saveStokGudang', 'saveHargaPL', 'saveSkuFlag', 'saveKehadiran'].forEach(f => assert.ok(r.calls.some(c => c.startsWith(f + ':')), f + ' terpanggil'));
   assert.match(t, /Trend penjualan tersimpan/); assert.match(t, /3 bulan mulai 2026-08/); assert.match(t, /2 baris dari DT yang tidak terdaftar dilewati/); assert.match(t, /Sorong tersimpan \d+ SKU, stok per 31 Okt 2026/); assert.match(t, /Daftar SKU SAT tersimpan/);
+});
+
+test('trend penjualan: periksa bulan terbaca, dua konfirmasi, baru simpan; Batal tidak menyimpan', { skip }, async () => {
+  const r = await run(8894, `$('[data-open="JUL"]').click(); await put('[data-file="JUL"]','JUL'); $('[data-go="JUL"]').click(); await until('[data-yes="JUL"]');
+    window.__t1=$('#p-JUL').textContent; __calls.push('SIMPAN-SEBELUM:'+__calls.filter(c=>c.startsWith('saveJualSku')).length);
+    $('[data-yes="JUL"]').click(); await wait(50); window.__t2=$('#p-JUL').textContent; __calls.push('SIMPAN-STEP2:'+__calls.filter(c=>c.startsWith('saveJualSku')).length);
+    $('[data-no="JUL"]').click(); await wait(50); __calls.push('SIMPAN-BATAL:'+__calls.filter(c=>c.startsWith('saveJualSku')).length+':'+($('[data-go="JUL"]')?'tombolperiksa':'x'));
+    $('[data-go="JUL"]').click(); await until('[data-yes="JUL"]'); $('[data-yes="JUL"]').click(); await real(350); $('[data-yes="JUL"]').click(); await wait(900); window.__t3=$('#p-JUL').textContent;
+    const o=document.createElement('pre');o.id='__x';o.textContent=JSON.stringify({t1:__t1,t2:__t2,t3:__t3});document.body.appendChild(o);`);
+  assert.deepEqual(r.errs, []);
+  assert.ok(r.calls.includes('SIMPAN-SEBELUM:0') && r.calls.includes('SIMPAN-STEP2:0'), 'belum menyimpan sebelum konfirmasi kedua');
+  assert.ok(r.calls.includes('SIMPAN-BATAL:0:tombolperiksa'), 'Batal tidak menyimpan');
+  assert.ok(r.calls.some(c => c.startsWith('getJualRingkas')) && r.calls.filter(c => c.startsWith('saveJualSku')).length === 1);
+  const m = /<pre id="__x">([\s\S]*?)<\/pre>/.exec(r.h); assert.ok(m, 'teks panel');
+  const x = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  assert.match(x.t1, /File memuat 3 bulan, Agu 2026 sampai Okt 2026/); assert.match(x.t1, /tanpa tanggal/);
+  assert.match(x.t1, /Okt 2026: Sorong [\d.]+ juta \(ganti 90\.000 juta\)/); assert.match(x.t1, /Agu 2026: Sorong [\d.]+ juta \(baru\)/);
+  assert.match(x.t1, /lebih kecil dari data lama/); assert.match(x.t1, /Bulan tertutup terakhir \(Nov 2026\) belum ada di file/); assert.match(x.t1, /Timika tidak ada di file/);
+  assert.match(x.t2, /Bulan (Sep 2026, )?Okt 2026 sudah ada/); assert.match(x.t2, /Bulan lain tidak diubah\. Yakin disimpan\?/);
+  assert.match(x.t3, /Trend penjualan tersimpan/);
 });
 
 test('per DT: konfirmasi ganti data, hasil per DT, gagal satu DT tidak menutupi yang lain; ekstensi salah ditolak', { skip }, async () => {
