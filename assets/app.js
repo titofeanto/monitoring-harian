@@ -121,12 +121,12 @@ function buildModel(payload) {
   tT.rows.forEach(r => {
     const per = perKey(at(r, tp)); const k = kodeOf(at(r, tT.col('kode_dsr'))); if (!per || !k) return;
     (tgtAllByPeriode[per] = tgtAllByPeriode[per] || {})[k] = {
-      bw: num(at(r, tT.col('target_ss_bw'))), pc: num(at(r, tT.col('target_ss_pc'))), hc: num(at(r, tT.col('target_ss_hc'))), fo: num(at(r, tT.col('target_ss_fo'))), asrt: num(at(r, tT.col('target_assortment'))), bp: num(at(r, tT.col('target_bp'))),
+      bw: num(at(r, tT.col('target_ss_bw'))), pc: num(at(r, tT.col('target_ss_pc'))), hc: num(at(r, tT.col('target_ss_hc'))), fo: num(at(r, tT.col('target_ss_fo'))), asrt: num(at(r, tT.col('target_assortment'))),
     };
   });
   const tgt = tgtAllByPeriode[periode] || {};
   if (!Object.keys(tgt).length) warn.push(`Tab TARGET tidak punya baris untuk periode ${periode || '(kosong)'}.`);
-  const tgtSs = k => tgt[k] || { bw: 0, pc: 0, hc: 0, fo: 0, asrt: 0, bp: 0 };
+  const tgtSs = k => tgt[k] || { bw: 0, pc: 0, hc: 0, fo: 0, asrt: 0 };
   const buCoverage = k => BU.filter(b => tgtSs(k)[b] > 0);
 
   /* HASIL_PERHITUNGAN: riwayat hasil hitung bulan-bulan sebelumnya yang sudah disimpan lewat
@@ -380,7 +380,7 @@ function buildModel(payload) {
       ss: { target: sum(t), aktual: sum(a), mid: sum(m), bu: Object.fromEntries(BU.map(b => [b, { t: t[b] || 0, a: a[b] || 0 }])), omsetHariIni, omsetKemarin },
       asrt: as ? { target: as.e2eT + as.e2sT, aktual: as.e2eA + as.e2sA, e2eT: as.e2eT, e2sT: as.e2sT, e2eA: as.e2eA, e2sA: as.e2sA, ref: t.asrt, ada: true }
         : { target: 0, aktual: 0, e2eT: 0, e2sT: 0, e2eA: 0, e2sA: 0, ref: t.asrt, ada: false },
-      bp: { target: t.bp || pjpCnt, aktual: bpAkt },
+      bp: { target: pjpCnt, aktual: bpAkt },
       eco: { pjp: pjpCnt, tx: mine.filter(o => o.omset > 0).length },
       sku: { fokus: q.fokus.ach, npd: q.npdReg.ach, bb: q.bigBets.ach, iq: q },
       bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
