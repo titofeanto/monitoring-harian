@@ -53,7 +53,7 @@ test('barkosMatch: stok kosong + intransit = tunggu_it dengan shipment dan ETA; 
   const d = base({ barkos: { minggu: 48, rows: [{ plu: '10000001', desc: 'A', barcode: 'B1' }, { plu: '10000002', desc: 'B', barcode: 'B2' }] } });
   const view = { po: [] }, r = Object.fromEntries(C.barkosMatch(d, view).map(x => [x.plu, x]));
   assert.equal(r['10000001'].kategori, 'tunggu_it'); assert.equal(r['10000001'].itCtn, 4);
-  assert.deepEqual(plain(r['10000001'].itShip), [{ no: '4500000001', eta: '2026-12-10' }]);
+  assert.deepEqual(plain(r['10000001'].itShip), [{ no: '4500000001', eta: '2026-12-10', ctn: 4 }]);
   assert.equal(r['10000002'].kategori, 'email');
 });
 
@@ -70,4 +70,8 @@ test('allocate: intransit hanya keterangan baris kurang, dibagi ke PO paling cep
   assert.equal(p('PO2').lines[0].itPcs, 20, 'sisa pool, tidak dobel; shipment sudah masuk tidak ikut');
   assert.equal(p('PO1').itBaris, 1); assert.equal(p('PO1').itEta, '2026-12-08');
   assert.equal(C.allocate(Object.assign({}, d, { intransit: null }), d.today).po[0].itBaris, 0);
+});
+test('itHitung dan barkosMatch: jumlah karton per shipment per SKU', () => {
+  const d = { intransit: { shipments: [['S1', '', '', '2026-12-20', '', '', ''], ['S2', '', '', '2026-12-22', '', '', '']], rows: [['S1', 'SKUX', 4], ['S1', 'SKUX', 2], ['S2', 'SKUX', 3]] } };
+  assert.deepEqual(plain(C.itHitung(d).ship.SKUX), [{ no: 'S1', eta: '2026-12-20', ctn: 6 }, { no: 'S2', eta: '2026-12-22', ctn: 3 }]);
 });

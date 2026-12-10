@@ -219,7 +219,7 @@
       if (!ok[no] || !(q > 0)) return;
       ctn[k] = (ctn[k] || 0) + q;
       const l = ship[k] = ship[k] || [];
-      if (!l.some(x => x.no === no)) l.push({ no, eta: eta[no] });
+      const e = l.find(x => x.no === no); if (e) e.ctn += q; else l.push({ no, eta: eta[no], ctn: q });
     });
     return { ctn, ship };
   }
@@ -279,7 +279,9 @@
           po.push({ no_po: p.no_po, sisa: p.flags.sisa, cukup: ls.every(l => l.dapatPcs >= l.butuhPcs), dapat: sum(l => l.isi > 0 ? Math.floor(l.dapatPcs / l.isi) : 0), butuh: sum(l => +l.qty_ctn || 0) });
         } else if (p.status !== 'digantikan' && (!poLalu || p.tgl_po > poLalu.tgl_po)) {
           const q = p.kirim && p.kirim.lines, kirimNol = p.status === 'terkirim' && q && p.kirim.mode !== 'lengkap' && ls.every(l => !(+q[l.plu] > 0));
-          poLalu = { no_po: p.no_po, tgl_po: p.tgl_po, pada: p.kirim ? p.kirim.pada : '', status: p.status === 'terkirim' && !kirimNol ? 'terkirim' : p.status === 'expired_belum' ? 'mati' : 'kosong' };
+          const terkirim = p.status === 'terkirim' && !kirimNol, poCtn = ls.reduce((s, l) => s + (+l.qty_ctn || 0), 0);
+          const kirimCtn = !terkirim ? 0 : ls.reduce((s, l) => { const v = q && q[l.plu]; return s + Math.min(+l.qty_ctn || 0, v != null ? +v : (p.kirim.mode === 'lengkap' ? +l.qty_ctn || 0 : 0)); }, 0);
+          poLalu = { no_po: p.no_po, tgl_po: p.tgl_po, pada: p.kirim ? p.kirim.pada : '', status: terkirim ? 'terkirim' : p.status === 'expired_belum' ? 'mati' : 'kosong', poCtn, kirimCtn };
         }
       });
       po.sort((x, y) => x.sisa - y.sisa);
@@ -291,7 +293,7 @@
       let kategori = po.length ? (po.some(x => x.dapat > 0) ? 'penuhi' : 'po_kosong') : ready ? 'email' : 'stok_kosong';
       // Intransit: barang di jalan untuk SKU barkos yang stoknya kosong atau terpakai PO lain -> tunggu intransit
       let itCtn = 0; const itShip = [];
-      bcs.forEach(bc => (bcSkuB[bc] || []).forEach(k => { itCtn += IT.ctn[k] || 0; (IT.ship[k] || []).forEach(x => { if (!itShip.some(y => y.no === x.no)) itShip.push(x); }); }));
+      bcs.forEach(bc => (bcSkuB[bc] || []).forEach(k => { itCtn += IT.ctn[k] || 0; (IT.ship[k] || []).forEach(x => { const y = itShip.find(z => z.no === x.no); if (y) y.ctn += x.ctn; else itShip.push({ no: x.no, eta: x.eta, ctn: x.ctn }); }); }));
       itShip.sort((a, b) => (a.eta || '9') < (b.eta || '9') ? -1 : 1);
       if (itCtn > 0 && (kategori === 'stok_kosong' || kategori === 'po_kosong')) kategori = 'tunggu_it';
       return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn, itCtn, itShip });

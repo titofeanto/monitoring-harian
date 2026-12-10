@@ -632,10 +632,10 @@
   /* Excel penyelesaian barkos: sheet Ringkasan + satu sheet per tindakan (yang ada isinya). Non ULI tidak ikut. */
   function eksporBarkos() {
     const bk = DATA.barkos, uli = bkUli(), poTxt = r => r.po.map(x => x.no_po + ' (' + sisaPo(x.sisa) + ', ' + (x.cukup ? 'cukup ' + x.butuh : x.dapat + ' dari ' + x.butuh) + ' ctn)').join('; ');
-    const itS = r => (r.itShip || []).map(x => x.no + (x.eta ? ' ETA ' + x.eta : '')).join('; ');
-    const head = ['PLU', 'Deskripsi', 'Barcode', 'Stok DT (ctn)', 'Hari tidak dikirim', 'Muncul (minggu, 12 mgg)', 'PO aktif', 'Intransit (ctn)', 'Shipment intransit', 'PO terakhir', 'Remarks CF'];
-    const row = r => [r.plu, r.desc, r.barcode || '', r.kategori === 'belum_map' ? '' : r.stokCtn, r.lama == null ? '' : r.lama, ulangOf(r.plu) || '', poTxt(r), r.itCtn || '', itS(r), r.poLalu ? r.poLalu.no_po + ' ' + laluTxt(r) : '', r.remarks_cf || ''];
-    const w = [10, 40, 15, 10, 10, 10, 40, 10, 30, 30, 30];
+    const itS = r => (r.itShip || []).map(x => x.no + (x.eta ? ' ETA ' + x.eta : '') + (x.ctn ? ': ' + x.ctn + ' ctn' : '')).join('; ');
+    const head = ['PLU', 'Deskripsi', 'Barcode', 'Stok DT (ctn)', 'Hari tidak dikirim', 'Muncul (minggu, 12 mgg)', 'PO aktif', 'Intransit (ctn)', 'Shipment intransit', 'PO terakhir', 'Terkirim dari PO terakhir (ctn)', 'Remarks CF'];
+    const row = r => [r.plu, r.desc, r.barcode || '', r.kategori === 'belum_map' ? '' : r.stokCtn, r.lama == null ? '' : r.lama, ulangOf(r.plu) || '', poTxt(r), r.itCtn || '', itS(r), r.poLalu ? r.poLalu.no_po + ' ' + laluTxt(r) : '', r.poLalu && r.poLalu.status === 'terkirim' ? r.poLalu.kirimCtn + '/' + r.poLalu.poCtn : '', r.remarks_cf || ''];
+    const w = [10, 40, 15, 10, 10, 10, 40, 10, 40, 30, 18, 30];
     const ring = [['Barkos W' + bk.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode)], ['Stok DT per ' + (DATA.stokTanggal || '-') + (DATA.intransit ? ', intransit update ' + String(DATA.intransit.pada).slice(0, 10) : '')],
       ['Target barkos per minggu', TREN.target], ['Barkos ULI minggu ini', uli.length], [], ['Tindakan', 'Keterangan', 'Jumlah SKU']].concat(BK_URUT.map(k => [BK_ACT[k][0], BK_ACT[k][1], bkOf(k).length]));
     /* Tabel detail di bawah ringkasan: semua SKU yang perlu follow up, satu tabel, kolom "Follow up" menyebut langkahnya. */
@@ -643,7 +643,7 @@
       po_kosong: () => 'Stok belum cukup untuk PO ' + r.po.map(x => x.no_po).join(', ') + '. Cek stok DT atau minta suplai', stok_kosong: () => 'Stok DT kosong, belum ada PO. Minta suplai ke ULI', belum_map: () => 'Petakan PLU ke barcode di PLU mapping' }[r.kategori] || (() => ''))();
     const det = [[], ['Detail follow up', 'Semua SKU yang perlu ditindaklanjuti, urut per tindakan'], ['Tindakan', 'Follow up'].concat(head)];
     BK_URUT.forEach(k => bkOf(k).forEach(r => det.push([BK_ACT[k][0], fu(r)].concat(row(r)))));
-    const sheets = [['Ringkasan', ring.concat(det), [22, 52, 12, 40, 15, 10, 10, 10, 40, 10, 30, 30, 30]]];
+    const sheets = [['Ringkasan', ring.concat(det), [22, 52, 12, 40, 15, 10, 10, 10, 40, 10, 40, 30, 18, 30]]];
     BK_URUT.forEach(k => { const rows = bkOf(k); if (rows.length) sheets.push([BK_ACT[k][0].slice(0, 31), [head].concat(rows.map(row)), w]); });
     unduh('Barkos-W' + bk.minggu, sheets);
   }

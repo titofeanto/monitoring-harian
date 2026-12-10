@@ -389,3 +389,9 @@ test('barkosMatch: PLU kembar di data tersimpan memakai baris paling bawah', () 
   const r = C.barkosMatch(d, { po: [] });
   assert.equal(r.length, 1); assert.equal(r[0].desc, 'baru');
 });
+test('barkosMatch: PO terakhir terkirim membawa jumlah terkirim dan jumlah PO (ctn)', () => {
+  const po = { no_po: 'P1', aktif: false, status: 'terkirim', tgl_po: '2026-12-01', kirim: { mode: 'sebagian', lines: { 20000001: 40 }, pada: '2026-12-02' }, lines: [{ plu: '20000001', qty_ctn: 92, res: { barcodes: [] } }] };
+  const d = { po: [], stok: [], hargaPl: [], map: [], barkos: { minggu: 49, rows: [{ plu: '20000001', desc: 'x', barcode: '', stock_oh: 0, stock_it: 0 }] } };
+  const r = C.barkosMatch(d, { po: [po] })[0];
+  assert.equal(r.poLalu.status, 'terkirim'); assert.equal(r.poLalu.kirimCtn, 40); assert.equal(r.poLalu.poCtn, 92);
+});
