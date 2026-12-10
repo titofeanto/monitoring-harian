@@ -242,7 +242,13 @@
         lama: li >= 0 ? numOrNull(r[li]) : null
       });
     }
-    return { minggu: sel.w, sheet: sel.n, rows, sheets: found.map(f => f.n) };
+    /* PLU kembar: baris paling bawah dipakai (dianggap paling baru), yang di atasnya dibuang. */
+    const akhir = {}; rows.forEach((r, i) => { akhir[r.plu] = i; });
+    const cnt = {}; rows.forEach(r => { cnt[r.plu] = (cnt[r.plu] || 0) + 1; });
+    const kembar = Object.keys(cnt).filter(k => cnt[k] > 1).map(k => ({ plu: k, desc: rows[akhir[k]].desc, n: cnt[k] }));
+    const awal = {}; rows.forEach((r, i) => { if (!(r.plu in awal)) awal[r.plu] = i; });
+    const uniq = rows.filter((r, i) => awal[r.plu] === i).map(r => rows[akhir[r.plu]]);
+    return { minggu: sel.w, sheet: sel.n, rows: uniq, kembar, sheets: found.map(f => f.n) };
   }
 
   /* Daftar SKU aktif IDM (file ITEM AKTIF, satu sheet per cabang). Header: PLU, DESKRIPSI, STATUS, FRAC, SUPPLIER CABANG <X>, BARCODE.

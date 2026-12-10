@@ -259,7 +259,10 @@
     (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
     const IT = itHitung(data), bcSkuB = {};
     Object.keys(skuBc).forEach(k => { (bcSkuB[String(skuBc[k])] = bcSkuB[String(skuBc[k])] || []).push(k); });
-    const ada = {}, rows = ((data.barkos && data.barkos.rows) || []).filter(r => has(ada, String(r.plu)) ? false : (ada[String(r.plu)] = true));   // PLU dobel di file dihitung sekali
+    const akhir = {}, src = (data.barkos && data.barkos.rows) || [];
+    src.forEach((r, i) => { akhir[String(r.plu)] = i; });
+    const awal = {}; src.forEach((r, i) => { if (!has(awal, String(r.plu))) awal[String(r.plu)] = i; });
+    const rows = src.filter((r, i) => awal[String(r.plu)] === i).map(r => src[akhir[String(r.plu)]]);   // PLU kembar: urutan di posisi pertama, isi dari baris paling bawah (paling baru)
     return rows.map(row => {
       if (has(map.nonUli, String(row.plu))) return Object.assign({}, row, { kategori: 'non_uli', po: [], poLalu: null, stokCtn: 0 });
       let bcs = has(map.pluBc, String(row.plu)) ? map.pluBc[String(row.plu)] : null;

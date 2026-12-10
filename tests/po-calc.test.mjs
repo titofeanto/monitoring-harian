@@ -384,3 +384,8 @@ test('stokRingkas: omzet LAINNYA dikembalikan bila brand berkategori tunggal; sa
   t = plain(C.stokRingkas(rows, om, data, o => o[0] === 'PC'));
   assert.deepEqual(t.tree.map(x => x.nama), ['PC']); assert.equal(t.total, 1000); assert.equal(t.tree[0].kontribusi, 0.8);
 });
+test('barkosMatch: PLU kembar di data tersimpan memakai baris paling bawah', () => {
+  const d = { po: [], stok: [], hargaPl: [], map: [], barkos: { minggu: 49, rows: [{ plu: '20000001', desc: 'lama', barcode: '', stock_oh: 5, stock_it: 0 }, { plu: '20000001', desc: 'baru', barcode: '', stock_oh: 0, stock_it: 9 }] } };
+  const r = C.barkosMatch(d, { po: [] });
+  assert.equal(r.length, 1); assert.equal(r[0].desc, 'baru');
+});

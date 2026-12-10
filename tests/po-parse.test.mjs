@@ -111,3 +111,11 @@ test('parseItemAktif: header ganda dilewati, STATUS kosong jadi kosong, supplier
   ]);
   assert.throws(() => P.parseItemAktif([['A', 'B']]), /Header PLU/);
 });
+test('parseBarkos: PLU kembar, isi dari baris paling bawah, urutan di posisi pertama, dilaporkan', () => {
+  const a = bk(bkHdr);
+  a.push(['SON', '20000003', 'C', '3', '8990000000033', 11, 20, 'Check stock DT'], ['SON', '20000001', 'A baru', '1', '8990000000011', 0.1, 9, 'In-transit']);
+  const r = P.parseBarkos({ 'Feedback Barkos W49': a });
+  assert.deepEqual(plain(r.rows.map(x => [x.plu, x.desc, x.stock_oh])), [['20000001', 'A baru', 0.1], ['20000003', 'C', 11]]);
+  assert.deepEqual(plain(r.kembar), [{ plu: '20000001', desc: 'A baru', n: 2 }]);
+  assert.deepEqual(plain(P.parseBarkos({ 'Feedback Barkos W49': bk(bkHdr) }).kembar), []);
+});

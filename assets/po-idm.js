@@ -532,11 +532,20 @@
   }
 
   /* ---------- tab Barkos ---------- */
+  /* PLU kembar di file: baris paling bawah dipakai. Selalu diberitahu, jangan diam-diam berkurang. */
+  function kembarHtml(k) {
+    if (!k || !k.length) return '';
+    return '<p class="notice" role="status"><b>' + k.length + ' PLU kembar di file</b>, dipakai baris paling bawah: ' + k.slice(0, 6).map(x => esc(x.plu) + ' ' + esc(String(x.desc).slice(0, 24)) + ' (' + x.n + 'x)').join(', ') + (k.length > 6 ? ', dan ' + (k.length - 6) + ' lagi' : '') + '.</p>';
+  }
+  function bkKembarTersimpan() {
+    const c = {}; ((DATA.barkos && DATA.barkos.rows) || []).forEach(r => { c[r.plu] = (c[r.plu] || 0) + 1; });
+    const k = Object.keys(c).filter(p => c[p] > 1); return k.length;
+  }
   function bkUpHtml() {
     const b = S.bk, busy = S.busy === 'bk';
     let h = msgHtml('bk');
     if (b && b.res) {
-      h += '<div class="po-res"><p class="po-msg" role="status">' + b.res.rows.length + ' baris SON dari sheet "' + esc(b.res.sheet) + '" (' + esc(b.name) + ').' + (b.drop ? ' ' + b.drop + ' baris tanpa PLU 8 digit dilewati.' : '') + '</p>' +
+      h += '<div class="po-res"><p class="po-msg" role="status">' + b.res.rows.length + ' baris SON dari sheet "' + esc(b.res.sheet) + '" (' + esc(b.name) + ').' + (b.drop ? ' ' + b.drop + ' baris tanpa PLU 8 digit dilewati.' : '') + '</p>' + kembarHtml(b.res.kembar) +
         (b.res.sheets.length > 1 ? '<label class="po-f" for="poBkSel"><span>Sheet</span><select id="poBkSel">' + b.res.sheets.map(n => '<option' + (n === b.res.sheet ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>' : '') +
         '<div class="po-act"><button type="button" class="btn plain" data-act="bk-x">Batal</button><button type="button" class="btn" data-act="bk-ok"' + (S.busy || !b.res.rows.length ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Simpan minggu ' + b.res.minggu) + '</button></div></div>';
     }
@@ -629,7 +638,12 @@
     const w = [10, 40, 15, 10, 10, 10, 40, 10, 30, 30, 30];
     const ring = [['Barkos W' + bk.minggu + ' ' + (DATA.dt.nama || DATA.dt.kode)], ['Stok DT per ' + (DATA.stokTanggal || '-') + (DATA.intransit ? ', intransit update ' + String(DATA.intransit.pada).slice(0, 10) : '')],
       ['Target barkos per minggu', TREN.target], ['Barkos ULI minggu ini', uli.length], [], ['Tindakan', 'Keterangan', 'Jumlah SKU']].concat(BK_URUT.map(k => [BK_ACT[k][0], BK_ACT[k][1], bkOf(k).length]));
-    const sheets = [['Ringkasan', ring, [22, 44, 12]]];
+    /* Tabel detail di bawah ringkasan: semua SKU yang perlu follow up, satu tabel, kolom "Follow up" menyebut langkahnya. */
+    const fu = r => ({ penuhi: () => 'Kirim ke PO ' + r.po.filter(x => x.dapat > 0).map(x => x.no_po).join(', '), email: () => 'Ajukan PO ke IDM lewat email, stok DT ready ' + r.stokCtn + ' ctn', tunggu_it: () => 'Tunggu intransit' + (itS(r) ? ': ' + itS(r) : '') + '. Pantau kedatangan',
+      po_kosong: () => 'Stok belum cukup untuk PO ' + r.po.map(x => x.no_po).join(', ') + '. Cek stok DT atau minta suplai', stok_kosong: () => 'Stok DT kosong, belum ada PO. Minta suplai ke ULI', belum_map: () => 'Petakan PLU ke barcode di PLU mapping' }[r.kategori] || (() => ''))();
+    const det = [[], ['Detail follow up', 'Semua SKU yang perlu ditindaklanjuti, urut per tindakan'], ['Tindakan', 'Follow up'].concat(head)];
+    BK_URUT.forEach(k => bkOf(k).forEach(r => det.push([BK_ACT[k][0], fu(r)].concat(row(r)))));
+    const sheets = [['Ringkasan', ring.concat(det), [22, 52, 12, 40, 15, 10, 10, 10, 40, 10, 30, 30, 30]]];
     BK_URUT.forEach(k => { const rows = bkOf(k); if (rows.length) sheets.push([BK_ACT[k][0].slice(0, 31), [head].concat(rows.map(row)), w]); });
     unduh('Barkos-W' + bk.minggu, sheets);
   }
@@ -656,7 +670,7 @@
     const items = BK_URUT.map(k => ({ k, l: BK_ACT[k][0], n: uli.filter(r => r.kategori === k).length }));
     const pilih = items.some(x => x.k === S.bk_k && x.n) ? S.bk_k : (items.find(x => x.n) || {}).k || '';
     const atas = ringkasKartu(uli.length, 'barkos di minggu ' + bk.minggu, (lebih > 0 ? lebih + ' di atas target ' + TREN.target : 'Sesuai target ' + TREN.target) + (nRep ? ', ' + nRep + ' SKU berulang ' + TREN.batasUlang + ' minggu atau lebih' : '') + '.', items, pilih, 'data-bk',
-      '<div class="st-up"><span>Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') + '</span><button type="button" data-act="bk-xl">' + svg('down') + 'Excel</button></div>') + bkUpHtml();
+      (bkKembarTersimpan() ? '<p class="notice" role="status">' + bkKembarTersimpan() + ' PLU kembar di data tersimpan, baris paling bawah dipakai. Unggah ulang file yang sudah dirapikan untuk membersihkan.</p>' : '') + '<div class="st-up"><span>Report W' + bk.minggu + ', ' + BK.length + ' SKU SON' + (nu ? ', ' + nu + ' Non ULI' : '') + '</span><button type="button" data-act="bk-xl">' + svg('down') + 'Excel</button></div>') + bkUpHtml();
     let isi = '';
     if (pilih === 'email') isi = '<div id="bkIsi">' + emailHtml() + '</div>';
     else if (pilih) {
@@ -1169,7 +1183,7 @@
     'x-harga': () => eksporHarga(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-x': () => { S.bk = null; render(); },
-    'bk-ok': () => { const r = S.bk.res; save('bk', () => post('simpanBarkos', { minggu: r.minggu, rows: r.rows }), 'Barkos minggu ' + r.minggu + ' disimpan (' + r.rows.length + ' baris)'); },
+    'bk-ok': () => { const r = S.bk.res; save('bk', () => post('simpanBarkos', { minggu: r.minggu, rows: r.rows }), 'Barkos minggu ' + r.minggu + ' disimpan (' + r.rows.length + ' baris)' + (r.kembar && r.kembar.length ? ', ' + r.kembar.length + ' PLU kembar, baris paling bawah dipakai' : '')); },
     'map-x': () => { S.map = null; render(); }, 'hrg-x': () => { S.hrg = null; render(); },
     'map-ok': () => { const m = S.map; save('map', () => post('simpanPluMap', { rows: m.rows }), 'PLU mapping disimpan (' + m.rows.length + ' baris)'); },
     'item-x': () => { S.item = null; S.itemUp = false; S.msg.item = null; render(); const b = document.querySelector('[data-act="item-buka"]'); if (b) b.focus(); },
