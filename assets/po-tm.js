@@ -37,11 +37,11 @@
   function renderPembeli() {
     const l = DATA.pembeli;
     let h = '<div class="st-h"><div><h2>Pembeli</h2><p>Link unggah dan review PO untuk tiap pembeli. Pembeli hanya melihat PO miliknya.</p></div></div>';
-    h += l.length ? '<ul class="fo-list">' + l.map(p => '<li class="pm-pb"><div class="fo-n"><b>' + esc(p.nama) + '</b><small>' + esc(p.pembeli_id) + ' · ' + (p.link ? 'link aktif' : 'belum ada link aktif') + '</small></div>' +
+    h += l.length ? '<ul class="fo-list">' + l.map(p => '<li class="pm-pb"><div class="fo-n"><b>' + esc(p.nama) + '</b><small>' + esc(p.pembeli_id) + ' · ' + esc(DATA.dt.nama) + ' · ' + (p.link ? 'link aktif' : 'belum ada link aktif') + '</small></div>' +
       (DATA.bolehLink ? '<div class="pm-act">' + (p.link ? '<input type="text" readonly class="pm-link" id="pmL-' + esc(p.pembeli_id) + '" value="' + esc(linkUrl(p.token)) + '" aria-label="Link ' + esc(p.nama) + '"><button type="button" class="btn plain" data-a="salin" data-id="' + esc(p.pembeli_id) + '">Salin</button>' +
         '<button type="button" class="btn plain" data-a="link" data-id="' + esc(p.pembeli_id) + '">Buat link baru</button><button type="button" class="btn plain" data-a="cabut" data-id="' + esc(p.pembeli_id) + '">Cabut</button>' :
         '<button type="button" class="btn main" data-a="link" data-id="' + esc(p.pembeli_id) + '">Buat link</button>') + '</div>' : '') + '</li>').join('') + '</ul>' : '<p class="fo-hint">Belum ada pembeli.</p>';
-    if (DATA.bolehLink) h += '<details class="how"><summary>Tambah pembeli</summary><div class="pm-baru"><label class="pm-lbl" for="pmId">Kode pembeli (huruf atau angka, mis. TMJS)<input class="pm-cat" id="pmId" maxlength="10" autocomplete="off" autocapitalize="characters"></label><label class="pm-lbl" for="pmNama">Nama pembeli<input class="pm-cat" id="pmNama" maxlength="80" autocomplete="off"></label><button type="button" class="btn main" data-a="pembeli">Simpan pembeli</button></div></details>';
+    if (DATA.bolehLink) h += '<details class="how"><summary>Tambah pembeli</summary><div class="pm-baru"><p class="fo-hint">Pembeli baru terikat ke <b>' + esc(DATA.dt.nama) + '</b> (' + esc(DATA.dt.kode) + '): stok, harga, dan intransit mengikuti DT ini, dan PO-nya hanya muncul di DT ini. Salah DT? Ganti DT dulu.</p><label class="pm-lbl" for="pmId">Kode pembeli (huruf atau angka, mis. TMJS)<input class="pm-cat" id="pmId" maxlength="10" autocomplete="off" autocapitalize="characters"></label><label class="pm-lbl" for="pmNama">Nama pembeli<input class="pm-cat" id="pmNama" maxlength="80" autocomplete="off"></label><button type="button" class="btn main" data-a="pembeli">Simpan pembeli</button></div></details>';
     $('pmPembeli').innerHTML = h;
   }
   const tglInput = (id, v) => '<input type="date" class="pm-tgl" id="' + id + '" value="' + esc(v || '') + '">';
@@ -53,6 +53,19 @@
     const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, it = sku ? C.intransitDekat(DATA.intransit, sku, DATA.hariIni) : null;
     return it ? 'Intransit ' + nf(it.total) + ' karton, terdekat ' + nf(it.qty) + ' ETA ' + C.tglPendek(it.eta) + (it.lewat ? ' (lewat, cek shipment)' : '') + ' · shipment ' + it.shipment : (sku ? 'Tidak ada intransit' : 'Barcode belum dipetakan');
   }
+  /** Harga berlaku per karton (dengan PPN) dari HARGA_PL, per barcode. */
+  const hargaPpn = bc => hargaMap()[bc] || 0;
+  const nilaiPo = po => po.baris.reduce((t, b) => t + b.qty * C.exPpn(hargaPpn(b.barcode)), 0);
+  /** Harga, nilai, dan peluang intransit satu barang, dibaca seperti PO IDM: shipment mana, ETA kapan, apakah menutup kekurangan. */
+  function skuDetail(b, kurang) {
+    const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, h = C.exPpn(hargaPpn(b.barcode));
+    let o = '<small class="pm-hrg">' + (h ? 'Harga ' + rp(h) + '/karton tanpa PPN · nilai PO ' + rp(h * b.qty) + (kurang > 0 ? ' · nilai kurang ' + rp(h * kurang) : '') : 'Harga belum ada di daftar harga') + '</small>';
+    if (!sku) return o;
+    const pl = C.peluangIntransit(DATA.intransit, sku, DATA.hariIni, kurang);
+    if (!pl.list.length) return o + (kurang > 0 ? '<small class="pm-it0">Kurang ' + nf(kurang) + ' karton, tidak ada intransit: perlu PO tambahan atau Barkos.</small>' : '');
+    const ket = kurang > 0 ? (pl.cukup ? 'menutup kekurangan, ETA ' + C.tglPendek(pl.tutup) : 'menutup sebagian (' + nf(pl.total) + ' dari ' + nf(kurang) + ')') : 'ada intransit';
+    return o + '<details class="pm-it"' + (kurang > 0 ? ' open' : '') + '><summary>Intransit ' + nf(pl.total) + ' karton · ' + esc(ket) + '</summary><ul>' + pl.list.map(e => '<li><b>' + esc(e.shipment) + '</b> ' + nf(e.qty) + ' karton · ETA ' + esc(C.tglPendek(e.eta)) + (e.lewat ? ' <em>(lewat, cek sudah masuk stok)</em>' : '') + (kurang > 0 ? ' · kumulatif ' + nf(e.kum) : '') + '</li>').join('') + '</ul></details>';
+  }
   function kartu(po) {
     const st = C.STATUS[po.status] || { tim: [po.status, ''] }, a = ALOK[po.no_po] || { baris: {}, qty: 0, alok: 0, sl: null }, tot = C.total(po), pb = DATA.pembeli.find(p => p.pembeli_id === po.pembeli_id);
     const confirm = po.status === 'diterima' || po.status === 'dikonfirmasi', jalan = po.status === 'dikonfirmasi' || po.status === 'tanggal_dipilih' || po.status === 'sebagian';
@@ -60,9 +73,10 @@
     const baris = po.baris.map(b => {
       const x = a.baris[b.no] || { alok: 0, status: 'kosong' }, i = C.barisInfo(b), saran = b.qty_konfirm != null ? b.qty_konfirm : x.alok;
       const lbl = { lengkap: 'Stok cukup', sebagian: 'Stok kurang', kosong: 'Stok kosong', tanpa_sku: 'Barcode belum dipetakan' }[x.status];
+      const kurang = confirm ? Math.max(0, b.qty - x.alok) : (b.tutup ? 0 : i.sisa), detail = skuDetail(b, kurang);
       const kir = b.kirim && b.kirim.length ? '<small>Terkirim ' + nf(i.terkirim) + ': ' + b.kirim.map(k => nf(k.qty) + ' pada ' + esc(C.tglPendek(k.tanggal))).join(', ') + '</small>' : '';
       const sisa = jalan && i.sisa > 0 && !b.tutup ? '<small class="pm-sisa">Sisa ' + nf(i.sisa) + ' karton' + (b.rencana_tgl ? ', estimasi ' + esc(C.tglPendek(b.rencana_tgl)) : ', belum ada estimasi') + '</small>' : b.tutup ? '<small class="pm-sisa tutup">Ditutup, tidak dipenuhi' + (i.sisa ? ' (' + nf(i.sisa) + ')' : '') + ': ' + esc(b.alasan_tutup || '-') + '</small>' : '';
-      return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton' + (po.status === 'diterima' ? ' · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span>' : (b.qty_konfirm != null ? ' · dikonfirmasi ' + nf(b.qty_konfirm) : '')) + '</small>' + kir + sisa + '</div><div class="pm-bq">' +
+      return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton' + (po.status === 'diterima' ? ' · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span>' : (b.qty_konfirm != null ? ' · dikonfirmasi ' + nf(b.qty_konfirm) : '')) + '</small>' + kir + sisa + detail + '</div><div class="pm-bq">' +
         (confirm ? '<label class="pm-ql"><span>Konfirmasi</span><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"></label>' : '') + '</div></li>';
     }).join('');
     let aksi = '';
@@ -84,7 +98,7 @@
     }
     if (po.status !== 'selesai' && po.status !== 'batal' && po.status !== 'sebagian') aksi += '<div class="pm-batal"><input id="pmAl-' + esc(po.no_po) + '" maxlength="160" placeholder="Alasan batal (dilihat pembeli)" aria-label="Alasan batal"><button type="button" class="btn plain" data-a="batal" data-po="' + esc(po.no_po) + '">Batalkan PO</button></div>';
     const tgl = po.status === 'dikonfirmasi' ? 'Pilihan tanggal untuk pembeli: ' + po.tanggal_opsi.map(C.tglPendek).join(', ') : po.status === 'tanggal_dipilih' ? 'Pembeli memilih ' + C.tglPendek(po.tanggal_pilih) : po.status === 'batal' ? 'Alasan: ' + (po.alasan_batal || '-') : '';
-    return '<details class="card pm-po" data-po="' + esc(po.no_po) + '"' + (S.buka[po.no_po] !== undefined ? (S.buka[po.no_po] ? ' open' : '') : (po.status === 'diterima' ? ' open' : '')) + '><summary><span class="pm-sum"><b>' + esc(po.no_po) + '</b><small>' + esc(pb ? pb.nama : po.pembeli_id) + ' · ' + esc(C.jam(po.dibuat_pada)) + ' · ' + nf(tot) + ' karton' +
+    return '<details class="card pm-po" data-po="' + esc(po.no_po) + '"' + (S.buka[po.no_po] !== undefined ? (S.buka[po.no_po] ? ' open' : '') : (po.status === 'diterima' ? ' open' : '')) + '><summary><span class="pm-sum"><b>' + esc(po.no_po) + '</b><small>' + esc(pb ? pb.nama : po.pembeli_id) + ' · ' + esc(C.jam(po.dibuat_pada)) + ' · ' + nf(tot) + ' karton' + (nilaiPo(po) ? ' · ' + rp(nilaiPo(po)) : '') +
       (kirimTot ? ' · terkirim ' + nf(kirimTot) : '') + (po.status === 'diterima' && a.sl != null ? ' · stok cukup ' + Math.round(a.sl * 100) + '%' : '') + '</small></span><span class="tag ' + esc(st.tim[1]) + '">' + esc(st.tim[0]) + '</span></summary>' +
       (po.catatan_pembeli ? '<p class="fo-hint">Catatan pembeli: ' + esc(po.catatan_pembeli) + '</p>' : '') + (tgl ? '<p class="fo-hint">' + esc(tgl) + '</p>' : '') + '<ul class="pm-bl">' + baris + '</ul>' + aksi + '</details>';
   }
@@ -165,12 +179,13 @@
   }
   document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.po) S.buka[d.dataset.po] = d.open; }, true);
   $('pmSeg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { S.f = b.dataset.f; render(); } });
+  let pembeliSiap = false;
   $('pmPembeli').addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
     if (a === 'salin') { const v = $('pmL-' + id).value; try { await navigator.clipboard.writeText(v); toast('Link disalin.'); } catch (er) { $('pmL-' + id).select(); toast('Tekan lama lalu salin.'); } }
     else if (a === 'link') aksi(b, { action: 'potmLink', pembeli_id: id }, 'Link dibuat. Link lama tidak berlaku lagi.');
     else if (a === 'cabut') { if (!cabutSiap) { cabutSiap = true; b.textContent = 'Ketuk lagi untuk mencabut'; return; } cabutSiap = false; aksi(b, { action: 'potmLink', pembeli_id: id, cabut: true }, 'Link dicabut.'); }
-    else if (a === 'pembeli') aksi(b, { action: 'potmPembeli', pembeli_id: ($('pmId').value || '').trim(), nama: ($('pmNama').value || '').trim() }, 'Pembeli disimpan.');
+    else if (a === 'pembeli') { if (!pembeliSiap) { pembeliSiap = true; b.textContent = 'Ketuk lagi: simpan untuk ' + DATA.dt.nama; return; } pembeliSiap = false; aksi(b, { action: 'potmPembeli', pembeli_id: ($('pmId').value || '').trim(), nama: ($('pmNama').value || '').trim() }, 'Pembeli disimpan.'); }
   });
   $('pmList').addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, no = b.dataset.po, card = b.closest('.pm-po');

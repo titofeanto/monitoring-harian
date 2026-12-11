@@ -107,7 +107,7 @@
   /* ---- gambar ---- */
   function render() {
     if (!D) return;
-    $('pkInfo').innerHTML = '<h1 class="tg-h">PO ' + esc(D.pembeli.nama) + '</h1><p class="fo-hint">Unggah PO dan lihat statusnya. Pengiriman Senin, Rabu, atau Jumat.</p>' +
+    $('pkInfo').innerHTML = '<h1 class="tg-h">PO ' + esc(D.pembeli.nama) + '</h1><p class="fo-hint">' + (D.dt && D.dt.nama ? 'Dilayani oleh ' + esc(D.dt.nama) + '. ' : '') + 'Unggah PO dan lihat statusnya. Pengiriman Senin, Rabu, atau Jumat.</p>' +
       '<div class="st-seg pk-tab" role="group" aria-label="Bagian"><button type="button" data-tab="unggah" aria-pressed="' + (S.tab === 'unggah') + '">Unggah PO</button><button type="button" data-tab="po" aria-pressed="' + (S.tab === 'po') + '">PO saya (' + D.po.length + ')</button></div><p class="fo-hint pk-ref"><button type="button" class="linkbtn" data-aksi="muat">Muat ulang</button> Status diperbarui otomatis tiap satu menit.</p>';
     $('pkIsi').innerHTML = S.tab === 'unggah' ? panelUnggah() : panelPo();
   }

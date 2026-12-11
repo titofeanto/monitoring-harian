@@ -80,3 +80,13 @@ test('intransit terdekat per SKU: ETA terdekat yang belum lewat, total semua shi
   assert.equal(C.intransitDekat(rows, 'S9', '2026-12-12'), null);
   assert.equal(C.nilaiKarton({}, { '111': 111000 })('111', 2), 200000); assert.equal(C.nilaiKarton({}, {})('111', 2), null);
 });
+
+test('peluang intransit: kumulatif per shipment, ETA yang menutup kekurangan, ex PPN', () => {
+  const rows = [['S1', '2026-12-20', 5, 'B'], ['S1', '2026-12-14', 10, 'A'], ['S2', '2026-12-14', 3, 'Z']];
+  const p = C.peluangIntransit(rows, 'S1', '2026-12-15', 12);
+  assert.deepEqual(plain(p.list.map(e => [e.shipment, e.kum, e.lewat])), [['A', 10, true], ['B', 15, false]]);
+  assert.equal(p.cukup, true); assert.equal(p.tutup, '2026-12-20'); assert.equal(p.total, 15);
+  assert.equal(C.peluangIntransit(rows, 'S1', '2026-12-15', 20).cukup, false);
+  assert.equal(C.peluangIntransit(rows, 'S9', '2026-12-15', 5).list.length, 0);
+  assert.equal(C.exPpn(111000), 100000); assert.equal(C.exPpn(0), 0);
+});

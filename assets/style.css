@@ -2259,3 +2259,11 @@ td>.tt-lnk{margin:-12px 0}
 .pk-tgl button{min-height:48px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600}
 .pk-tgl button[aria-pressed="true"]{border-color:var(--amb);box-shadow:0 0 0 2px var(--amb)}
 .pk-ref .linkbtn{min-height:44px;min-width:44px;padding:0 8px}
+
+.pm-hrg{color:var(--ink-2)}
+.pm-it0{color:var(--minus)}
+.pm-it{margin-top:4px}
+.pm-it summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:13px;color:var(--ink-2)}
+.pm-it ul{margin:0 0 6px;padding:0;list-style:none;font-size:13px}
+.pm-it li{padding:6px 0;border-top:1px solid var(--line)}
+.pm-it em{color:var(--warn-ink);font-style:normal}

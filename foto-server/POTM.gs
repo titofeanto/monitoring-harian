@@ -156,7 +156,14 @@ function respondPoToko_(token) {
   if (!p) return poMati_;
   const per = poBarisPer_(poRows_('PO_TM_BARIS')), kr = poKirimPer_(poRows_('PO_TM_KIRIM'));
   const po = poRows_('PO_TM').filter(x => x.pembeli_id === p.pembeli_id).sort((a, b) => a.dibuat_pada < b.dibuat_pada ? 1 : -1).slice(0, 60);
-  return { mode: 'potoko', pembeli: { nama: p.nama }, hari: PO_HARI_KIRIM.map(h => PO_HARI_NAMA[h]), po: po.map(x => poDataPo_(x, per[x.no_po] || [], kr[x.no_po], true)) };
+  const dtRow = readReg_().find(r => r.peran === 'dt' && r.dt_kode === p.dt_kode);
+  return { mode: 'potoko', pembeli: { nama: p.nama }, dt: { nama: dtRow ? dtRow.nama_dt : '' }, hari: PO_HARI_KIRIM.map(h => PO_HARI_NAMA[h]), po: po.map(x => poDataPo_(x, per[x.no_po] || [], kr[x.no_po], true)) };
+}
+/** Harga karton (dengan PPN) yang berlaku hari ini: h_new bila tanggal mulai sudah lewat atau kosong, selain itu h_old. */
+function poHargaBerlaku_(r, hariIni) {
+  const m = r.mulai instanceof Date ? Utilities.formatDate(r.mulai, TZ, 'yyyy-MM-dd') : String(r.mulai == null ? '' : r.mulai).slice(0, 10);
+  const hn = +r.h_new || 0, ho = +r.h_old || 0;
+  return (m && m > hariIni) ? (ho || hn) : (hn || ho);
 }
 function respondPoTm_(code, dtWanted) {
   const a = poMe_(code, dtWanted); if (a.error) return a;
@@ -167,7 +174,7 @@ function respondPoTm_(code, dtWanted) {
   const tabel = v => { if (!v.length) return []; const h = v[0].map(x => String(x).trim()); return v.slice(1).map(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i]; }); return o; }); };
   const stok = tabel(baca('STOK_GUDANG')).filter(r => String(r.dt_kode).trim() === a.sc.dt_kode).map(r => [String(r.sku).trim(), +r.karton || 0, +r.lusin || 0, +r.pcs || 0, +r.isi || 0]);
   const tglStok = tabel(baca('STOK_GUDANG')).filter(r => String(r.dt_kode).trim() === a.sc.dt_kode).map(r => r.tanggal instanceof Date ? Utilities.formatDate(r.tanggal, TZ, 'yyyy-MM-dd') : String(r.tanggal).slice(0, 10)).sort().pop() || '';
-  const produk = tabel(baca('HARGA_PL')).map(r => [String(r.barcode).trim(), String(r.sku).trim(), +r.isi || 0, String(r.nama || '').trim(), +r.h_new || 0]).filter(r => r[0] && r[1]);
+  const produk = tabel(baca('HARGA_PL')).map(r => [String(r.barcode).trim(), String(r.sku).trim(), +r.isi || 0, String(r.nama || '').trim(), poHargaBerlaku_(r, nowWit_().slice(0, 10))]).filter(r => r[0] && r[1]);
   // Intransit DT ini yang belum ditandai masuk stok: [sku, eta, karton, shipment]. Dari tab INTRANSIT yang diisi tool upload (kotak Detention Dry).
   const masuk = {}; tabel(baca('INTRANSIT_MASUK')).filter(r => String(r.dt_kode).trim() === a.sc.dt_kode).forEach(r => { masuk[String(r.shipment).trim()] = true; });
   const tglIso = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v == null ? '' : v).slice(0, 10);

@@ -121,5 +121,14 @@
   }
   /** Rupiah perkiraan tanpa PPN dari harga karton dengan PPN (HARGA_PL h_new / 1,11). */
   const nilaiKarton = (petaM, hargaPpn) => (barcode, qty) => { const h = hargaPpn[barcode]; return h ? Math.round(qty * h / 1.11) : null; };
-  window.MHPoTmCalc = { STATUS, HARI, tglPendek, jam, bersih, bacaTabel, peta, stokMap, alokasi, total, barisInfo, lossPo, rekapLoss, intransitDekat, nilaiKarton };
+  /** Semua intransit satu SKU urut ETA, dengan kumulatif terhadap kekurangan: [{shipment, eta, qty, kum, lewat}], tutup = ETA shipment yang pertama kali menutup kekurangan. */
+  function peluangIntransit(rows, sku, hariIni, kurang) {
+    const l = (rows || []).filter(r => String(r[0]) === String(sku) && r[2] > 0).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+    let kum = 0, tutup = null;
+    const out = l.map(r => { kum += r[2]; const o = { shipment: r[3], eta: r[1], qty: r[2], kum: kum, lewat: r[1] < hariIni }; if (tutup == null && kurang > 0 && kum >= kurang) tutup = r[1]; return o; });
+    return { list: out, total: kum, tutup: tutup, cukup: kurang > 0 && kum >= kurang };
+  }
+  /** Nilai karton tanpa PPN dari harga karton dengan PPN. */
+  const exPpn = h => h ? Math.round(h / 1.11) : 0;
+  window.MHPoTmCalc = { peluangIntransit, exPpn, STATUS, HARI, tglPendek, jam, bersih, bacaTabel, peta, stokMap, alokasi, total, barisInfo, lossPo, rekapLoss, intransitDekat, nilaiKarton };
 })();

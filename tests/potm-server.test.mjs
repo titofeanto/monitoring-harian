@@ -189,3 +189,11 @@ test('PO dibatalkan pembeli hanya saat belum dikonfirmasi', () => {
   assert.equal(get(c, { view: 'potoko', t }).po[0].alasan_batal, 'Dibatalkan pembeli');
   assert.equal(post(c, { action: 'potokoBatal', t, no_po: 'tidak-ada' }).error, 'not_found');
 });
+
+test('harga berlaku: h_new bila mulai sudah lewat, h_old bila mulai di masa depan', () => {
+  const c = setup();
+  c.tabs.HARGA_PL[0].push('mulai', 'h_new', 'h_old'); c.tabs.HARGA_PL[1].push('2000-01-01', 111000, 99000);
+  assert.equal(get(c, { view: 'potm', code: 'kTS' }).produk[0][4], 111000);
+  c.tabs.HARGA_PL[1][c.tabs.HARGA_PL[1].length - 3] = '2999-01-01';
+  assert.equal(get(c, { view: 'potm', code: 'kTS' }).produk[0][4], 99000);
+});
