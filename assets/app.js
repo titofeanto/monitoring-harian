@@ -316,7 +316,7 @@ function buildModel(payload) {
     band: { green: num(cfg.band_green) || 90, amber: num(cfg.band_amber) || 70 },
   };
   /* HK otomatis: hari kerja = semua hari kecuali Minggu dan tanggal di tab HARI_LIBUR.
-     HK berjalan dihitung s.d. sehari sebelum tanggal terakhir extract (basis MTD-1, hari ini masih sisa).
+     HK berjalan dihitung s.d. tanggal faktur terakhir di extract (data closing tanggal itu sudah masuk).
      Kalau periode/tanggal extract tidak valid, jatuh ke cfg.hk_total / cfg.hk_run. */
   const tL = table(T.HARI_LIBUR), lC = tL.col('tanggal'), libur = new Set();
   tL.rows.forEach(r => {
@@ -337,7 +337,7 @@ function buildModel(payload) {
   if (/^\d{4}-\d{2}$/.test(periode)) {
     const [py, pm] = periode.split('-').map(Number), dim = new Date(Date.UTC(py, pm, 0)).getUTCDate();
     hkTotal = hkCount(periode, dim);
-    hkRun = lastDay !== null ? hkCount(periode, Math.min(lastDay - 1, dim)) : 0;
+    hkRun = lastDay !== null ? hkCount(periode, Math.min(lastDay, dim)) : 0;
     if (!libur.size) note.push('Tab HARI_LIBUR kosong: hari kerja dihitung hanya dengan mengecualikan hari Minggu.');
   }
 
