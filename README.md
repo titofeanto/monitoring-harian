@@ -232,6 +232,17 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Daftar NPD insentif Jasper (`SKU_NPD`, 2026-12)
+
+Kotak "Daftar NPD Jasper" di tool upload (grup bulanan) membaca file DT SKU Distribution dari Unilever: satu sheet per bulan (contoh `DEC-26`), yang dipakai sheet bulan terbaru. Pilih file yang sama di kotak tiap DT. Aturan baca:
+
+- Hanya baris `CHANNEL FOR` = `LMT`. Baris GT dilewati.
+- Hanya SKU yang bertanda 1 di kolom `RSM BANUSRA PAPUA`.
+- Satu baris per SKU x tipe toko (kolom setelah `CHANNEL FOR`) yang bertanda 1: `LOCAL SPM EC BIG/MEDIUM/PREMIUM`, `LOCAL MINIS BIG/SMALL`, dan seterusnya. Tipe toko dicocokkan dengan sub-type, lalu type, di OUTLET_MASTER.
+- Tab `SKU_NPD` di Sheet DT: `bulan | jenis | channel | subtype | LEVEL-9 | nama | moq | insentif | sku_kode`. Upsert per bulan, bulan lain tidak berubah. `jenis` `NPD` = NPD Regular, `BIG BETS` = NPD Thematic.
+
+Hitungan di JJ (`assets/app.js`, `buildModel`): untuk tiap toko PJP dengan tipe yang cocok, SKU tercapai bila qty bulan ini (pcs, dari DMS_EXTRACT) >= MOQ. Insentif = jumlah rupiah `insentif` per SKU x toko tercapai. Bila `SKU_NPD` punya baris untuk periode aktif, NPD Regular dan NPD Thematic memakai daftar ini dan tarif `rate_npd_regular` / `rate_npd_thematic` di CONFIG tidak dipakai. Tanpa baris periode aktif, hitungan lama dari PACKTYPE `NORMS_SKU` tetap. MOQ dihitung kumulatif satu bulan per toko (asumsi, belum dikonfirmasi pemilik).
+
 ## Perfect Stores: format file Copilot (2026-12)
 
 Kotak "Perfect Store" di tool upload membaca dua format. Format lama: sheet `Perfect Stores` dari Monitoring DAILY KPI GREAT SALES. Format baru: file rapi dari Power BI lewat Copilot, spesifikasi kolom di `docs/format-perfect-stores.md`. Format baru dikenali dari sheet `Outlet PS` (kolom `Kode DT`, `Kode Outlet`, `Status Audit`, `Status PS`).

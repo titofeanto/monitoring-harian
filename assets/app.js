@@ -273,13 +273,28 @@ function buildModel(payload, now) {
   }
 
   /* NORMS_SKU + SKU_FOKUS: achievement selalu dari qty extract DMS */
-  const bucket = () => ({ pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 }, npdReg: { tot: 0, ach: 0 }, bigBets: { tot: 0, ach: 0 }, fokus: { tot: 0, ach: 0 } });
+  const bucket = () => ({ pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 }, npdReg: { tot: 0, ach: 0, rp: 0 }, bigBets: { tot: 0, ach: 0, rp: 0 }, fokus: { tot: 0, ach: 0 } });
   const iq = {}; active.forEach(d => { iq[d.kode] = bucket(); });
   const detail = [];
-  const pushDetail = (suffix, kode, sku, cat, soq, qty, ach) => {
+  const pushDetail = (suffix, kode, sku, cat, soq, qty, ach, rp) => {
     const owners = pjp[suffix] || [], d = dsrByKode(kode), rec = owners.find(x => x.sm === d.nama) || owners[0];
-    detail.push({ outlet: suffix, toko: rec ? rec.nama : suffix, pjp: rec ? rec.pjp : '', dk: kode, sku, skuName: base2name[sku] || sku, cat, soq, qty, ach });
+    detail.push({ outlet: suffix, toko: rec ? rec.nama : suffix, pjp: rec ? rec.pjp : '', dk: kode, sku, skuName: base2name[sku] || sku, cat, soq, qty, ach, rp: rp || 0 });
   };
+  /* SKU_NPD: daftar NPD insentif Jasper bulan ini (file DT SKU Distribution). Kalau ada baris untuk periode aktif, NPD Regular dan Thematic
+     dihitung dari daftar ini: toko bertipe sesuai yang qty bulan ini >= MOQ dihitung tercapai, insentif = rupiah per SKU x toko tercapai.
+     Tanpa baris periode aktif, hitungan lama dari PACKTYPE NORMS_SKU tetap dipakai. */
+  const tNp = table(T.SKU_NPD), npB = tNp.col('bulan'), npJ = tNp.col('jenis'), npS = tNp.col('subtype'), npP = tNp.col('LEVEL-9', 'basepack'), npM = tNp.col('moq'), npI = tNp.col('insentif');
+  const npdBySub = {}; let npdBaris = 0, npdSalah = 0;
+  tNp.rows.forEach(r => {
+    if (perKey(at(r, npB)) !== periode) return;
+    const sub = str(at(r, npS)).toUpperCase(), bp = str(at(r, npP)), moq = num(at(r, npM)), rp = num(at(r, npI));
+    if (!sub || !bp || !(moq > 0) || !(rp >= 0)) { npdSalah++; return; }
+    (npdBySub[sub] = npdBySub[sub] || []).push({ jenis: str(at(r, npJ)).toUpperCase(), bp, moq, rp }); npdBaris++;
+  });
+  const npdAktif = npdBaris > 0;
+  if (npdSalah) warn.push(`${idn.format(npdSalah)} baris SKU_NPD dilewati: tipe toko, basepack, MOQ, atau insentif kosong atau bukan angka.`);
+  if (!npdAktif && tNp.rows.length) warn.push(`Tab SKU_NPD tidak punya baris untuk periode ${periode || '(kosong)'}, NPD dihitung dari NORMS_SKU.`);
+
   const tN = table(T.NORMS_SKU), nPt = tN.col('PACKTYPE'), nOut = tN.col('OutletCode'), nSku = tN.col('LEVEL-9'), nSub = tN.col('SUB DIVISION2'), nSoq = tN.col('Target SOQ (in pcs)', 'Target SOQ', 'SOQ');
   let normsUnmapped = 0;
   if (tN.rows.length && (nPt < 0 || nOut < 0 || nSoq < 0)) warn.push('Tab NORMS_SKU: kolom PACKTYPE/OutletCode/Target SOQ tidak ditemukan.');
@@ -291,11 +306,31 @@ function buildModel(payload, now) {
     const qty = (qtyBy[suffix] && qtyBy[suffix][sku]) || 0, ach = soq > 0 && qty >= soq, b = iq[kode];
     if (pt === 'Everbilled' || pt === 'Redlines') { b.pastiLaku.tot++; if (ach) b.pastiLaku.ach++; }
     else if (pt === 'Width') { b.pastiUntung.tot++; if (ach) b.pastiUntung.ach++; }
-    else if (pt === 'NPD') { b.pastiUntung.tot++; b.npdReg.tot++; if (ach) { b.pastiUntung.ach++; b.npdReg.ach++; } }
-    else if (pt === 'Big Bets') { b.bigBets.tot++; if (ach) b.bigBets.ach++; }
+    else if (pt === 'NPD') { b.pastiUntung.tot++; if (ach) b.pastiUntung.ach++; if (!npdAktif) { b.npdReg.tot++; if (ach) b.npdReg.ach++; } }
+    else if (pt === 'Big Bets') { if (!npdAktif) { b.bigBets.tot++; if (ach) b.bigBets.ach++; } }
+    if (npdAktif && (pt === 'Big Bets' || pt === 'NPD')) return;   // baris ini digantikan daftar SKU_NPD di bawah
     pushDetail(suffix, kode, sku, PT_LBL[pt] || pt, soq, qty, ach);
   });
   if (normsUnmapped) warn.push(`${idn.format(normsUnmapped)} baris NORMS_SKU tidak ketemu salesman-nya (toko tidak ada di OUTLET_MASTER atau extract), dilewati.`);
+  if (npdAktif) {
+    let tokoCocok = 0;
+    Object.entries(pjp).forEach(([suffix, owners]) => {
+      // Tipe toko dicocokkan dengan sub-type, lalu type, di Outlet Master. Satu SKU dihitung sekali per toko.
+      const items = {};
+      owners.forEach(p => [p.sub, p.ch].forEach(t => { (npdBySub[str(t).toUpperCase()] || []).forEach(it => { items[it.bp + '|' + it.jenis] = items[it.bp + '|' + it.jenis] || it; }); }));
+      const list = Object.values(items); if (!list.length) return;
+      let dipakai = false;
+      list.forEach(it => {
+        const kode = ownerFor(suffix, base2bu[it.bp]); if (!kode || !iq[kode]) return;
+        const qty = (qtyBy[suffix] && qtyBy[suffix][it.bp]) || 0, ach = qty >= it.moq, th = it.jenis === 'BIG BETS', b = th ? iq[kode].bigBets : iq[kode].npdReg;
+        if (!th && it.jenis !== 'NPD') return;
+        b.tot++; if (ach) { b.ach++; b.rp += it.rp; }
+        pushDetail(suffix, kode, it.bp, th ? PT_LBL['Big Bets'] : PT_LBL.NPD, it.moq, qty, ach, it.rp); dipakai = true;
+      });
+      if (dipakai) tokoCocok++;
+    });
+    if (!tokoCocok) warn.push('Daftar SKU_NPD ada, tapi tidak ada toko PJP dengan tipe toko yang cocok (' + Object.keys(npdBySub).join(', ') + '). Cek kolom type atau sub-type di OUTLET_MASTER.');
+  }
 
   const tF = table(T.SKU_FOKUS), fC = tF.col('channel'), fB = tF.col('LEVEL-9'), fokusBy = {};
   tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) (fokusBy[ch] = fokusBy[ch] || []).push(bp); });
@@ -339,7 +374,7 @@ function buildModel(payload, now) {
   const rules = {
     comps,
     addInc: { midPct: num(cfg.add_mid_pct), reward: num(cfg.add_reward) },
-    sku: { fokusRate: num(cfg.rate_sku_fokus), npdRate: num(cfg.rate_npd_regular), bbRate: num(cfg.rate_npd_thematic), bbEcoMin: num(cfg.npd_thematic_eco_min) },
+    sku: { fokusRate: num(cfg.rate_sku_fokus), npdRate: num(cfg.rate_npd_regular), bbRate: num(cfg.rate_npd_thematic), bbEcoMin: num(cfg.npd_thematic_eco_min), daftar: npdAktif },
     band: { green: num(cfg.band_green) || 90, amber: num(cfg.band_amber) || 70 },
   };
   /* HK otomatis: hari kerja = semua hari kecuali Minggu dan tanggal di tab HARI_LIBUR.
@@ -433,7 +468,7 @@ function buildModel(payload, now) {
     const mine = ecoList.filter(o => o.sm === d.nama);
     const bpAkt = Object.values(outlets).filter(o => o.dk === k && o.omset > 0).length;
     const lines = detail.filter(x => x.dk === k && !x.ach && CAT_TO_CODE[x.cat]).map(x => ({
-      c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: Math.max(1, Math.ceil(x.soq - x.qty)),
+      c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
     })).sort((x, y) => x.need - y.need);
     /* Omset tanggal terakhir di extract (hariIni) vs total s.d. sebelum tanggal itu (kemarin). */
     const omsetHariIni = (lastDay !== null && ssByDay[k]) ? (ssByDay[k][lastDay] || 0) : 0;
@@ -445,7 +480,7 @@ function buildModel(payload, now) {
         : { target: 0, aktual: 0, e2eT: 0, e2sT: 0, e2eA: 0, e2sA: 0, ref: t.asrt, ada: false },
       bp: { target: pjpCnt, aktual: bpAkt },
       eco: { pjp: pjpCnt, tx: mine.filter(o => o.omset > 0).length },
-      sku: { fokus: q.fokus.ach, npd: q.npdReg.ach, bb: q.bigBets.ach, iq: q },
+      sku: { fokus: q.fokus.ach, npd: q.npdReg.ach, bb: q.bigBets.ach, npdRp: q.npdReg.rp, bbRp: q.bigBets.rp, iq: q },
       bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
       kuartal: kuartalFor(k),
       lines,
@@ -499,10 +534,12 @@ function calc(d, rules, sim) {
   });
   const T = d.ss.target, A = d.ss.aktual + sim.ss;
   const addInc = (rules.addInc.reward && T > 0 && d.ss.mid >= rules.addInc.midPct * T && A >= T) ? rules.addInc.reward : 0;
-  let fokus = d.sku.fokus, npd = d.sku.npd, bb = d.sku.bb;
-  sim.picks.forEach(i => { const l = d.lines[i]; if (!l) return; if (l.c === 'F') fokus++; else if (l.c === 'N') npd++; else if (l.c === 'B') bb++; });
+  let fokus = d.sku.fokus, npd = d.sku.npd, bb = d.sku.bb, npdRp = d.sku.npdRp || 0, bbRp = d.sku.bbRp || 0;
+  sim.picks.forEach(i => { const l = d.lines[i]; if (!l) return; if (l.c === 'F') fokus++; else if (l.c === 'N') { npd++; npdRp += l.rp || 0; } else if (l.c === 'B') { bb++; bbRp += l.rp || 0; } });
   const bbOk = d.bbEco >= rules.sku.bbEcoMin;
-  const sku = fokus * rules.sku.fokusRate + npd * rules.sku.npdRate + (bbOk ? bb * rules.sku.bbRate : 0);
+  // Daftar NPD Jasper (SKU_NPD) membayar per SKU: rupiah dijumlah per toko tercapai. Tanpa daftar, tarif tunggal dari CONFIG seperti sebelumnya.
+  const npdPay = rules.sku.daftar ? npdRp : npd * rules.sku.npdRate, bbPay = rules.sku.daftar ? bbRp : bb * rules.sku.bbRate;
+  const sku = fokus * rules.sku.fokusRate + npdPay + (bbOk ? bbPay : 0);
   const score = weightSum ? scoreSum * 100 / weightSum : 0;
   const band = score >= rules.band.green ? 'GREEN' : score >= rules.band.amber ? 'AMBER' : 'RED';
   const ach = {

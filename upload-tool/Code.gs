@@ -89,6 +89,14 @@ const SPECS = [
     required: [['jenis'], ['channel'], ['LEVEL-9', 'Basepack']], upsertCol: ['jenis'], textCols: [['LEVEL-9', 'Basepack']],
   },
   {
+    // Daftar NPD insentif Jasper per bulan. File DT SKU Distribution (satu sheet per bulan, contoh DEC-26) diubah dulu oleh adaptSkuNpd_
+    // jadi satu baris per SKU x tipe toko. Hanya channel LMT dan RSM Banusra Papua. Upsert per bulan: bulan lain tidak berubah.
+    key: 'SKU_NPD', label: 'Daftar NPD Jasper', group: 'monthly', kind: 'periode', mode: 'upsert', accept: '.xlsx', noun: 'daftar NPD',
+    desc: 'File DT SKU Distribution (sheet bulan terbaru, contoh DEC-26). Dipakai baris channel LMT yang berlaku untuk RSM Banusra Papua, per tipe toko. Pilih file yang sama di kotak tiap DT. Bulan yang sama ditimpa, bulan lain tetap.',
+    required: [['bulan'], ['jenis'], ['subtype'], ['LEVEL-9'], ['moq'], ['insentif']],
+    upsertCol: ['bulan'], textCols: [['bulan'], ['LEVEL-9'], ['sku_kode']], maxScan: 3,
+  },
+  {
     key: 'DSR', label: 'Daftar DSR', group: 'ref', kind: 'ref', mode: 'replace', accept: '.xlsx,.csv',
     desc: 'kode_dsr, nama_dsr, channel.', replaceWarn: 'Mengganti total isi DSR.',
     required: [['kode_dsr'], ['nama_dsr'], ['channel']],
@@ -248,9 +256,9 @@ function statusFor_(spec, f, log, ctx) {
     }
     case 'periode': {
       if (ctx.periode && f.periodes.indexOf(ctx.periode) < 0) {
-        return { level: 'red', text: 'Belum ada target periode ' + fmtPeriodeID_(ctx.periode) + ' (ada: ' + (f.periodes.map(fmtPeriodeID_).join(', ') || '-') + ')' };
+        return { level: 'red', text: 'Belum ada ' + (spec.noun || 'target') + ' periode ' + fmtPeriodeID_(ctx.periode) + ' (ada: ' + (f.periodes.map(fmtPeriodeID_).join(', ') || '-') + ')' };
       }
-      return { level: 'green', text: 'Target periode ' + fmtPeriodeID_(ctx.periode) + ' sudah ada' };
+      return { level: 'green', text: (spec.noun ? spec.noun.charAt(0).toUpperCase() + spec.noun.slice(1) : 'Target') + ' periode ' + fmtPeriodeID_(ctx.periode) + ' sudah ada' };
     }
     case 'monthly': {
       if (!log || !log.ts) return { level: 'amber', text: 'Terisi, tapi belum pernah diupload lewat tool ini (kapan updatenya tidak diketahui)' };
@@ -455,6 +463,8 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
       sheets = xlsxBase64ToSheets_(base64, filename);
     }
     Object.keys(sheets).forEach(n => { sheets[n] = unpackDelimited_(sheets[n]); });
+    let catatanNpd = [];
+    if (key === 'SKU_NPD') { const a = adaptSkuNpd_(sheets); catatanNpd = a.catatan || []; sheets = { npd: a }; }
     const picked = pickSheet_(sheets, spec);
     if (spec.needsDate) {
       const detected = findExecutionDate_(sheets);
@@ -523,6 +533,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     }
     const warnings = uploadWarnings_(spec, nw, prev, ctx, spec.needsDate ? dateStr : '', prevLog);
     catatanNorms.forEach(c => warnings.push(c));
+    catatanNpd.forEach(c => warnings.push(c));
     if (spec.kind === 'report') {
       const rp = reportPeriod_(rows, picked.header.rowIdx);
       if (rp && ctx.periode && rp !== ctx.periode) warnings.push('Report berisi periode ' + fmtPeriodeID_(rp) + ', sedangkan CONFIG periode ' + fmtPeriodeID_(ctx.periode) + '.');
@@ -546,6 +557,56 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
   } finally {
     lock.releaseLock();
   }
+}
+
+const NPD_REGION = 'RSM BANUSRA PAPUA';
+const NPD_BULAN_ = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, MEI: 5, JUN: 6, JUL: 7, AUG: 8, AGU: 8, SEP: 9, OCT: 10, OKT: 10, NOV: 11, DEC: 12, DES: 12 };
+
+/**
+ * Daftar NPD Jasper: file DT SKU Distribution (satu sheet per bulan, nama sheet seperti DEC-26) -> baris datar
+ * bulan | jenis | channel | subtype | LEVEL-9 | nama | moq | insentif | sku_kode, satu baris per SKU x tipe toko bertanda 1.
+ * Hanya sheet bulan terbaru, hanya CHANNEL FOR = LMT, hanya SKU yang berlaku untuk RSM Banusra Papua. rows.catatan = ringkasan yang dilewati.
+ */
+function adaptSkuNpd_(sheets) {
+  let best = null;
+  Object.keys(sheets).forEach(n => {
+    const m = /^\s*([A-Za-z]{3})[-\s'](\d{2})\s*$/.exec(n), mo = m && NPD_BULAN_[m[1].toUpperCase()];
+    if (!mo) return;
+    const idx = (2000 + +m[2]) * 12 + mo;
+    if (!best || idx > best.idx) best = { idx: idx, name: n, ym: (2000 + +m[2]) + '-' + pad2_(mo) };
+  });
+  if (!best) throw new Error('Sheet bulan (contoh DEC-26) tidak ditemukan. Pakai file DT SKU Distribution. Upload dibatalkan, data tidak diubah.');
+  const rows = sheets[best.name], txt = v => String(v === null || v === undefined ? '' : v).trim();
+  const hi = rows.findIndex((r, i) => i < 8 && colIdx_(r, ['SKU TARGET CODE']) >= 0 && colIdx_(r, ['CHANNEL FOR']) >= 0);
+  if (hi < 0) throw new Error('Header SKU TARGET CODE dan CHANNEL FOR tidak ditemukan di sheet ' + best.name + '. Upload dibatalkan, data tidak diubah.');
+  const h = rows[hi];
+  const col = { sku: colIdx_(h, ['SKU TARGET CODE']), nama: colIdx_(h, ['SKU TARGET DESC']), bp: colIdx_(h, ['Basepack Target Code']), moq: colIdx_(h, ['MOQ (incentive)', 'MOQ']),
+    jenis: colIdx_(h, ['CLUSTER/TYPE']), ins: colIdx_(h, ['INCENTIVE/ ASSORTMENT', 'INCENTIVE/ASSORTMENT']), ch: colIdx_(h, ['CHANNEL FOR']), reg: colIdx_(h, [NPD_REGION]) };
+  const hilang = Object.keys(col).filter(k => col[k] < 0 && k !== 'nama');
+  if (hilang.length) throw new Error('Kolom tidak ketemu di sheet ' + best.name + ': ' + hilang.map(k => ({ sku: 'SKU TARGET CODE', bp: 'Basepack Target Code', moq: 'MOQ (incentive)', jenis: 'CLUSTER/TYPE', ins: 'INCENTIVE/ ASSORTMENT', ch: 'CHANNEL FOR', reg: NPD_REGION })[k]).join(', ') + '. Upload dibatalkan, data tidak diubah.');
+  const subs = [];
+  for (let c = col.ch + 1; c < h.length; c++) { const t = txt(h[c]); if (t && !/^RSM /i.test(t) && c !== col.reg) subs.push({ c: c, nama: t.toUpperCase() }); }
+  const aktif = v => txt(v) === '1';
+  const out = [['bulan', 'jenis', 'channel', 'subtype', 'LEVEL-9', 'nama', 'moq', 'insentif', 'sku_kode']];
+  let gt = 0, bukanPapua = 0, tanpaSub = 0, salah = 0;
+  rows.slice(hi + 1).forEach(r => {
+    const sku = txt(r[col.sku]); if (!sku) return;
+    if (txt(r[col.ch]).toUpperCase() !== 'LMT') { gt++; return; }
+    if (!aktif(r[col.reg])) { bukanPapua++; return; }
+    const moq = gsNum_(r[col.moq]), ins = gsNum_(r[col.ins]), bp = txt(r[col.bp]);
+    if (!bp || !(moq > 0) || !(ins >= 0)) { salah++; return; }
+    const jenis = txt(r[col.jenis]).toUpperCase().replace(/^NPD REGULAR$/, 'NPD');
+    const mine = subs.filter(x => aktif(r[x.c]));
+    if (!mine.length) { tanpaSub++; return; }
+    mine.forEach(x => out.push([best.ym, jenis, 'LMT', x.nama, bp, txt(r[col.nama]) || txt(r[col.sku]), moq, ins, sku]));
+  });
+  const catatan = ['Sheet ' + best.name + ' dipakai (bulan terbaru di file), bulan ' + fmtPeriodeID_(best.ym) + '.'];
+  if (gt) catatan.push(gt + ' SKU channel selain LMT dilewati.');
+  if (bukanPapua) catatan.push(bukanPapua + ' SKU LMT tidak berlaku untuk ' + NPD_REGION + ', dilewati.');
+  if (tanpaSub) catatan.push(tanpaSub + ' SKU LMT tidak bertanda 1 di tipe toko mana pun, dilewati.');
+  if (salah) catatan.push(salah + ' SKU LMT dilewati karena kode basepack, MOQ, atau insentif kosong atau bukan angka.');
+  out.catatan = catatan;
+  return out;
 }
 
 /**

@@ -514,7 +514,7 @@
   var GRP = [['hari', 'Tiap hari', 'Setiap hari kerja atau setiap tarik report.'], ['minggu', 'Tiap minggu', ''], ['bulan', 'Tiap bulan', 'Awal bulan, setelah closing.'], ['ubah', 'Saat ada perubahan', 'Cukup kalau isinya berubah.']];
   var LVT = { red: 'Belum ada atau salah', amber: 'Perlu update', green: 'Beres', wait: 'Mengecek' };
   var DTS = [], SPECS = [], T = {}, ST = {}, ORD = [], BOX = {}, NOTES = {}, OPEN = {}, RES = {}, FILES = {}, BUSY = {}, ASK = {}, STEP = {}, STEPAT = {}, PARSED = {}, TODAY = '', MODE = 'perlu', EXP = '', VIEW = 'ring', GOPEN = {};
-  var JUDUL = { DMS_EXTRACT: 'Extract DMS', NGDMS_ASRT: 'Report NGDMS', TARGET: 'Target SS dan assortment', NORMS_SKU: 'Norms SKU', OUTLET_MASTER: 'Outlet Master', SKU_FOKUS: 'SKU Fokus', SKU_KPI: 'Daftar SKU KPI', DSR: 'Daftar DSR', KPI: 'Komponen KPI', HARI_LIBUR: 'Hari libur' };
+  var JUDUL = { DMS_EXTRACT: 'Extract DMS', NGDMS_ASRT: 'Report NGDMS', TARGET: 'Target SS dan assortment', NORMS_SKU: 'Norms SKU', OUTLET_MASTER: 'Outlet Master', SKU_FOKUS: 'SKU Fokus', SKU_KPI: 'Daftar SKU KPI', SKU_NPD: 'Daftar NPD Jasper', DSR: 'Daftar DSR', KPI: 'Komponen KPI', HARI_LIBUR: 'Hari libur' };
   function reg(t) { T[t.id] = t; ORD.push(t.id); ST[t.id] = { level: 'wait', text: 'Mengecek…' }; }
   function dtNm(k) { var d = DTS.filter(function (x) { return x.kode === k; })[0]; return d ? d.nama || d.kode : k; }
   var WORST = { red: 3, amber: 2, wait: 1, green: 0 };
@@ -770,7 +770,7 @@
     store: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/>', pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>', list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>', user: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 11l2 2 4-4"/>', gauge: '<path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>' };
-  var ICO = { DMS_EXTRACT: 'grid', NGDMS_ASRT: 'layers', TARGET: 'target', NORMS_SKU: 'list', OUTLET_MASTER: 'store', SKU_FOKUS: 'box', SKU_KPI: 'list', DSR: 'user', KPI: 'gauge', HARI_LIBUR: 'cal', STK: 'box', HDR: 'user', GS: 'gauge', PS: 'store', SAL: 'user', PH: 'box', JUL: 'chart', HPL: 'list', FLG: 'layers', REF: 'pin', AT: 'target' };
+  var ICO = { DMS_EXTRACT: 'grid', NGDMS_ASRT: 'layers', TARGET: 'target', NORMS_SKU: 'list', OUTLET_MASTER: 'store', SKU_FOKUS: 'box', SKU_KPI: 'list', SKU_NPD: 'list', DSR: 'user', KPI: 'gauge', HARI_LIBUR: 'cal', STK: 'box', HDR: 'user', GS: 'gauge', PS: 'store', SAL: 'user', PH: 'box', JUL: 'chart', HPL: 'list', FLG: 'layers', REF: 'pin', AT: 'target' };
   function ico(k) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
   var WEB = [['po-idm.html', 'PO IDM', 'box'], ['idm-stok.html', 'SKU aktif IDM', 'layers'], ['idm-barkos.html', 'Barkos', 'target']];
   function navBuild() {

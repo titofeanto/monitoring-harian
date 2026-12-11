@@ -83,7 +83,8 @@ const TABLE_TABS = ['TARGET', 'DMS_EXTRACT', 'NORMS_SKU', 'SKU_FOKUS', 'DSR', 'O
 // Tab tabel yang boleh belum ada di Sheet DT (fitur Kunjungan Toko, Des 2026): tidak ada = kosong, bukan galat.
 // SKU_KPI: jenis | channel | LEVEL-9 | nama | berlaku_sd. TREND_OUTLET: outlet | bulan | sku (kode SKU dipisah koma), diisi tool upload.
 // SS_BULANAN: periode | kode_dsr | ss_bw | ss_pc | ss_hc | ss_fo | ss_total, ditulis tool upload saat extract DMS pindah bulan (arsip).
-const OPTIONAL_TABS = ['SKU_KPI', 'TREND_OUTLET', 'SS_BULANAN'];
+// SKU_NPD (Jasper): bulan | jenis | channel | subtype | LEVEL-9 | nama | moq | insentif | sku_kode, satu baris per SKU x tipe toko, diisi tool upload dari file DT SKU Distribution.
+const OPTIONAL_TABS = ['SKU_KPI', 'TREND_OUTLET', 'SS_BULANAN', 'SKU_NPD'];
 // Tab yang ditempel apa adanya dari report; halaman mencari baris header sendiri.
 const RAW_TABS = ['NGDMS_ASRT'];
 
@@ -340,7 +341,7 @@ function getPayload_(sheetId) {
   });
   OPTIONAL_TABS.forEach(name => { tabs[name] = ss.getSheetByName(name) ? readTab_(ss, name, tz) : []; });
   RAW_TABS.forEach(name => { tabs[name] = readTab_(ss, name, tz); });
-  tabs.MASTER_PRODUK = trimProduk_(tabs.MASTER_PRODUK, [tabs.NORMS_SKU, tabs.SKU_FOKUS, tabs.SKU_KPI], skuDipakai_(tabs.DMS_EXTRACT, tabs.TREND_OUTLET));
+  tabs.MASTER_PRODUK = trimProduk_(tabs.MASTER_PRODUK, [tabs.NORMS_SKU, tabs.SKU_FOKUS, tabs.SKU_KPI, tabs.SKU_NPD], skuDipakai_(tabs.DMS_EXTRACT, tabs.TREND_OUTLET));
   tabs.HASIL_PERHITUNGAN = readHasilTab_(ss);
 
   const payload = { config: readConfig_(ss, tz), tabs: tabs, builtAt: new Date().toISOString(), ms: Date.now() - t0, catatan: { tanggalRusak: tanggalRusak }, arsip: arsipList_(ss) };
