@@ -100,7 +100,7 @@ function parseNgdms(aoa) {
  * payload = respons Apps Script: { config, tabs: { TARGET, DMS_EXTRACT, NORMS_SKU, SKU_FOKUS,
  * NGDMS_ASRT, DSR, OUTLET_MASTER, KPI, MASTER_PRODUK } }, tiap tab array 2D.
  */
-function buildModel(payload) {
+function buildModel(payload, now) {
   const cfg = payload.config || {}, T = payload.tabs || {}, warn = [], note = [];
   const dtKode = str(cfg.dt_kode);
 
@@ -316,7 +316,8 @@ function buildModel(payload) {
     band: { green: num(cfg.band_green) || 90, amber: num(cfg.band_amber) || 70 },
   };
   /* HK otomatis: hari kerja = semua hari kecuali Minggu dan tanggal di tab HARI_LIBUR.
-     HK berjalan dihitung s.d. tanggal faktur terakhir di extract (data closing tanggal itu sudah masuk).
+     HK berjalan dihitung s.d. H-1 dari hari ini (jam perangkat), bukan dari tanggal data.
+     Bulan periode sudah lewat = penuh; belum mulai = 0.
      Kalau periode/tanggal extract tidak valid, jatuh ke cfg.hk_total / cfg.hk_run. */
   const tL = table(T.HARI_LIBUR), lC = tL.col('tanggal'), libur = new Set();
   tL.rows.forEach(r => {
@@ -337,7 +338,10 @@ function buildModel(payload) {
   if (/^\d{4}-\d{2}$/.test(periode)) {
     const [py, pm] = periode.split('-').map(Number), dim = new Date(Date.UTC(py, pm, 0)).getUTCDate();
     hkTotal = hkCount(periode, dim);
-    hkRun = lastDay !== null ? hkCount(periode, Math.min(lastDay, dim)) : 0;
+    const t = now instanceof Date && !isNaN(now) ? now : new Date();
+    const ty = t.getFullYear(), tm = t.getMonth() + 1, kemarin = t.getDate() - 1;
+    const upto = (ty > py || (ty === py && tm > pm)) ? dim : (ty === py && tm === pm) ? Math.min(kemarin, dim) : 0;
+    hkRun = hkCount(periode, upto);
     if (!libur.size) note.push('Tab HARI_LIBUR kosong: hari kerja dihitung hanya dengan mengecualikan hari Minggu.');
   }
 
