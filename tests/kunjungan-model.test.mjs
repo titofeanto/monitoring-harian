@@ -90,3 +90,23 @@ test('Outlet Master mentah: Emp Code = kode salesman jadi kunci, nama hanya cada
   assert.deepEqual(m.dsrList.find(d => d.kode === '21').kunj.map(x => [x.kode, x.pjp]), [['A1', 'Senin']]);
   assert.deepEqual(m.dsrList.find(d => d.kode === '22').kunj.map(x => [x.kode, x.pjp]), [['A3', 'Rabu']], 'tanpa Emp Code jatuh ke nama');
 });
+
+test('diagnosa mapping: konflik Emp Code vs nama, salesman GT, salesman tanpa toko, toko bertransaksi di luar master', () => {
+  const m = M.buildModel({ config: { dt_kode: 'D01', periode: '2026-12' }, tabs: tabs({
+    OUTLET_MASTER: [['Outlet Code', 'Outlet Name', 'Emp Code', 'Salesman', 'PJP Day', 'Outlet Type Desc', 'Outlet sub-Type Description'],
+      ['D01A1', 'Toko A1', '21', 'SALES B', 'Senin', 'LOCAL MINIS', 'LOCAL MINIS BIG'],      // Emp Code 21 (Sales A) tapi nama Sales B
+      ['D01G1', 'Toko GT 1', '6', 'SALESMAN GT', 'Selasa', 'LOCAL MINIS', 'LOCAL MINIS BIG'],
+      ['D01G2', 'Toko GT 2', '7', 'SALESMAN GT 2', 'Rabu', 'LOCAL MINIS', 'LOCAL MINIS BIG']],
+  }) }, new Date('2026-12-11T09:00:00'));
+  assert.ok(m.warn.some(w => /1 baris Outlet Master: Emp Code dan nama Salesman menunjuk salesman berbeda.*Toko A1 \(Emp Code 21 Sales A, nama Sales B\)/.test(w)), m.warn.join('|'));
+  assert.ok(m.note.some(n => /2 dari 3 baris Outlet Master milik salesman yang tidak ada di tab DSR/.test(n)));
+  assert.ok(m.warn.some(w => /Salesman tanpa toko di Outlet Master: Sales B \(22\)/.test(w)));
+  assert.ok(m.note.some(n => /Toko bertransaksi yang tidak ada di daftar toko salesman itu.*Sales B 1/.test(n)), m.note.join('|'));
+  assert.deepEqual(m.dsrList.find(d => d.kode === '21').kunj.map(x => x.kode), ['A1'], 'Emp Code menang');
+});
+
+test('diagnosa mapping: master tanpa kolom Emp Code dicatat, master yang cocok tidak memberi peringatan', () => {
+  const m = model({});
+  assert.ok(m.note.some(n => /tanpa kolom Emp Code/.test(n)));
+  assert.ok(!m.warn.some(w => /tanpa toko|Emp Code dan nama/.test(w)), m.warn.join('|'));
+});

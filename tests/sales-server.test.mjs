@@ -75,3 +75,13 @@ test('baris salesman tidak lengkap atau kode tidak ada di DSR: pesan jelas', () 
   ctx.__reg = reg.concat([{ kode_akses: 'kodeS99', peran: 'sales', dt_kode: 'D01', nama_dt: 'DT Alfa', sheet_id: 's', aktif: true, jabatan: '', kode_dsr: '99' }]);
   assert.match(get(ctx, { code: 'kodeS99' }).message, /99 tidak ada di tab DSR/);
 });
+
+test('master dengan Emp Code: salesman dilayani lewat Emp Code, bukan nama; konflik nama diabaikan', () => {
+  const master = "[['Outlet Code', 'Emp Code', 'Salesman'], ['D01A1', '21', 'NAMA LAIN DI DMS'], ['D01A2', '22', 'SALES A'], ['D01G1', '6', 'SALESMAN GT'], ['D01A3', '', 'SALES A']]";
+  const ctx = setup();
+  vm.runInContext(`const __p1 = __payload; __payload = () => { const p = __p1(); p.tabs.OUTLET_MASTER = ${master}; return p; };`, ctx);
+  assert.deepEqual(rows(get(ctx, { code: 'kodeS21' }).tabs.OUTLET_MASTER), ['D01A1|21|NAMA LAIN DI DMS', 'D01A2|22|SALES A', 'D01A3||SALES A'], 'A1 lewat Emp Code, A3 lewat nama, A2 milik 22 ikut sebagai toko pasangan, GT tidak');
+  const ctx2 = setup();
+  vm.runInContext(`const __p1 = __payload; __payload = () => { const p = __p1(); p.config.dsr_berbagi_toko = ''; p.tabs.OUTLET_MASTER = ${master}; return p; };`, ctx2);
+  assert.deepEqual(rows(get(ctx2, { code: 'kodeS21' }).tabs.OUTLET_MASTER), ['D01A1|21|NAMA LAIN DI DMS', 'D01A3||SALES A'], 'tanpa pasangan: A2 (Emp Code 22) bukan miliknya meski namanya cocok');
+});

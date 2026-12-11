@@ -174,13 +174,16 @@ function buildModel(payload, now) {
 
   /* OUTLET_MASTER -> pjp[kodeToko] = daftar pemilik (bisa >1 salesman, dual coverage per BU) */
   const tO = table(T.OUTLET_MASTER), oE = tO.col('Emp Code'), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oP = tO.col('PJP Day'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
-  const pjp = {};
+  const pjp = {}, mapStat = { baris: 0, emp: 0, nama: 0, lain: 0, konflik: 0, contohKonflik: [], tanpaEmpCol: oE < 0 };
   tO.rows.forEach(r => {
     const full = str(at(r, oC)); if (!full) return;
     const suffix = dtKode && full.startsWith(dtKode) && full.length > dtKode.length ? full.slice(dtKode.length) : full;
     /* Master DMS mentah punya kolom Emp Code = kode salesman: itu kunci yang dipakai, nama hanya cadangan. Baris salesman yang
        kodenya tidak ada di tab DSR (salesman GT) dibiarkan apa adanya dan tidak masuk hitungan siapa pun. */
-    const emp = oE >= 0 ? dsrByKode(kodeOf(at(r, oE))) : null;
+    const emp = oE >= 0 ? dsrByKode(kodeOf(at(r, oE))) : null, byNm = byName(str(at(r, oS)));
+    mapStat.baris++;
+    if (emp) { mapStat.emp++; if (byNm && byNm.kode !== emp.kode) { mapStat.konflik++; if (mapStat.contohKonflik.length < 3) mapStat.contohKonflik.push(`${str(at(r, oN)) || full} (Emp Code ${emp.kode} ${emp.nama}, nama ${byNm.nama})`); } }
+    else if (byNm) mapStat.nama++; else mapStat.lain++;
     const rec = { kode: suffix, nama: str(at(r, oN)), sm: emp ? emp.nama : str(at(r, oS)), pjp: DAY_ID[str(at(r, oP))] || str(at(r, oP)) || 'Uncovered', ch: str(at(r, oT)), sub: str(at(r, oU)) };
     pjp[suffix] = pjp[suffix] || [];
     if (!pjp[suffix].some(x => x.sm === rec.sm)) pjp[suffix].push(rec);
@@ -455,6 +458,18 @@ function buildModel(payload, now) {
   if (KC && pasangan.length) KC.terapkanPasangan(pjpMaster, pasangan, k => { const d = dsrAll.find(x => x.kode === String(k)); return d ? d.nama : ''; });
   let kunjTanggal = '';
   txAll.forEach(x => { if (x.iso > kunjTanggal) kunjTanggal = x.iso; });
+
+  /* Pemeriksaan mapping salesman, toko, dan SKU: ditulis ke "Cek data" supaya salah pasang terlihat, tidak diam-diam menghasilkan nol. */
+  if (tO.rows.length) {
+    const sebut = l => l.slice(0, 4).join(', ') + (l.length > 4 ? ` dan ${l.length - 4} lagi` : '');
+    if (mapStat.tanpaEmpCol) note.push('Outlet Master tanpa kolom Emp Code: toko dicocokkan ke salesman lewat nama saja.');
+    if (mapStat.konflik) warn.push(`${idn.format(mapStat.konflik)} baris Outlet Master: Emp Code dan nama Salesman menunjuk salesman berbeda, Emp Code yang dipakai. Contoh: ${mapStat.contohKonflik.join('; ')}.`);
+    if (mapStat.lain) note.push(`${idn.format(mapStat.lain)} dari ${idn.format(mapStat.baris)} baris Outlet Master milik salesman yang tidak ada di tab DSR (misalnya salesman GT), tidak masuk hitungan.`);
+    const tanpaToko = active.filter(d => !Object.values(pjpMaster).some(l => l.some(x => normName(x.sm) === normName(d.nama))));
+    if (tanpaToko.length) warn.push(`Salesman tanpa toko di Outlet Master: ${sebut(tanpaToko.map(d => `${d.nama} (${d.kode})`))}. Cek kolom Emp Code atau Salesman di Outlet Master.`);
+    const luar = active.map(d => { const ids = Object.values(outlets).filter(o => o.dk === d.kode && o.omset > 0 && !(pjpMaster[o.kode] || []).some(x => normName(x.sm) === normName(d.nama))).length; return ids ? `${d.nama} ${idn.format(ids)}` : ''; }).filter(Boolean);
+    if (luar.length) note.push(`Toko bertransaksi yang tidak ada di daftar toko salesman itu di Outlet Master (tidak masuk Kunjungan Toko): ${sebut(luar)}.`);
+  }
   function kunjFor(d) {
     if (!KC || !kunjTanggal) return null;
     const cov = buCoverage(d.kode), okBp = bp => !cov.length || !bp || !base2bu[bp] || cov.includes(base2bu[bp]);

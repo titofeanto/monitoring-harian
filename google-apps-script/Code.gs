@@ -195,11 +195,16 @@ function salesView_(payload, me) {
   const namaOf = k => { const r = (t.DSR || []).slice(1).find(x => kodeNum_(x[dK]) === k); return r ? namaKey_(r[dN]) : ''; };
   const nama = namaOf(kode);
   if (!nama) return { error: 'server_error', message: 'Kode salesman ' + kode + ' tidak ada di tab DSR DT ini.' };
-  const mitra = String(cfg.dsr_berbagi_toko || '').split(/[,;]/).map(x => x.split(/[-:/]/).map(kodeNum_)).filter(x => x.length === 2 && x.indexOf(kode) >= 0).map(x => x[0] === kode ? x[1] : x[0]).map(namaOf).filter(Boolean);
+  const mitraKode = String(cfg.dsr_berbagi_toko || '').split(/[,;]/).map(x => x.split(/[-:/]/).map(kodeNum_)).filter(x => x.length === 2 && x.indexOf(kode) >= 0).map(x => x[0] === kode ? x[1] : x[0]).filter(namaOf);
+  const mitra = mitraKode.map(namaOf).filter(Boolean);
   const dtk = String(me.dt_kode || ''), suffix = v => { const f = String(v === null || v === undefined ? '' : v).trim(); return dtk && f.indexOf(dtk) === 0 && f.length > dtk.length ? f.slice(dtk.length) : f; };
-  const oC = col(t.OUTLET_MASTER, ['Outlet Code']), oS = col(t.OUTLET_MASTER, ['Salesman']);
+  const oC = col(t.OUTLET_MASTER, ['Outlet Code']), oS = col(t.OUTLET_MASTER, ['Salesman']), oE = col(t.OUTLET_MASTER, ['Emp Code']);
+  // Pemilik baris Outlet Master: Emp Code (= kode salesman) bila cocok dengan tab DSR, selain itu nama. Sama dengan aturan di assets/app.js.
+  const dsrAda = Object.create(null); (t.DSR || []).slice(1).forEach(r => { const k = kodeNum_(r[dK]); if (k) dsrAda[k] = true; });
+  const kodeDariNama = Object.create(null); (t.DSR || []).slice(1).forEach(r => { const k = kodeNum_(r[dK]); if (k && namaKey_(r[dN])) kodeDariNama[namaKey_(r[dN])] = k; });
+  const pemilik = r => { const e = oE >= 0 ? kodeNum_(r[oE]) : ''; return e && dsrAda[e] ? e : (oS >= 0 ? kodeDariNama[namaKey_(r[oS])] || '' : ''); };
   const own = Object.create(null), pasang = Object.create(null);
-  (t.OUTLET_MASTER || []).slice(1).forEach(r => { const n = namaKey_(r[oS]); if (n === nama) own[suffix(r[oC])] = true; else if (mitra.indexOf(n) >= 0) pasang[suffix(r[oC])] = true; });
+  (t.OUTLET_MASTER || []).slice(1).forEach(r => { const p = pemilik(r); if (p === kode) own[suffix(r[oC])] = true; else if (mitraKode.indexOf(p) >= 0) pasang[suffix(r[oC])] = true; });
   const eK = col(t.DMS_EXTRACT, ['Salesman', 'DSR Code (Hygiene)']), eO = col(t.DMS_EXTRACT, ['Outlet', 'Kode Outlet Bersih']);
   const dms = eK < 0 ? keep(t.DMS_EXTRACT, () => false) : keep(t.DMS_EXTRACT, r => kodeNum_(r[eK]) === kode);
   dms.slice(1).forEach(r => { if (eO >= 0 && String(r[eO]).trim()) own[String(r[eO]).trim()] = true; });
@@ -212,7 +217,7 @@ function salesView_(payload, me) {
     TARGET: tK < 0 ? keep(t.TARGET, () => false) : keep(t.TARGET, r => kodeNum_(r[tK]) === kode),
     HASIL_PERHITUNGAN: hK < 0 ? keep(t.HASIL_PERHITUNGAN, () => false) : keep(t.HASIL_PERHITUNGAN, r => kodeNum_(r[hK]) === kode),
     DMS_EXTRACT: dms,
-    OUTLET_MASTER: oS < 0 ? keep(t.OUTLET_MASTER, () => false) : keep(t.OUTLET_MASTER, r => { const n = namaKey_(r[oS]); return n === nama || mitra.indexOf(n) >= 0; }),
+    OUTLET_MASTER: oS < 0 && oE < 0 ? keep(t.OUTLET_MASTER, () => false) : keep(t.OUTLET_MASTER, r => { const p = pemilik(r); return p === kode || mitraKode.indexOf(p) >= 0; }),
     NORMS_SKU: nO < 0 ? keep(t.NORMS_SKU, () => false) : keep(t.NORMS_SKU, r => toko[String(r[nO]).trim().replace(/^B/i, '')]),
     TREND_OUTLET: trO < 0 ? keep(t.TREND_OUTLET, () => false) : keep(t.TREND_OUTLET, r => toko[String(r[trO]).trim()]),
     SS_BULANAN: sbK < 0 ? keep(t.SS_BULANAN, () => false) : keep(t.SS_BULANAN, r => kodeNum_(r[sbK]) === kode),
@@ -1432,12 +1437,13 @@ function computeDsrR2g_(in_) {
   });
 
   // OUTLET_MASTER -> pjp[kodeToko] = daftar pemilik
-  const tO = r2gTable_(T.OUTLET_MASTER), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
+  const tO = r2gTable_(T.OUTLET_MASTER), oE = tO.col('Emp Code'), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
   const pjp = Object.create(null);
   tO.rows.forEach(r => {
     const full = r2gStr_(r2gAt_(r, oC)); if (!full) return;
     const suffix = dtKode && full.indexOf(dtKode) === 0 && full.length > dtKode.length ? full.slice(dtKode.length) : full;
-    const rec = { kode: suffix, nama: r2gStr_(r2gAt_(r, oN)), sm: r2gStr_(r2gAt_(r, oS)), ch: r2gStr_(r2gAt_(r, oT)), sub: r2gStr_(r2gAt_(r, oU)) };
+    const emp = oE >= 0 ? dsrByKode(r2gKode_(r2gAt_(r, oE))) : null;   // Emp Code = kode salesman, sama dengan assets/app.js
+    const rec = { kode: suffix, nama: r2gStr_(r2gAt_(r, oN)), sm: emp ? emp.nama : r2gStr_(r2gAt_(r, oS)), ch: r2gStr_(r2gAt_(r, oT)), sub: r2gStr_(r2gAt_(r, oU)) };
     pjp[suffix] = pjp[suffix] || [];
     if (!pjp[suffix].some(x => x.sm === rec.sm)) pjp[suffix].push(rec);
   });
