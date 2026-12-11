@@ -16,8 +16,8 @@ function setup(wit = '2026-12-12T14:30:55') {
     HARGA_PL: [['sku', 'barcode', 'nama', 'isi'], ['100', '8999999002503', 'BANGO', 24]] };
   const mk = name => ({
     getDataRange: () => ({ getValues: () => tabs[name].map(r => [...r]) }), getLastRow: () => tabs[name].length,
-    getMaxRows: () => 1000, getMaxColumns: () => 26, appendRow: r => { tabs[name].push([...r]); },
-    getRange: (r, c) => ({ setNumberFormat() {}, setValues: v => { v.forEach((row, i) => { tabs[name][r - 1 + i] = tabs[name][r - 1 + i] || []; row.forEach((x, j) => { tabs[name][r - 1 + i][c - 1 + j] = x; }); }); } }),
+    getMaxRows: () => 1000, getMaxColumns: () => 26, appendRow: r => { tabs[name].push([...r]); }, getLastColumn: () => tabs[name].reduce((m, r) => Math.max(m, r.length), 0),
+    getRange: (r, c, nr = 1, nc = 1) => ({ getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (tabs[name][r - 1 + i] || [])[c - 1 + j] ?? '')), setNumberFormat() {}, setValues: v => { v.forEach((row, i) => { tabs[name][r - 1 + i] = tabs[name][r - 1 + i] || []; row.forEach((x, j) => { tabs[name][r - 1 + i][c - 1 + j] = x; }); }); } }),
   });
   const cache = new Map(), props = new Map([['PUSAT_ID', 'p1']]); let uu = 0;
   const st = { wit };
@@ -90,9 +90,52 @@ test('alur lengkap: pembeli, link, unggah, tim konfirmasi, pembeli pilih tanggal
   assert.equal(post(c, { action: 'potokoPilih', t, no_po: no, tanggal: '2026-12-16' }).ok, true);
   assert.equal(get(c, { view: 'potoko', t }).po[0].tanggal_pilih, '2026-12-16');
   assert.match(post(c, { action: 'potmKonfirmasi', code: 'kTS', no_po: no, baris: [{ no: 1, qty_konfirm: 1 }, { no: 2, qty_konfirm: 1 }] }).message, /dipilih tanggal kirimnya/);
-  assert.equal(post(c, { action: 'potmKirim', code: 'kTS', no_po: no }).ok, true);
-  assert.equal(get(c, { view: 'potoko', t }).po[0].status, 'dikirim');
   assert.match(post(c, { action: 'potokoBatal', t, no_po: no }).message, /lewat tim/);
+  // pengiriman nyata: berapa, tanggal berapa. Baris 1 pesan 2, baris 2 pesan 6 (dikonfirmasi 4)
+  assert.match(post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '2026-12-16', baris: [{ no: 2, qty: 7 }] }).message, /melebihi sisa 6/);
+  assert.match(post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '16/12/2026', baris: [{ no: 2, qty: 1 }] }).message, /tanggal pengiriman yang sah/);
+  assert.match(post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '2026-12-16', baris: [{ no: 1, qty: 0 }] }).message, /sedikitnya satu barang/);
+  const k1 = post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '2026-12-16', baris: [{ no: 1, qty: 2 }, { no: 2, qty: 3 }] });
+  assert.equal(k1.ok, true); assert.equal(k1.status, 'sebagian'); assert.equal(k1.total_kirim, 5);
+  v = get(c, { view: 'potoko', t });
+  assert.equal(v.po[0].status, 'sebagian'); assert.deepEqual(plain(v.po[0].baris.map(x => x.terkirim)), [2, 3]); assert.deepEqual(plain(v.po[0].baris[1].kirim), [{ tanggal: '2026-12-16', qty: 3 }]);
+  assert.match(post(c, { action: 'potmBatal', code: 'kTS', no_po: no, alasan: 'x' }).message, /Sudah ada pengiriman/);
+  assert.match(post(c, { action: 'potmKonfirmasi', code: 'kTS', no_po: no, baris: [{ no: 1, qty_konfirm: 1 }, { no: 2, qty_konfirm: 1 }] }).message, /sudah sebagian|konfirmasi tidak bisa diubah/);
+  // sisa baris 2 = 3: estimasi tanggal dulu, pembeli melihatnya
+  assert.match(post(c, { action: 'potmRencana', code: 'kTS', no_po: no, baris: [{ no: 1, rencana_tgl: '2026-12-21' }] }).message, /sudah terkirim penuh/);
+  assert.match(post(c, { action: 'potmRencana', code: 'kTS', no_po: no, baris: [{ no: 2, rencana_tgl: 'besok' }] }).message, /Tanggal estimasi baris 2 tidak sah/);
+  assert.equal(post(c, { action: 'potmRencana', code: 'kTS', no_po: no, baris: [{ no: 2, rencana_tgl: '2026-12-21', rencana_ket: 'Intransit shipment 123' }] }).status, 'sebagian');
+  v = get(c, { view: 'potoko', t }); assert.equal(v.po[0].baris[1].rencana_tgl, '2026-12-21'); assert.equal(v.po[0].baris[1].rencana_ket, 'Intransit shipment 123'); assert.equal(v.po[0].baris[1].tutup, false);
+  // kirim sisa di tanggal lain: selesai
+  const k2 = post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '2026-12-21', baris: [{ no: 2, qty: 2 }] });
+  assert.equal(k2.status, 'sebagian');
+  // sisa 1 ditutup (loss) dengan alasan wajib
+  assert.match(post(c, { action: 'potmRencana', code: 'kTS', no_po: no, baris: [{ no: 2, tutup: true }] }).message, /Tulis alasan baris 2/);
+  assert.equal(post(c, { action: 'potmRencana', code: 'kTS', no_po: no, baris: [{ no: 2, tutup: true, alasan_tutup: 'Stok pabrik kosong' }] }).status, 'selesai');
+  v = get(c, { view: 'potoko', t }); assert.equal(v.po[0].status, 'selesai'); assert.equal(v.po[0].baris[1].tutup, true); assert.equal(v.po[0].baris[1].alasan_tutup, 'Stok pabrik kosong'); assert.equal(v.po[0].baris[1].terkirim, 5);
+  assert.match(post(c, { action: 'potmKirimCatat', code: 'kTS', no_po: no, tanggal: '2026-12-22', baris: [{ no: 2, qty: 1 }] }).message, /setelah PO dikonfirmasi/);
+});
+
+test('intransit DT ini yang belum masuk stok ikut ke halaman tim: [sku, eta, karton, shipment]; harga ikut di pemetaan produk', () => {
+  const c = setup();
+  c.tabs.INTRANSIT = [['dt_kode', 'shipment', 'status', 'tgl_kirim', 'eta', 'rencana', 'material', 'deskripsi', 'qty_ctn'],
+    ['15241000', 'S1', 'x', '2026-12-10', '2026-12-16', '', '100', 'BANGO', 20], ['15241000', 'S2', 'x', '2026-12-10', '2026-12-20', '', '100', 'BANGO', 5], ['77700000', 'S9', 'x', '', '2026-12-16', '', '100', 'BANGO', 99], ['15241000', 'S3', 'x', '', '2026-12-18', '', '200', 'X', 0]];
+  c.tabs.INTRANSIT_MASUK = [['dt_kode', 'shipment', 'oleh', 'pada'], ['15241000', 'S2', 'u', '']];
+  c.tabs.HARGA_PL[0].push('h_new'); c.tabs.HARGA_PL[1].push(111000);
+  const m = get(c, { view: 'potm', code: 'kTS' });
+  assert.deepEqual(plain(m.intransit), [['100', '2026-12-16', 20, 'S1']], 'S2 sudah masuk stok, DT lain dan qty 0 tidak ikut');
+  assert.equal(m.produk[0][4], 111000);
+});
+
+test('PO lama berstatus dikirim dibaca selesai; tab lama tanpa kolom baru dimigrasi tanpa menghilangkan data', () => {
+  const c = setup(), t = buatLink(c);
+  post(c, { action: 'potokoUnggah', t, baris: [B('8999999002503', 2)] });
+  const hdr = c.tabs.PO_TM_BARIS[0]; c.tabs.PO_TM_BARIS[0] = hdr.slice(0, 8);   // tab versi pertama: 8 kolom
+  c.tabs.PO_TM_BARIS[1] = c.tabs.PO_TM_BARIS[1].slice(0, 8);
+  c.tabs.PO_TM[1][5] = 'dikirim';
+  const v = get(c, { view: 'potoko', t });
+  assert.equal(v.po[0].status, 'selesai'); assert.equal(v.po[0].baris[0].qty, 2); assert.equal(v.po[0].baris[0].tutup, false);
+  assert.deepEqual(c.tabs.PO_TM_BARIS[0].slice(8), ['rencana_tgl', 'rencana_ket', 'tutup', 'alasan_tutup'], 'kolom baru ditambahkan ke header');
 });
 
 test('unggah dobel dalam 30 menit ditolak, baris tidak sah ditolak dengan rincian, PO pembeli lain tidak terlihat', () => {

@@ -9,7 +9,9 @@
     diterima: { tim: ['Perlu dicek', 'a'], toko: 'Diterima, menunggu dicek tim Unilever', pendek: ['Diterima', 'a'] },
     dikonfirmasi: { tim: ['Menunggu pembeli pilih tanggal', 'b'], toko: 'Sudah dikonfirmasi. Pilih tanggal pengiriman', pendek: ['Pilih tanggal', 'b'] },
     tanggal_dipilih: { tim: ['Siap dikirim', 'g'], toko: 'Tanggal kirim dipilih, menunggu pengiriman', pendek: ['Terjadwal', 'g'] },
-    dikirim: { tim: ['Dikirim', 'g'], toko: 'Sudah dikirim', pendek: ['Dikirim', 'g'] },
+    sebagian: { tim: ['Sebagian terkirim', 'b'], toko: 'Sebagian sudah dikirim. Sisanya menunggu pemenuhan', pendek: ['Sebagian', 'b'] },
+    selesai: { tim: ['Selesai', 'g'], toko: 'Selesai', pendek: ['Selesai', 'g'] },
+    dikirim: { tim: ['Selesai', 'g'], toko: 'Selesai', pendek: ['Selesai', 'g'] },
     batal: { tim: ['Batal', 'r'], toko: 'Dibatalkan', pendek: ['Batal', 'r'] },
   };
   const tglPendek = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? HARI[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] + ' ' + (+m[3]) + ' ' + BLS[+m[2]] : ''; };
@@ -67,10 +69,57 @@
       out[p.no_po] = { baris: baris, qty: qty, alok: alok, sl: qty ? alok / qty : null };
     };
     const aktif = (po || []).filter(p => p.status !== 'batal' && p.status !== 'dikirim');
-    aktif.filter(p => p.status === 'dikonfirmasi' || p.status === 'tanggal_dipilih').forEach(p => hitung(p, (b, sku) => { const a = Math.max(0, b.qty_konfirm == null ? 0 : b.qty_konfirm); if (sku in sisa) sisa[sku] = Math.max(0, sisa[sku] - a); return a; }));
+    // Yang sudah dikonfirmasi tetapi belum terkirim menahan stok (yang sudah terkirim sudah keluar dari stok DT).
+    aktif.filter(p => p.status === 'dikonfirmasi' || p.status === 'tanggal_dipilih' || p.status === 'sebagian').forEach(p => hitung(p, (b, sku) => { const a = Math.max(0, (b.qty_konfirm == null ? 0 : b.qty_konfirm) - (b.terkirim || 0)); if (sku in sisa) sisa[sku] = Math.max(0, sisa[sku] - a); return a; }));
     aktif.filter(p => p.status === 'diterima').sort(dahulu).forEach(p => hitung(p, (b, sku) => { const a = Math.min(b.qty, Math.max(0, sisa[sku] || 0)); sisa[sku] = (sisa[sku] || 0) - a; return a; }));
     return out;
   }
   const total = p => p.baris.reduce((s, b) => s + b.qty, 0);
-  window.MHPoTmCalc = { STATUS, HARI, tglPendek, jam, bersih, bacaTabel, peta, stokMap, alokasi, total };
+
+  /** Satu baris PO: terkirim, sisa, dan keadaannya (terkirim | ditutup | sebagian | menunggu). */
+  function barisInfo(b) {
+    const terkirim = b.terkirim != null ? b.terkirim : (b.kirim || []).reduce((s, k) => s + k.qty, 0), sisa = Math.max(0, b.qty - terkirim);
+    return { terkirim: terkirim, sisa: sisa, keadaan: b.tutup ? 'ditutup' : sisa === 0 ? 'terkirim' : terkirim > 0 ? 'sebagian' : 'menunggu' };
+  }
+  const batalPembeli = p => p.status === 'batal' && /dibatalkan pembeli/i.test(p.alasan_batal || '');
+  /** pesan, terkirim, loss (barang yang tidak akan dipenuhi), open (masih bisa dipenuhi). PO batal pembeli tidak dihitung; batal tim = seluruh pesanan loss. */
+  function lossPo(p) {
+    const pesan = total(p);
+    if (batalPembeli(p)) return { pesan: 0, terkirim: 0, loss: 0, open: 0, tanpaRencana: 0 };
+    if (p.status === 'batal') return { pesan: pesan, terkirim: 0, loss: pesan, open: 0, tanpaRencana: 0 };
+    let terkirim = 0, loss = 0, open = 0, tanpa = 0;
+    p.baris.forEach(b => { const i = barisInfo(b); terkirim += i.terkirim; if (b.tutup) loss += i.sisa; else if (i.sisa > 0) { open += i.sisa; if (!b.rencana_tgl && p.status !== 'diterima') tanpa += i.sisa; } });
+    return { pesan: pesan, terkirim: terkirim, loss: loss, open: open, tanpaRencana: tanpa };
+  }
+  /** Rekap loss semua PO: total, per bulan, per barang (loss terbesar dulu), dan alasan. nilaiFn(barcode, qty) -> rupiah atau null. */
+  function rekapLoss(po, nilaiFn) {
+    const T = { pesan: 0, terkirim: 0, loss: 0, open: 0, tanpaRencana: 0, nilaiLoss: 0 }, bulan = {}, barang = {}, alasan = {};
+    (po || []).forEach(p => {
+      const l = lossPo(p); if (!l.pesan) return;
+      const b = bulan[p.dibuat_pada.slice(0, 7)] = bulan[p.dibuat_pada.slice(0, 7)] || { pesan: 0, terkirim: 0, loss: 0, open: 0, po: 0 };
+      b.po++; ['pesan', 'terkirim', 'loss', 'open'].forEach(k => { T[k] += l[k]; b[k] += l[k]; }); T.tanpaRencana += l.tanpaRencana;
+      p.baris.forEach(r => {
+        const i = barisInfo(r), kerugian = p.status === 'batal' ? r.qty : (r.tutup ? i.sisa : 0);
+        if (!kerugian && !(i.sisa > 0)) return;
+        const x = barang[r.barcode] = barang[r.barcode] || { barcode: r.barcode, nama: r.nama, loss: 0, open: 0, pesan: 0, terkirim: 0 };
+        x.pesan += r.qty; x.terkirim += i.terkirim; x.loss += kerugian; if (p.status !== 'batal' && !r.tutup) x.open += i.sisa;
+        if (kerugian) { const a = p.status === 'batal' ? (p.alasan_batal || 'PO dibatalkan tim') : (r.alasan_tutup || 'Tanpa alasan'); alasan[a] = (alasan[a] || 0) + kerugian; if (nilaiFn) T.nilaiLoss += nilaiFn(r.barcode, kerugian) || 0; }
+      });
+    });
+    const selesai = T.pesan - T.open;
+    return { total: T, fillRate: T.pesan ? T.terkirim / T.pesan : null, sl: selesai > 0 ? T.terkirim / selesai : null,
+      bulan: Object.keys(bulan).sort().reverse().map(k => Object.assign({ bulan: k }, bulan[k])),
+      barang: Object.keys(barang).map(k => barang[k]).filter(x => x.loss || x.open).sort((a, b) => (b.loss + b.open) - (a.loss + a.open)),
+      alasan: Object.keys(alasan).map(k => ({ alasan: k, qty: alasan[k] })).sort((a, b) => b.qty - a.qty) };
+  }
+  /** Intransit paling dekat untuk satu SKU: { eta, qty, shipment, total, lewat }. rows = [[sku, eta, karton, shipment]]. */
+  function intransitDekat(rows, sku, hariIni) {
+    const l = (rows || []).filter(r => String(r[0]) === String(sku) && r[2] > 0).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+    if (!l.length) return null;
+    const depan = l.find(r => r[1] >= hariIni) || l[0];
+    return { eta: depan[1], qty: depan[2], shipment: depan[3], total: l.reduce((s, r) => s + r[2], 0), lewat: depan[1] < hariIni };
+  }
+  /** Rupiah perkiraan tanpa PPN dari harga karton dengan PPN (HARGA_PL h_new / 1,11). */
+  const nilaiKarton = (petaM, hargaPpn) => (barcode, qty) => { const h = hargaPpn[barcode]; return h ? Math.round(qty * h / 1.11) : null; };
+  window.MHPoTmCalc = { STATUS, HARI, tglPendek, jam, bersih, bacaTabel, peta, stokMap, alokasi, total, barisInfo, lossPo, rekapLoss, intransitDekat, nilaiKarton };
 })();

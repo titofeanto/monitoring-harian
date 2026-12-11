@@ -77,7 +77,8 @@ function doPost(e) {
     if (body.action === 'potokoPilih') return jsonOut_(poTokoPilih_(body));
     if (body.action === 'potokoBatal') return jsonOut_(poTokoBatal_(body));
     if (body.action === 'potmKonfirmasi') return jsonOut_(potmKonfirmasi_(body));
-    if (body.action === 'potmKirim') return jsonOut_(potmKirim_(body));
+    if (body.action === 'potmKirimCatat') return jsonOut_(potmKirimCatat_(body));
+    if (body.action === 'potmRencana') return jsonOut_(potmRencana_(body));
     if (body.action === 'potmBatal') return jsonOut_(potmBatal_(body));
     if (body.action === 'potmPembeli') return jsonOut_(potmPembeli_(body));
     if (body.action === 'potmLink') return jsonOut_(potmLink_(body));

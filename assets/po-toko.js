@@ -71,19 +71,33 @@
   }
 
   /* ---- PO saya ---- */
+  /** Satu barang: pesan, dikonfirmasi, terkirim per tanggal, sisa dan estimasi pemenuhannya. */
+  function barisPo(po) {
+    const mulai = po.status !== 'diterima' && po.status !== 'batal';
+    return '<ul class="pk-bl">' + po.baris.map(b => {
+      const i = C.barisInfo(b), baris = [];
+      baris.push('Pesan ' + nf(b.qty) + ' karton' + (mulai && b.qty_konfirm != null && !i.terkirim && po.status === 'dikonfirmasi' ? ', dikonfirmasi ' + nf(b.qty_konfirm) : ''));
+      if (b.kirim && b.kirim.length) baris.push('<b>Terkirim ' + nf(i.terkirim) + '</b>: ' + b.kirim.map(k => nf(k.qty) + ' pada ' + esc(C.tglPendek(k.tanggal))).join(', '));
+      let sisa = '';
+      if (b.tutup) sisa = '<span class="pk-s tutup">Tidak dapat dipenuhi' + (i.sisa ? ' (' + nf(i.sisa) + ' karton)' : '') + (b.alasan_tutup ? ': ' + esc(b.alasan_tutup) : '') + '</span>';
+      else if (mulai && i.sisa > 0 && (i.terkirim > 0 || po.status === 'sebagian')) sisa = '<span class="pk-s sisa">Sisa ' + nf(i.sisa) + ' karton, ' + (b.rencana_tgl ? 'estimasi dipenuhi <b>' + esc(C.tglPendek(b.rencana_tgl)) + '</b>' + (b.rencana_ket ? ' (' + esc(b.rencana_ket) + ')' : '') : 'tanggal estimasi menyusul') + '</span>';
+      else if (mulai && i.sisa === 0 && i.terkirim > 0) sisa = '<span class="pk-s ok">Terkirim lengkap</span>';
+      else if (mulai && i.sisa > 0 && b.rencana_tgl) sisa = '<span class="pk-s sisa">Estimasi dipenuhi <b>' + esc(C.tglPendek(b.rencana_tgl)) + '</b>' + (b.rencana_ket ? ' (' + esc(b.rencana_ket) + ')' : '') + '</span>';
+      return '<li class="pk-b"><b>' + esc(b.nama) + '</b><small class="tt-sm">' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><span>' + baris.join('<br>') + '</span>' + sisa + '</li>';
+    }).join('') + '</ul>';
+  }
   function kartuPo(po) {
-    const st = C.STATUS[po.status] || { toko: po.status }, tot = po.baris.reduce((s, b) => s + b.qty, 0), konf = po.baris.some(b => b.qty_konfirm != null) ? po.baris.reduce((s, b) => s + (b.qty_konfirm || 0), 0) : null;
+    const st = C.STATUS[po.status] || { toko: po.status }, tot = po.baris.reduce((s, b) => s + b.qty, 0), kirim = po.baris.reduce((s, b) => s + C.barisInfo(b).terkirim, 0);
     let aksi = '';
     if (po.status === 'dikonfirmasi' || po.status === 'tanggal_dipilih') {
       aksi = '<p class="fo-hint"><b>' + (po.status === 'dikonfirmasi' ? 'Pilih tanggal pengiriman' : 'Tanggal pengiriman Anda') + '</b></p><div class="st-seg pk-tgl" role="group" aria-label="Tanggal pengiriman">' +
         po.tanggal_opsi.map(t => '<button type="button" data-aksi="pilih" data-po="' + esc(po.no_po) + '" data-t="' + esc(t) + '" aria-pressed="' + (po.tanggal_pilih === t) + '">' + esc(C.tglPendek(t)) + '</button>').join('') + '</div>';
     }
-    if (po.status === 'diterima') aksi = '<button type="button" class="btn plain" data-aksi="batal" data-po="' + esc(po.no_po) + '">Batalkan PO</button>';
-    return '<details class="card pk-po"' + (po.status === 'dikonfirmasi' || po.status === 'diterima' ? ' open' : '') + '><summary><span class="pk-sum"><b>' + esc(po.no_po) + '</b><small>' + esc(C.jam(po.dibuat_pada)) + ' · ' + nf(tot) + ' karton' +
-      (konf != null && po.status !== 'batal' ? ' · dikonfirmasi ' + nf(konf) : '') + '</small></span><span class="tag ' + esc((st.pendek || [])[1] || '') + '">' + esc((st.pendek || [po.status])[0]) + '</span></summary><p class="fo-hint pk-st pk-' + esc(po.status) + '">' + esc(st.toko) + (po.status === 'tanggal_dipilih' ? ': ' + esc(C.tglPendek(po.tanggal_pilih)) : '') +
-      (po.status === 'dikirim' && po.dikirim_pada ? ' pada ' + esc(C.jam(po.dikirim_pada)) : '') + (po.status === 'batal' && po.alasan_batal ? '. ' + esc(po.alasan_batal) : '') + '</p>' +
-      (po.status === 'dikonfirmasi' && konf != null && konf < tot ? '<p class="fo-hint tt-warn">Sebagian barang dikonfirmasi lebih sedikit dari pesanan. Lihat kolom Dikonfirmasi.</p>' : '') +
-      aksi + tabelBaris(po.baris, po.status !== 'diterima' && po.status !== 'batal') + '</details>';
+    if (po.status === 'diterima') aksi = '<p class="fo-hint">Setelah tim Unilever mengonfirmasi, tombol pilih tanggal pengiriman muncul di sini.</p><button type="button" class="btn plain" data-aksi="batal" data-po="' + esc(po.no_po) + '">Batalkan PO</button>';
+    const buka = ['dikonfirmasi', 'diterima', 'sebagian', 'tanggal_dipilih'].indexOf(po.status) >= 0;
+    return '<details class="card pk-po"' + (buka ? ' open' : '') + '><summary><span class="pk-sum"><b>' + esc(po.no_po) + '</b><small>' + esc(C.jam(po.dibuat_pada)) + ' · ' + nf(tot) + ' karton' +
+      (kirim ? ' · terkirim ' + nf(kirim) : '') + '</small></span><span class="tag ' + esc((st.pendek || [])[1] || '') + '">' + esc((st.pendek || [po.status])[0]) + '</span></summary><p class="fo-hint pk-st pk-' + esc(po.status) + '">' + esc(st.toko) +
+      (po.status === 'tanggal_dipilih' ? ': ' + esc(C.tglPendek(po.tanggal_pilih)) : '') + (po.status === 'batal' && po.alasan_batal ? '. ' + esc(po.alasan_batal) : '') + '</p>' + aksi + barisPo(po) + '</details>';
   }
   function panelPo() {
     const l = D.po;
@@ -94,7 +108,7 @@
   function render() {
     if (!D) return;
     $('pkInfo').innerHTML = '<h1 class="tg-h">PO ' + esc(D.pembeli.nama) + '</h1><p class="fo-hint">Unggah PO dan lihat statusnya. Pengiriman Senin, Rabu, atau Jumat.</p>' +
-      '<div class="st-seg pk-tab" role="group" aria-label="Bagian"><button type="button" data-tab="unggah" aria-pressed="' + (S.tab === 'unggah') + '">Unggah PO</button><button type="button" data-tab="po" aria-pressed="' + (S.tab === 'po') + '">PO saya (' + D.po.length + ')</button></div>';
+      '<div class="st-seg pk-tab" role="group" aria-label="Bagian"><button type="button" data-tab="unggah" aria-pressed="' + (S.tab === 'unggah') + '">Unggah PO</button><button type="button" data-tab="po" aria-pressed="' + (S.tab === 'po') + '">PO saya (' + D.po.length + ')</button></div><p class="fo-hint pk-ref"><button type="button" class="linkbtn" data-aksi="muat">Muat ulang</button> Status diperbarui otomatis tiap satu menit.</p>';
     $('pkIsi').innerHTML = S.tab === 'unggah' ? panelUnggah() : panelPo();
   }
   async function muat(diam) {
@@ -108,7 +122,8 @@
     const b = e.target.closest('[data-tab],[data-aksi]'); if (!b) return;
     if (b.dataset.tab) { S.tab = b.dataset.tab; S.hasil = b.dataset.tab === 'po' ? null : S.hasil; render(); return; }
     const a = b.dataset.aksi;
-    if (a === 'lagi') { S.hasil = null; S.pratinjau = null; render(); }
+    if (a === 'muat') { await muat(true); }
+    else if (a === 'lagi') { S.hasil = null; S.pratinjau = null; render(); }
     else if (a === 'kirim') kirimPo();
     else if (a === 'pilih') { b.disabled = true; try { const r = await panggil({ action: 'potokoPilih', no_po: b.dataset.po, tanggal: b.dataset.t }); if (r.error) alertInline(r.message); await muat(true); } catch (er) { alertInline('Tidak bisa terhubung. Coba lagi.'); } render(); }
     else if (a === 'batal') {
@@ -119,5 +134,6 @@
   function alertInline(msg) { const el = $('pkInfo'); const p = document.createElement('p'); p.className = 'fo-hint tt-warn'; p.setAttribute('role', 'alert'); p.textContent = msg; el.appendChild(p); setTimeout(() => p.remove(), 6000); }
   document.addEventListener('change', e => { if (e.target.id === 'pkFile' && e.target.files[0]) pilihFile(e.target.files[0]); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && D) muat(true); });
+  setInterval(() => { if (!document.hidden && D && !S.kirim && S.tab === 'po') muat(true); }, 60000);
   if (!TOKEN || !FOTO_URL()) gagal(!TOKEN ? 'Link ini tidak lengkap. Minta link baru ke tim Unilever.' : 'Halaman ini belum diaktifkan.'); else muat(false);
 })();

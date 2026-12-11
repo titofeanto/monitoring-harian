@@ -44,36 +44,77 @@
     if (DATA.bolehLink) h += '<details class="how"><summary>Tambah pembeli</summary><div class="pm-baru"><label class="pm-lbl" for="pmId">Kode pembeli (huruf atau angka, mis. TMJS)<input class="pm-cat" id="pmId" maxlength="10" autocomplete="off" autocapitalize="characters"></label><label class="pm-lbl" for="pmNama">Nama pembeli<input class="pm-cat" id="pmNama" maxlength="80" autocomplete="off"></label><button type="button" class="btn main" data-a="pembeli">Simpan pembeli</button></div></details>';
     $('pmPembeli').innerHTML = h;
   }
+  const tglInput = (id, v) => '<input type="date" class="pm-tgl" id="' + id + '" value="' + esc(v || '') + '">';
+  const hargaMap = () => { const m = {}; (DATA.produk || []).forEach(r => { if (r[4]) m[r[0]] = r[4]; }); return m; };
+  const nilaiFn = () => C.nilaiKarton(null, hargaMap());
+  const rp = n => 'Rp ' + Math.round(+n || 0).toLocaleString('id-ID');
+  /** Info stok dan intransit satu barang untuk membantu menentukan estimasi. */
+  function infoSku(b, a) {
+    const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, it = sku ? C.intransitDekat(DATA.intransit, sku, DATA.hariIni) : null;
+    return it ? 'Intransit ' + nf(it.total) + ' karton, terdekat ' + nf(it.qty) + ' ETA ' + C.tglPendek(it.eta) + (it.lewat ? ' (lewat, cek shipment)' : '') + ' · shipment ' + it.shipment : (sku ? 'Tidak ada intransit' : 'Barcode belum dipetakan');
+  }
   function kartu(po) {
     const st = C.STATUS[po.status] || { tim: [po.status, ''] }, a = ALOK[po.no_po] || { baris: {}, qty: 0, alok: 0, sl: null }, tot = C.total(po), pb = DATA.pembeli.find(p => p.pembeli_id === po.pembeli_id);
-    const edit = po.status === 'diterima' || po.status === 'dikonfirmasi';
-    const peta = C.peta(DATA.produk);
+    const confirm = po.status === 'diterima' || po.status === 'dikonfirmasi', jalan = po.status === 'dikonfirmasi' || po.status === 'tanggal_dipilih' || po.status === 'sebagian';
+    const kirimTot = po.baris.reduce((s, b) => s + C.barisInfo(b).terkirim, 0);
     const baris = po.baris.map(b => {
-      const x = a.baris[b.no] || { alok: 0, status: 'kosong' }, saran = b.qty_konfirm != null ? b.qty_konfirm : x.alok;
+      const x = a.baris[b.no] || { alok: 0, status: 'kosong' }, i = C.barisInfo(b), saran = b.qty_konfirm != null ? b.qty_konfirm : x.alok;
       const lbl = { lengkap: 'Stok cukup', sebagian: 'Stok kurang', kosong: 'Stok kosong', tanpa_sku: 'Barcode belum dipetakan' }[x.status];
-      return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span></small></div><div class="pm-bq">' +
-        (edit ? '<label class="pm-ql"><span>Konfirmasi</span><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"></label>' : '<span class="pm-ql"><span>Konfirmasi</span><b>' + (b.qty_konfirm == null ? '–' : nf(b.qty_konfirm)) + '</b></span>') + '</div></li>';
+      const kir = b.kirim && b.kirim.length ? '<small>Terkirim ' + nf(i.terkirim) + ': ' + b.kirim.map(k => nf(k.qty) + ' pada ' + esc(C.tglPendek(k.tanggal))).join(', ') + '</small>' : '';
+      const sisa = jalan && i.sisa > 0 && !b.tutup ? '<small class="pm-sisa">Sisa ' + nf(i.sisa) + ' karton' + (b.rencana_tgl ? ', estimasi ' + esc(C.tglPendek(b.rencana_tgl)) : ', belum ada estimasi') + '</small>' : b.tutup ? '<small class="pm-sisa tutup">Ditutup, tidak dipenuhi' + (i.sisa ? ' (' + nf(i.sisa) + ')' : '') + ': ' + esc(b.alasan_tutup || '-') + '</small>' : '';
+      return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton' + (po.status === 'diterima' ? ' · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span>' : (b.qty_konfirm != null ? ' · dikonfirmasi ' + nf(b.qty_konfirm) : '')) + '</small>' + kir + sisa + '</div><div class="pm-bq">' +
+        (confirm ? '<label class="pm-ql"><span>Konfirmasi</span><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"></label>' : '') + '</div></li>';
     }).join('');
     let aksi = '';
-    if (edit) aksi += '<label class="pm-lbl" for="pmCat-' + esc(po.no_po) + '">Catatan untuk tim (internal)<input class="pm-cat" id="pmCat-' + esc(po.no_po) + '" maxlength="200" value="' + esc(po.catatan_tim || '') + '"></label><button type="button" class="btn main" data-a="konfirmasi" data-po="' + esc(po.no_po) + '">' + (po.status === 'diterima' ? 'Konfirmasi dan tawarkan tanggal' : 'Simpan konfirmasi baru') + '</button> ';
-    if (po.status === 'tanggal_dipilih') aksi += '<button type="button" class="btn main" data-a="kirim" data-po="' + esc(po.no_po) + '">Tandai sudah dikirim</button> ';
-    if (po.status !== 'dikirim' && po.status !== 'batal') aksi += '<div class="pm-batal"><input id="pmAl-' + esc(po.no_po) + '" maxlength="160" placeholder="Alasan batal (dilihat pembeli)" aria-label="Alasan batal"><button type="button" class="btn plain" data-a="batal" data-po="' + esc(po.no_po) + '">Batalkan PO</button></div>';
+    if (confirm) aksi += '<label class="pm-lbl" for="pmCat-' + esc(po.no_po) + '">Catatan untuk tim (internal)<input class="pm-cat" id="pmCat-' + esc(po.no_po) + '" maxlength="200" value="' + esc(po.catatan_tim || '') + '"></label><button type="button" class="btn main" data-a="konfirmasi" data-po="' + esc(po.no_po) + '">' + (po.status === 'diterima' ? 'Konfirmasi dan tawarkan tanggal' : 'Simpan konfirmasi baru') + '</button> ';
+    if (jalan) {
+      const awal = !kirimTot, bisa = po.baris.filter(b => C.barisInfo(b).sisa > 0 && !b.tutup);
+      if (bisa.length) {
+        aksi += '<div class="pm-sec"><h3>Catat pengiriman</h3><p class="fo-hint">Isi tanggal dan berapa karton yang benar-benar dikirim. Boleh dicatat beberapa kali untuk PO yang sama.</p><label class="pm-lbl" for="pmKt-' + esc(po.no_po) + '">Tanggal kirim' + tglInput('pmKt-' + esc(po.no_po), po.tanggal_pilih || DATA.hariIni) + '</label><ul class="pm-bl">' + bisa.map(b => {
+          const i = C.barisInfo(b), def = awal ? Math.min(i.sisa, b.qty_konfirm == null ? 0 : b.qty_konfirm) : 0;
+          return '<li class="pm-b"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>Sisa ' + nf(i.sisa) + ' karton</small></div><label class="pm-ql"><span>Kirim</span><input type="number" min="0" max="' + i.sisa + '" step="1" inputmode="numeric" class="pm-k" data-no="' + b.no + '" value="' + def + '" aria-label="Qty dikirim ' + esc(b.nama) + '"></label></li>';
+        }).join('') + '</ul><button type="button" class="btn main" data-a="kirimcatat" data-po="' + esc(po.no_po) + '">Simpan pengiriman</button></div>';
+        aksi += '<div class="pm-sec"><h3>Rencana sisa</h3><p class="fo-hint">Untuk barang yang belum terkirim penuh: isi estimasi tanggal pemenuhan (pembeli ikut melihat), atau tutup sebagai tidak dipenuhi (masuk rekap loss).</p><ul class="pm-bl">' + bisa.map(b => {
+          const i = C.barisInfo(b), it = (C.peta(DATA.produk)[b.barcode] || {}).sku ? C.intransitDekat(DATA.intransit, C.peta(DATA.produk)[b.barcode].sku, DATA.hariIni) : null, tg = b.rencana_tgl || (it && !it.lewat ? it.eta : '');
+          return '<li class="pm-b pm-rn" data-no="' + b.no + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>Sisa ' + nf(i.sisa) + ' karton · ' + esc(infoSku(b)) + '</small>' +
+            '<label class="pm-lbl">Estimasi dipenuhi' + tglInput('', tg).replace('class="pm-tgl"', 'class="pm-tgl pm-rt"') + '</label><label class="pm-lbl">Keterangan (dilihat pembeli)<input class="pm-cat pm-rk" maxlength="80" value="' + esc(b.rencana_ket || '') + '"></label>' +
+            '<label class="pm-cek"><input type="checkbox" class="pm-tt"> Tidak dipenuhi (tutup sisa ini)</label><input class="pm-cat pm-ra" maxlength="80" placeholder="Alasan tidak dipenuhi (dilihat pembeli)"></div></li>';
+        }).join('') + '</ul><button type="button" class="btn main" data-a="rencana" data-po="' + esc(po.no_po) + '">Simpan rencana sisa</button></div>';
+      }
+    }
+    if (po.status !== 'selesai' && po.status !== 'batal' && po.status !== 'sebagian') aksi += '<div class="pm-batal"><input id="pmAl-' + esc(po.no_po) + '" maxlength="160" placeholder="Alasan batal (dilihat pembeli)" aria-label="Alasan batal"><button type="button" class="btn plain" data-a="batal" data-po="' + esc(po.no_po) + '">Batalkan PO</button></div>';
     const tgl = po.status === 'dikonfirmasi' ? 'Pilihan tanggal untuk pembeli: ' + po.tanggal_opsi.map(C.tglPendek).join(', ') : po.status === 'tanggal_dipilih' ? 'Pembeli memilih ' + C.tglPendek(po.tanggal_pilih) : po.status === 'batal' ? 'Alasan: ' + (po.alasan_batal || '-') : '';
     return '<details class="card pm-po" data-po="' + esc(po.no_po) + '"' + (S.buka[po.no_po] !== undefined ? (S.buka[po.no_po] ? ' open' : '') : (po.status === 'diterima' ? ' open' : '')) + '><summary><span class="pm-sum"><b>' + esc(po.no_po) + '</b><small>' + esc(pb ? pb.nama : po.pembeli_id) + ' · ' + esc(C.jam(po.dibuat_pada)) + ' · ' + nf(tot) + ' karton' +
-      (po.status === 'diterima' && a.sl != null ? ' · stok cukup ' + Math.round(a.sl * 100) + '%' : '') + '</small></span><span class="tag ' + esc(st.tim[1]) + '">' + esc(st.tim[0]) + '</span></summary>' +
-      (po.catatan_pembeli ? '<p class="fo-hint">Catatan pembeli: ' + esc(po.catatan_pembeli) + '</p>' : '') + (tgl ? '<p class="fo-hint">' + esc(tgl) + '</p>' : '') +
-      '<ul class="pm-bl">' + baris + '</ul>' + aksi + '</details>';
+      (kirimTot ? ' · terkirim ' + nf(kirimTot) : '') + (po.status === 'diterima' && a.sl != null ? ' · stok cukup ' + Math.round(a.sl * 100) + '%' : '') + '</small></span><span class="tag ' + esc(st.tim[1]) + '">' + esc(st.tim[0]) + '</span></summary>' +
+      (po.catatan_pembeli ? '<p class="fo-hint">Catatan pembeli: ' + esc(po.catatan_pembeli) + '</p>' : '') + (tgl ? '<p class="fo-hint">' + esc(tgl) + '</p>' : '') + '<ul class="pm-bl">' + baris + '</ul>' + aksi + '</details>';
+  }
+  function renderLoss() {
+    const r = C.rekapLoss(DATA.po, nilaiFn()), t = r.total, pc = x => x == null ? '–' : Math.round(x * 100) + '%';
+    if (!t.pesan) return '<section class="card"><div class="empty">Belum ada PO yang bisa direkap.</div></section>';
+    const kpi = (l, v, sub) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>';
+    let h = '<section class="card"><div class="st-h"><div><h2>Rekap loss</h2><p>Loss = barang yang tidak jadi dikirim ke pembeli (ditutup tim, atau PO dibatalkan tim). PO yang dibatalkan pembeli tidak dihitung.</p></div></div><div class="kpis">' +
+      kpi('Fill rate', pc(r.fillRate), nf(t.terkirim) + ' dari ' + nf(t.pesan) + ' karton terkirim') + kpi('Service level', pc(r.sl), 'terkirim / yang sudah selesai diurus') + kpi('Loss', nf(t.loss) + ' karton', t.nilaiLoss ? 'perkiraan ' + rp(t.nilaiLoss) + ' tanpa PPN' : 'nilai belum ada harga') + kpi('Masih terbuka', nf(t.open) + ' karton', nf(t.tanpaRencana) + ' belum punya estimasi') + '</div></section>';
+    if (t.tanpaRencana) h += '<div class="banner" role="status">' + nf(t.tanpaRencana) + ' karton sisa belum punya estimasi tanggal. Isi Rencana sisa di PO terkait supaya pembeli tahu kapan dipenuhi, atau tutup bila memang tidak bisa.</div>';
+    h += '<section class="card"><div class="st-h"><div><h2>Barang dengan loss dan sisa terbesar</h2><p>Dahulukan yang punya intransit; yang tanpa intransit perlu PO tambahan atau Barkos.</p></div></div><ul class="pm-bl">' + r.barang.slice(0, 20).map(x => {
+      const sku = (C.peta(DATA.produk)[x.barcode] || {}).sku, it = sku ? C.intransitDekat(DATA.intransit, sku, DATA.hariIni) : null;
+      return '<li class="pm-b"><div class="pm-bn"><b>' + esc(x.nama) + '</b><small>' + esc(x.barcode) + '</small><small>Loss ' + nf(x.loss) + ' · terbuka ' + nf(x.open) + ' · dipesan ' + nf(x.pesan) + ' · terkirim ' + nf(x.terkirim) + '</small><small>' + esc(it ? 'Intransit ' + nf(it.total) + ' karton, terdekat ETA ' + C.tglPendek(it.eta) : sku ? 'Tidak ada intransit' : 'Barcode belum dipetakan') + '</small></div></li>';
+    }).join('') + '</ul></section>';
+    h += '<section class="card"><div class="st-h"><div><h2>Per bulan</h2></div></div><div class="scroll"><table><thead><tr><th>Bulan</th><th class="n">PO</th><th class="n">Pesan</th><th class="n">Terkirim</th><th class="n">Loss</th><th class="n">Terbuka</th></tr></thead><tbody>' +
+      r.bulan.map(b => '<tr><td>' + esc(b.bulan) + '</td><td class="n">' + b.po + '</td><td class="n">' + nf(b.pesan) + '</td><td class="n">' + nf(b.terkirim) + '</td><td class="n">' + nf(b.loss) + '</td><td class="n">' + nf(b.open) + '</td></tr>').join('') + '</tbody></table></div></section>';
+    if (r.alasan.length) h += '<section class="card"><div class="st-h"><div><h2>Alasan loss</h2></div></div><ul class="fo-list">' + r.alasan.map(x => '<li class="pm-pb"><div class="fo-n"><b>' + esc(x.alasan) + '</b><small>' + nf(x.qty) + ' karton</small></div></li>').join('') + '</ul></section>';
+    return h;
   }
   function renderList() {
-    const l = DATA.po.filter(p => S.f === 'semua' || (p.status !== 'dikirim' && p.status !== 'batal'));
-    const urut = { diterima: 0, tanggal_dipilih: 1, dikonfirmasi: 2, dikirim: 3, batal: 4 };
+    if (S.f === 'loss') { $('pmList').innerHTML = renderLoss(); return; }
+    const l = DATA.po.filter(p => S.f === 'semua' || (p.status !== 'selesai' && p.status !== 'dikirim' && p.status !== 'batal'));
+    const urut = { diterima: 0, sebagian: 1, tanggal_dipilih: 2, dikonfirmasi: 3, selesai: 4, dikirim: 4, batal: 5 };
     l.sort((x, y) => (urut[x.status] - urut[y.status]) || (x.dibuat_pada < y.dibuat_pada ? 1 : -1));
     $('pmList').innerHTML = l.length ? l.map(kartu).join('') : '<section class="card"><div class="empty">' + (S.f === 'aktif' ? 'Tidak ada PO yang perlu diurus.' : 'Belum ada PO.') + '</div></section>';
   }
   function render() {
     ALOK = C.alokasi(DATA.po, C.stokMap(DATA.stok), C.peta(DATA.produk));
     $('pmDt').textContent = DATA.dt.nama;
-    $('pmStokInfo').textContent = DATA.tglStok ? 'Stok DT per ' + C.tglPendek(DATA.tglStok) + '. PO yang masuk lebih dulu mendapat stok lebih dulu; PO yang sudah dikonfirmasi menahan stoknya.' : 'Stok DT belum ada. Kolom Stok DT akan kosong.';
+    $('pmStokInfo').textContent = DATA.tglStok ? 'Stok DT per ' + C.tglPendek(DATA.tglStok) + '. PO yang masuk lebih dulu mendapat stok lebih dulu; PO yang sudah dikonfirmasi menahan stoknya.' : 'Stok DT belum ada. Kolom stok akan kosong.';
     document.querySelectorAll('#pmSeg [data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === S.f)));
     renderPembeli(); renderList();
   }
@@ -136,8 +177,13 @@
     if (a === 'konfirmasi') {
       const baris = [...card.querySelectorAll('.pm-q')].map(i => ({ no: +i.dataset.no, qty_konfirm: i.value === '' ? NaN : +i.value }));
       aksi(b, { action: 'potmKonfirmasi', no_po: no, baris: baris, catatan_tim: ($('pmCat-' + no) || {}).value || '' }, 'PO dikonfirmasi. Pembeli bisa memilih tanggal kirim.');
-    } else if (a === 'kirim') aksi(b, { action: 'potmKirim', no_po: no }, 'PO ditandai dikirim.');
-    else if (a === 'batal') {
+    } else if (a === 'kirimcatat') {
+      const baris = [...card.querySelectorAll('.pm-k')].map(i => ({ no: +i.dataset.no, qty: i.value === '' ? 0 : +i.value }));
+      aksi(b, { action: 'potmKirimCatat', no_po: no, tanggal: ($('pmKt-' + no) || {}).value || '', baris: baris }, 'Pengiriman dicatat. Pembeli ikut melihatnya.');
+    } else if (a === 'rencana') {
+      const baris = [...card.querySelectorAll('.pm-rn')].map(li => ({ no: +li.dataset.no, rencana_tgl: li.querySelector('.pm-rt').value, rencana_ket: li.querySelector('.pm-rk').value, tutup: li.querySelector('.pm-tt').checked, alasan_tutup: li.querySelector('.pm-ra').value }));
+      aksi(b, { action: 'potmRencana', no_po: no, baris: baris }, 'Rencana sisa disimpan. Pembeli ikut melihatnya.');
+    } else if (a === 'batal') {
       const al = ($('pmAl-' + no) || {}).value || '';
       if (!al.trim()) { toast('Tulis alasan batal dulu.'); return; }
       if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Ketuk lagi untuk membatalkan'; return; }
