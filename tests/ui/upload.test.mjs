@@ -26,7 +26,7 @@ const DATA = {
 const STATUS = k => ({ expected: '2026-12-01', global: k === 'D01' ? [{ level: 'red', text: 'CONFIG periode masih Nov 2026' }] : [], boxes: [box('DMS_EXTRACT', k === 'D01' ? 'amber' : 'green', k === 'D01' ? 'data baru s.d. 29 Nov 2026' : 'Sudah update', true), box('TARGET', 'green', 'ada'), box('DSR', 'green', 'Terisi (3 baris)')] });
 const stub = after => `<script>window.__errs=[];window.addEventListener('error',e=>__errs.push(e.message));window.addEventListener('unhandledrejection',e=>__errs.push('p:'+(e.reason&&e.reason.message)));window.__calls=[];
 const __D=${JSON.stringify(DATA)},__ST=${STATUS.toString()};function box(key,level,text,bk){return{key,level,text,hasBackup:!!bk,backupRows:9}}
-const __RET={buatKodeSales:a=>({ok:true,kode:'KODEUJI'+a[1],nama:a[1]==='22'?'Sales B':'Sales A',dt:'Timika'}),matikanKodeSales:()=>({ok:true,n:1}),simpanPasangan:a=>({ok:true,nilai:a[1],dt:'Timika'}),saveJualSku:a=>({rows:a[0].length,dropped:2,dts:{Sorong:a[0].length}}),saveStokGudang:a=>({dt:'Sorong',rows:a[2].length}),saveHargaPL:a=>({rows:a[0].length,naik:3}),saveSkuFlag:a=>({flag:a[0],rows:a[1].length}),saveKehadiran:a=>({rows:a[0].length,dropped:0,dts:['Timika 5'],dari:'2026-10-01',sampai:'2026-10-03',baru:1}),processUpload:a=>{if(a[0]==='D02')throw new Error('Exception: File ini untuk DT lain');return{rowsWritten:1234,info:'Data s.d. 1 Des 2026',cacheCleared:true,warnings:['Jumlah baris TURUN DRASTIS'],snapshot:null}}};
+const __RET={buatKodeSales:a=>({ok:true,kode:'KODEUJI'+a[1]+(a[2]||''),nama:a[1]==='22'?'Sales B':'Sales A',dt:'Timika'}),matikanKodeSales:()=>({ok:true,n:1}),simpanPasangan:a=>({ok:true,nilai:a[1],dt:'Timika'}),saveJualSku:a=>({rows:a[0].length,dropped:2,dts:{Sorong:a[0].length}}),saveStokGudang:a=>({dt:'Sorong',rows:a[2].length}),saveHargaPL:a=>({rows:a[0].length,naik:3}),saveSkuFlag:a=>({flag:a[0],rows:a[1].length}),saveKehadiran:a=>({rows:a[0].length,dropped:0,dts:['Timika 5'],dari:'2026-10-01',sampai:'2026-10-03',baru:1}),processUpload:a=>{if(a[0]==='D02')throw new Error('Exception: File ini untuk DT lain');return{rowsWritten:1234,info:'Data s.d. 1 Des 2026',cacheCleared:true,warnings:['Jumlah baris TURUN DRASTIS'],snapshot:null}}};
 const __mk=(ok,no)=>new Proxy({},{get:(t,p)=>p==='withSuccessHandler'?f=>__mk(f,no):p==='withFailureHandler'?f=>__mk(ok,f):(...a)=>{__calls.push(p+':'+JSON.stringify(a).slice(0,160));setTimeout(()=>{try{ok(p==="getStatus"?__ST(a[0]):__RET[p]?__RET[p](a):__D[p])}catch(e){no(e)}},20)}});
 window.google={script:{run:__mk(()=>{},()=>{})}};
 window.addEventListener('load',()=>setTimeout(async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms*4)),$=s=>document.querySelector(s);const real=ms=>{const t=Date.now();return new Promise(r=>{(function f(){Date.now()-t>=ms?r():setTimeout(f,20)})()})};const until=async s=>{for(let i=0;i<400&&!$(s);i++)await new Promise(r=>setTimeout(r,50))};
@@ -107,11 +107,12 @@ test('Code.gs tool upload: trend kuning bila closing bulan lalu belum masuk', ()
 
 test('akun salesman: buat kode tampil sekali, matikan butuh dua ketukan, pasangan disimpan', { skip }, async () => {
   const r = await run(8897, `$('[data-mode="semua"]').click(); $('[data-open="SAL"]').click(); await wait(100);
-    $('[data-sal="buat"][data-k="22"]').click(); await wait(300);
+    $('#ks-0-22').value='sagu-sales-22'; $('[data-sal="buat"][data-k="22"]').click(); await wait(300); __calls.push('HASIL:'+$('#res-SAL').textContent);
     const m=$('[data-sal="mati"][data-k="21"]'); m.click(); __calls.push('SATU:'+__calls.filter(c=>c.startsWith('matikanKodeSales')).length); $('[data-sal="mati"][data-k="21"]').click(); await wait(300);
     $('#pas-0').value='21-22'; $('[data-sal="pas"]').click(); await wait(300);`);
   assert.deepEqual(r.errs, []);
-  assert.ok(r.calls.some(c => c.startsWith('buatKodeSales:["D01","22"]')));
+  assert.ok(r.calls.some(c => c.startsWith('buatKodeSales:["D01","22","sagu-sales-22"]')), 'kode sendiri ikut dikirim');
+  assert.ok(r.calls.some(c => /^HASIL:.*KODEUJI22sagu-sales-22.*tidak bisa ditampilkan lagi/.test(c)), 'kode tampil setelah dibuat');
   assert.ok(r.calls.includes('SATU:0'), 'matikan pertama hanya minta konfirmasi');
   assert.ok(r.calls.some(c => c.startsWith('matikanKodeSales:["D01","21"]')));
   assert.ok(r.calls.some(c => c.startsWith('simpanPasangan:["D01","21-22"]')));

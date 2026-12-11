@@ -1563,11 +1563,27 @@ function adaptSkuKpi_(rows) {
 // ====================== AKUN SALESMAN (halaman Kunjungan Toko) ======================
 // Baris DAFTAR_DT peran sales: server utama hanya mengirim data salesman itu (respondSales_ di google-apps-script/Code.gs).
 // Kode dibuat acak di sini dan hanya dikembalikan sekali ke pemilik di halaman tool; tidak pernah dicatat di log.
-const KODE_HURUF_ = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-function kodeAcak_() {
+// Kode otomatis mudah diingat: dua kata pendek + empat angka, mis. "kopibatu-4827" (sekitar 650 juta kemungkinan; server juga
+// memperlambat dan mencatat percobaan kode salah). Kode buatan sendiri minimal 8 karakter, ada huruf dan angka.
+const KATA_KODE_ = ['kopi', 'batu', 'ikan', 'sagu', 'pala', 'padi', 'laut', 'bukit', 'angin', 'hujan', 'bulan', 'bintang', 'api', 'tanah', 'kayu', 'daun', 'madu', 'garam', 'jahe', 'kelapa', 'pisang', 'mangga', 'jeruk', 'tebu', 'rusa', 'burung', 'kuda', 'sapi', 'rajawali', 'kasuari', 'perahu', 'layar', 'pantai', 'karang', 'sungai', 'danau', 'rimba', 'lembah', 'puncak', 'fajar', 'senja', 'embun', 'petir', 'awan', 'pelangi', 'cahaya', 'bayang', 'gunung', 'pulau', 'tanjung', 'teluk', 'kebun', 'ladang', 'sawah', 'jagung', 'keladi', 'nanas', 'sirih', 'cengkeh', 'kemiri', 'vanili', 'kakao'];
+function angkaAcak_(n) {
   const b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now());
-  let s = ''; for (let i = 0; i < 12; i++) s += KODE_HURUF_[((b[i] % 256) + 256) % 256 % KODE_HURUF_.length];
-  return s;
+  let r = []; for (let i = 0; i < n; i++) r.push(((b[i] % 256) + 256) % 256);
+  return r;
+}
+function kodeAcak_() {
+  const r = angkaAcak_(8), d = angkaAcak_(4).map(x => x % 10).join('');
+  const k = i => KATA_KODE_[(r[i] * 256 + r[i + 1]) % KATA_KODE_.length];
+  return k(0) + k(2) + '-' + d;
+}
+/** Kode buatan pemilik: kosong = otomatis. Selain itu minimal 8 karakter, ada huruf dan angka, tanpa spasi. */
+function kodeSendiriValid_(v) {
+  const t = String(v === null || v === undefined ? '' : v).trim();
+  if (!t) return '';
+  if (t.length < 8) throw new Error('Kode minimal 8 karakter.');
+  if (t.length > 40 || /\s/.test(t)) throw new Error('Kode tidak boleh memakai spasi dan maksimal 40 karakter.');
+  if (!/[A-Za-z]/.test(t) || !/\d/.test(t)) throw new Error('Kode harus memuat huruf dan angka, misalnya sagu-resta-21.');
+  return t;
 }
 const kodeNumU_ = v => { const n = parseInt(String(v === null || v === undefined ? '' : v).trim(), 10); return isFinite(n) ? String(n) : ''; };
 /** Isi mentah DAFTAR_DT (termasuk baris nonaktif) + indeks kolom; kolom kode_dsr ditambahkan bila belum ada. */
@@ -1604,8 +1620,8 @@ function getSalesAkun() {
   return { level: n ? 'green' : 'amber', text: n ? n + ' akun salesman aktif' : 'Belum ada akun salesman', dts: out };
 }
 /** Buat (atau ganti) kode akses satu salesman. Baris lama salesman itu dimatikan. Balasan berisi kode, satu kali. */
-function buatKodeSales(dtKode, kodeDsr) {
-  const k = kodeNumU_(kodeDsr), dt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id && x.dt_kode === String(dtKode || '').trim())[0];
+function buatKodeSales(dtKode, kodeDsr, kodeSendiri) {
+  const sendiri = kodeSendiriValid_(kodeSendiri), k = kodeNumU_(kodeDsr), dt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id && x.dt_kode === String(dtKode || '').trim())[0];
   if (!dt) throw new Error('DT tidak ditemukan di DAFTAR_DT.');
   const d = dsrDt_(dt.sheet_id).filter(x => x.kode === k)[0];
   if (!d) throw new Error('Kode salesman ' + kodeDsr + ' tidak ada di tab DSR DT ini.');
@@ -1614,7 +1630,8 @@ function buatKodeSales(dtKode, kodeDsr) {
   try {
     const R = regMentah_(true), ada = {};
     R.v.slice(1).forEach(r => { ada[String(r[R.c('kode_akses')] || '').trim()] = true; });
-    let kode = kodeAcak_(); while (ada[kode]) kode = kodeAcak_();
+    if (sendiri && ada[sendiri]) throw new Error('Kode itu sudah dipakai akun lain. Pilih kode lain.');
+    let kode = sendiri || kodeAcak_(); while (!sendiri && ada[kode]) kode = kodeAcak_();
     R.v.slice(1).forEach((r, i) => {
       const peran = String(r[R.c('peran')] || '').trim().toLowerCase();
       if ((peran === 'sales' || peran === 'salesman') && String(r[R.c('dt_kode')]).trim() === dt.dt_kode && kodeNumU_(r[R.c('kode_dsr')]) === k) R.sh.getRange(i + 2, R.c('aktif') + 1).setValue(false);

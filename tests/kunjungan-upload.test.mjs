@@ -45,7 +45,7 @@ test('parseTrend (Index.html): trend per outlet memakai kode outlet utuh, SKU de
   assert.deepEqual(plain(p.subs.map(s => s.sub)), ['LOCAL MINIS BIG']);
 });
 
-test('akun salesman: pasangan divalidasi terhadap tab DSR, kode acak 12 huruf tanpa huruf mirip', () => {
+test('akun salesman: pasangan divalidasi terhadap tab DSR, kode otomatis mudah diingat, kode sendiri divalidasi', () => {
   assert.equal(gs.pasanganValid_(' 21 - 22 ,31:32', ['21', '22', '31', '32']), '21-22, 31-32');
   assert.equal(gs.pasanganValid_('', ['21']), '');
   assert.throws(() => gs.pasanganValid_('21', ['21']), /seperti 21-22/);
@@ -53,5 +53,11 @@ test('akun salesman: pasangan divalidasi terhadap tab DSR, kode acak 12 huruf ta
   assert.throws(() => gs.pasanganValid_('21-99', ['21', '22']), /tidak ada di tab DSR: 99/);
   let n = 0; gs.Utilities = { getUuid: () => 'u' + (++n), computeDigest: (_a, s) => [...Buffer.from(s.padEnd(32, 'x'))].map(b => b > 127 ? b - 256 : b), DigestAlgorithm: { SHA_256: 1 } };
   const k = gs.kodeAcak_();
-  assert.equal(k.length, 12); assert.match(k, /^[A-HJ-NP-Za-km-z2-9]+$/);
+  assert.match(k, /^[a-z]+-\d{4}$/, 'dua kata dan empat angka: ' + k);
+  assert.equal(gs.kodeSendiriValid_(''), '');
+  assert.equal(gs.kodeSendiriValid_(' sagu-resta-21 '), 'sagu-resta-21');
+  assert.throws(() => gs.kodeSendiriValid_('abc12'), /minimal 8/);
+  assert.throws(() => gs.kodeSendiriValid_('12345678'), /huruf dan angka/);
+  assert.throws(() => gs.kodeSendiriValid_('abcdefgh'), /huruf dan angka/);
+  assert.throws(() => gs.kodeSendiriValid_('sagu resta 21'), /spasi/);
 });
