@@ -55,11 +55,12 @@
   }
   /** Harga berlaku per karton (dengan PPN) dari HARGA_PL, per barcode. */
   const hargaPpn = bc => hargaMap()[bc] || 0;
-  const nilaiPo = po => po.baris.reduce((t, b) => t + b.qty * C.exPpn(hargaPpn(b.barcode)), 0);
+  const nilaiTeks = (q, h) => h ? rp((+q || 0) * h) : '–';
+  const nilaiPo = po => po.baris.reduce((t, b) => t + (b.qty_konfirm != null ? b.qty_konfirm : po.status === 'diterima' ? ((ALOK[po.no_po] || { baris: {} }).baris[b.no] || { alok: 0 }).alok : 0) * C.exPpn(hargaPpn(b.barcode)), 0);
   /** Harga, nilai, dan peluang intransit satu barang, dibaca seperti PO IDM: shipment mana, ETA kapan, apakah menutup kekurangan. */
   function skuDetail(b, kurang) {
     const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, h = C.exPpn(hargaPpn(b.barcode));
-    let o = '<small class="pm-hrg">' + (h ? 'Harga ' + rp(h) + '/karton tanpa PPN · nilai PO ' + rp(h * b.qty) + (kurang > 0 ? ' · nilai kurang ' + rp(h * kurang) : '') : 'Harga belum ada di daftar harga') + '</small>';
+    let o = '<small class="pm-hrg">' + (h ? 'Harga ' + rp(h) + '/karton tanpa PPN' : 'Harga belum ada di daftar harga') + '</small>';
     if (!sku) return o;
     const pl = C.peluangIntransit(DATA.intransit, sku, DATA.hariIni, kurang);
     if (!pl.list.length) return o + (kurang > 0 ? '<small class="pm-it0">Kurang ' + nf(kurang) + ' karton, tidak ada intransit: perlu PO tambahan atau Barkos.</small>' : '');
@@ -77,10 +78,10 @@
       const kir = b.kirim && b.kirim.length ? '<small>Terkirim ' + nf(i.terkirim) + ': ' + b.kirim.map(k => nf(k.qty) + ' pada ' + esc(C.tglPendek(k.tanggal))).join(', ') + '</small>' : '';
       const sisa = jalan && i.sisa > 0 && !b.tutup ? '<small class="pm-sisa">Sisa ' + nf(i.sisa) + ' karton' + (b.rencana_tgl ? ', estimasi ' + esc(C.tglPendek(b.rencana_tgl)) : ', belum ada estimasi') + '</small>' : b.tutup ? '<small class="pm-sisa tutup">Ditutup, tidak dipenuhi' + (i.sisa ? ' (' + nf(i.sisa) + ')' : '') + ': ' + esc(b.alasan_tutup || '-') + '</small>' : '';
       return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton' + (po.status === 'diterima' ? ' · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span>' : (b.qty_konfirm != null ? ' · dikonfirmasi ' + nf(b.qty_konfirm) : '')) + '</small>' + kir + sisa + detail + '</div><div class="pm-bq">' +
-        (confirm ? '<label class="pm-ql"><span>Konfirmasi</span><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"></label>' : '') + '</div></li>';
+        (confirm ? '<div class="pm-ql"><span>Konfirmasi</span><div class="pm-st2"><button type="button" class="pm-sb" data-a="kurang" aria-label="Kurangi ' + esc(b.nama) + '">−</button><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" data-h="' + C.exPpn(hargaPpn(b.barcode)) + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"><button type="button" class="pm-sb" data-a="tambah" aria-label="Tambah ' + esc(b.nama) + '">+</button></div><b class="pm-nl">' + nilaiTeks(saran, C.exPpn(hargaPpn(b.barcode))) + '</b></div>' : (b.qty_konfirm != null && C.exPpn(hargaPpn(b.barcode)) ? '<div class="pm-ql"><span>Nilai</span><b class="pm-nl">' + rp(b.qty_konfirm * C.exPpn(hargaPpn(b.barcode))) + '</b></div>' : '')) + '</div></li>';
     }).join('');
     let aksi = '';
-    if (confirm) aksi += '<label class="pm-lbl" for="pmCat-' + esc(po.no_po) + '">Catatan untuk tim (internal)<input class="pm-cat" id="pmCat-' + esc(po.no_po) + '" maxlength="200" value="' + esc(po.catatan_tim || '') + '"></label><button type="button" class="btn main" data-a="konfirmasi" data-po="' + esc(po.no_po) + '">' + (po.status === 'diterima' ? 'Konfirmasi dan tawarkan tanggal' : 'Simpan konfirmasi baru') + '</button> ';
+    if (confirm) aksi += '<p class="pm-tot">Nilai konfirmasi: <b class="pm-nt">' + rp(nilaiPo(po)) + '</b> <small>tanpa PPN, mengikuti jumlah konfirmasi</small></p><label class="pm-lbl" for="pmCat-' + esc(po.no_po) + '">Catatan untuk tim (internal)<input class="pm-cat" id="pmCat-' + esc(po.no_po) + '" maxlength="200" value="' + esc(po.catatan_tim || '') + '"></label><button type="button" class="btn main" data-a="konfirmasi" data-po="' + esc(po.no_po) + '">' + (po.status === 'diterima' ? 'Konfirmasi dan tawarkan tanggal' : 'Simpan konfirmasi baru') + '</button> ';
     if (jalan) {
       const awal = !kirimTot, bisa = po.baris.filter(b => C.barisInfo(b).sisa > 0 && !b.tutup);
       if (bisa.length) {
@@ -187,7 +188,15 @@
     else if (a === 'cabut') { if (!cabutSiap) { cabutSiap = true; b.textContent = 'Ketuk lagi untuk mencabut'; return; } cabutSiap = false; aksi(b, { action: 'potmLink', pembeli_id: id, cabut: true }, 'Link dicabut.'); }
     else if (a === 'pembeli') { if (!pembeliSiap) { pembeliSiap = true; b.textContent = 'Ketuk lagi: simpan untuk ' + DATA.dt.nama; return; } pembeliSiap = false; aksi(b, { action: 'potmPembeli', pembeli_id: ($('pmId').value || '').trim(), nama: ($('pmNama').value || '').trim() }, 'Pembeli disimpan.'); }
   });
+  function hitungNilai(po) {
+    let t = 0;
+    po.querySelectorAll('.pm-q').forEach(i => { const h = +i.dataset.h || 0, q = Math.max(0, Math.min(+i.max || 0, Math.floor(+i.value || 0))), o = i.closest('.pm-ql').querySelector('.pm-nl'); t += q * h; if (o) o.textContent = nilaiTeks(q, h); });
+    const nt = po.querySelector('.pm-nt'); if (nt) nt.textContent = rp(t);
+  }
+  $('pmList').addEventListener('input', e => { if (e.target.classList.contains('pm-q')) hitungNilai(e.target.closest('.pm-po')); });
   $('pmList').addEventListener('click', e => {
+    const sb = e.target.closest('.pm-sb');
+    if (sb) { const i = sb.parentNode.querySelector('.pm-q'), v = Math.floor(+i.value || 0) + (sb.dataset.a === 'tambah' ? 1 : -1); i.value = Math.max(0, Math.min(+i.max, v)); hitungNilai(i.closest('.pm-po')); return; }
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, no = b.dataset.po, card = b.closest('.pm-po');
     if (a === 'konfirmasi') {
       const baris = [...card.querySelectorAll('.pm-q')].map(i => ({ no: +i.dataset.no, qty_konfirm: i.value === '' ? NaN : +i.value }));
