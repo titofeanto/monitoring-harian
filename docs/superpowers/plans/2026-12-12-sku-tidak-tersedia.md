@@ -20,7 +20,7 @@
 
 ## Review Focus
 
-- Toko cabang (kode pusat + `-2` sampai `-8`) diaudit kelengkapan barangnya sendiri-sendiri, tapi penjualan dan salesmannya tercatat di kode pusat. Pencarian salesman, PJP, dan penjualan harus memakai kode induk (kode tanpa akhiran `-N`), sedangkan audit tetap memakai kode lengkap. Kode induk bisa tidak ada di daftar PS (HADI BOGA hanya punya cabang).
+- Toko cabang (kode pusat + `-2` sampai `-8`) diaudit kelengkapan barangnya sendiri-sendiri, tapi penjualan dan salesmannya tercatat di kode pusat. Pencarian salesman, PJP, dan penjualan harus memakai kode induk (kode tanpa akhiran `-N`), sedangkan audit tetap memakai kode lengkap. Kode induk bisa berada di DT lain dari cabangnya: HADI BOGA INDONESIA EXPRESS (cabang -2 sampai -7, DT 15168388) berinduk ke PT. HADI RETAIL INDONESIA (kode `941203002101269958`, DT 15168386), jadi pencarian induk tidak boleh dibatasi pada DT cabang.
 - Toko `BELUM AUDIT` tidak punya SKU: layar harus berkata "belum diaudit", jangan "semua SKU ada".
 - Data audit lebih tua dari seminggu: daftar SKU bisa sudah diperbaiki di toko. Tampilkan tanggal data di tiap daftar.
 - Baris `COTC` dan `NPD` untuk SKU yang sama di satu toko: jangan dihitung dua kali pada daftar gabungan.
@@ -43,6 +43,7 @@
 **Files:** Create `assets/ps-calc.js` (`MHPsCalc.indukOf`), Test `tests/ps-calc.test.mjs`.
 
 - [ ] Tes: `indukOf('941203001300865740-3') === '941203001300865740'`, kode tanpa akhiran tidak berubah, akhiran bukan angka (`-AB`) tidak dipotong.
+- [ ] Tes: cabang di DT 15168388 menemukan induknya di DT 15168386 (pencarian lintas DT, sintetis).
 - [ ] Dipakai oleh tahap 3 untuk mencari salesman dan PJP toko dari `GS_TOKO` / Outlet Master.
 
 ## Tahap 1: API membaca PS_SKU dan PS_KAT (selesai sebagian)
