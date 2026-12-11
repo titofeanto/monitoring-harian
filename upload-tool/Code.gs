@@ -1028,13 +1028,17 @@ function readGsScorecard_(ss) {
 function getGreatSalesStatus() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hist = readGsScorecard_(ss);
-  const today = todayIso_(), expected = expectedDate_(today, {});
+  const today = todayIso_();
   if (!hist.length) return { level: 'red', text: 'Belum pernah diupload', history: [] };
   const last = hist[hist.length - 1];
   const prev = hist.length > 1 ? hist[hist.length - 2] : null;
   const trend = prev && prev.rank !== null && last.rank !== null ? (last.rank < prev.rank ? ' (naik dari ' + prev.rank + ')' : last.rank > prev.rank ? ' (turun dari ' + prev.rank + ')' : ' (tetap)') : '';
   const base = 'Rank ' + last.rank + trend + ' · score ' + (last.score === null ? '-' : last.score.toFixed(2)) + ' · data ' + fmtDateID_(last.tanggal);
-  return { level: last.tanggal < expected ? 'amber' : 'green', text: (last.tanggal < expected ? 'Belum update hari ini. ' : '') + base, history: hist.slice(-14) };
+  // Scorecard nasional terbit sebulan sekali: hijau bila sudah ada data bulan ini (atau bulan lalu selama 5 hari pertama bulan).
+  const d0 = String(today).slice(0, 7), dm = +String(today).slice(8, 10);
+  const need = dm <= 5 ? (function (y, m) { return m === 1 ? (y - 1) + '-12' : y + '-' + ('0' + (m - 1)).slice(-2); })(+d0.slice(0, 4), +d0.slice(5, 7)) : d0;
+  const telat = String(last.tanggal).slice(0, 7) < need;
+  return { level: telat ? 'amber' : 'green', text: (telat ? 'Belum update bulan ini. ' : '') + base, history: hist.slice(-14) };
 }
 
 // ====================== PERFECT STORES (upload mingguan) ======================
