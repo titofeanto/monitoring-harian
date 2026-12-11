@@ -134,6 +134,29 @@
     });
   }
 
+  /**
+   * KPI Great Sales per salesman dari hasil hitung() atas toko kewajibannya (Outlet Master + extract), tanpa data HO:
+   * - FOP: toko yang order di minimal cfg.fop minggu berbeda bulan ini / semua toko.
+   * - Banded: toko yang punya daftar SKU Banded dan sudah membeli sedikitnya ambang (SPM 0,8; Minis 0,7) dari daftar itu / toko berdaftar.
+   * - Assortment: SKU berbeda bulan ini lawan target = rata-rata 3 bulan terakhir x (1 + growth), hanya toko yang punya pembanding.
+   * Perfect Store butuh status dari HO, tidak dihitung di sini.
+   */
+  function gsRingkas(list, cfg) {
+    const c = Object.assign({ fop: 3, bandedSpm: 0.8, bandedMinis: 0.7, growth: 0.15 }, cfg || {}), L = list || [];
+    const spm = x => /SPM|SUPERMARKET/i.test((x.sub || '') + ' ' + (x.ch || ''));
+    const fop = { n: L.length, weekly: L.filter(x => x.minggu >= c.fop).length };
+    const bs = L.filter(x => x.kpi && x.kpi.BANDED && x.kpi.BANDED.total > 0);
+    const banded = { n: bs.length, hit: bs.filter(x => Math.round(x.kpi.BANDED.ada.length / x.kpi.BANDED.total * 1000) / 1000 >= (spm(x) ? c.bandedSpm : c.bandedMinis)).length };
+    const at = L.filter(x => x.asrt && x.asrt.avg3 !== null && x.asrt.avg3 > 0);
+    const target = at.reduce((s, x) => s + x.asrt.avg3 * (1 + c.growth), 0), aktual = at.reduce((s, x) => s + x.asrt.now, 0);
+    const asrt = { tokoTarget: at.length, tokoNaik: at.filter(x => x.asrt.now >= x.asrt.avg3 * (1 + c.growth)).length, aktual: aktual, target: target, tanpaPembanding: L.length - at.length };
+    return {
+      fop: Object.assign(fop, { pct: fop.n ? fop.weekly / fop.n : null }),
+      banded: Object.assign(banded, { pct: banded.n ? banded.hit / banded.n : null }),
+      asrt: Object.assign(asrt, { pct: target > 0 ? aktual / target : null }),
+    };
+  }
+
   const URUT = { gagal: 0, kritis: 1, kejar: 2, aman: 3 };
   /** Toko yang perlu dihubungi minggu ini: belum belanja minggu ini, paling berisiko gagal target dulu, lalu yang paling lama tidak belanja. */
   function perluDihubungi(list) {
@@ -145,5 +168,5 @@
     return r;
   }
 
-  window.MHKunjCalc = { HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas };
+  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas };
 })();

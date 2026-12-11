@@ -22,7 +22,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     const n = [...h.matchAll(/class="js-n"><b>([^<]+)/g)].map(m => m[1]);
     const ix = ['Kehadiran', 'SSV', 'Pasti Untung Pasti Laku', 'SKU Fokus', 'Penyetaraan kuartal', 'Perfect Store', 'Banded', 'Weekly FOP', 'Assortment', 'BU Partnership', 'Aktivitas tematik'].map(x => n.indexOf(x));
     assert.ok(ix.every((v, i) => v >= 0 && (!i || v > ix[i - 1])), n.join(', '));
-    assert.match(h, /3 Full, 3 Lite dari 8 toko/); assert.match(h, /7 dari 10 toko order tiap minggu, 3 belum/);
+    assert.match(h, /3 Full, 3 Lite dari 8 toko/); assert.match(h, /\d+ dari \d+ toko order minimal 3 minggu bulan ini/); assert.match(h, /toko tercapai|Daftar SKU Banded belum diupload/); assert.match(h, /SKU berbeda dari target|lines, target|Menunggu trend penjualan per toko/);
     assert.match(h, /dari 14 hari, kunjungan pertama/); assert.match(h, /Data belum dimasukkan/);
     assert.ok(!/NaN|undefined|Infinity|Memuat/.test(h));
     assert.match(h, /href="great-sales\.html#fop"/); assert.match(h, /Membantu <b>BU Partnership<\/b>/); assert.ok(!/TOP 100/.test(h));

@@ -74,15 +74,19 @@
     h += '</div>';
     /* ---- Non Jasper ---- */
     const k = v.k, g = (id, f) => { const z = k && k[id]; return z && !z.tanpaData && isFinite(z.pct) && z.pct != null ? f(z) : null; };
+    /* FOP, Banded, Assortment dihitung dari extract harian + Outlet Master + daftar SKU + trend per toko (sesuai kewajiban salesman ini).
+       Perfect Store butuh status dari HO, jadi tetap dari data upload Perfect Store. */
+    const gs = window.MHKunjCalc && d.kunj && d.kunj.length ? window.MHKunjCalc.gsRingkas(d.kunj, model.gsCfg) : null, need = (model.gsCfg && model.gsCfg.fop) || 3;
+    const KOSONG = { fop: 'Belum ada toko atas nama salesman ini di Outlet Master', banded: 'Daftar SKU Banded belum diupload di tool upload', asrt: 'Menunggu trend penjualan per toko (3 bulan terakhir)', ps: 'Menunggu status Perfect Store dari HO (upload di tool, kotak Perfect Store)' };
     const NJ = [
-      ['ps', 'Perfect Store', z => z.full + ' Full, ' + z.lite + ' Lite dari ' + z.n + ' toko. AVA: Availability, Visibility, Activity'],
-      ['banded', 'Banded', z => z.hit + ' dari ' + z.n + ' toko tercapai'],
-      ['fop', 'Weekly FOP', z => z.weekly + ' dari ' + z.n + ' toko order tiap minggu' + (z.n > z.weekly ? ', ' + (z.n - z.weekly) + ' belum' : '')],
-      ['asrt', 'Assortment', z => nf.format(z.lines) + ' lines, target ' + nf.format(z.target)],
+      ['ps', 'Perfect Store', () => { const z = g('ps', y => y); return z ? { pct: z.pct, m: z.full + ' Full, ' + z.lite + ' Lite dari ' + z.n + ' toko. AVA: Availability, Visibility, Activity' } : null; }],
+      ['banded', 'Banded', () => { const z = gs && gs.banded; return z && z.n ? { pct: z.pct, m: z.hit + ' dari ' + z.n + ' toko tercapai, dari extract harian' } : g('banded', y => ({ pct: y.pct, m: y.hit + ' dari ' + y.n + ' toko tercapai' })); }],
+      ['fop', 'Weekly FOP', () => { const z = gs && gs.fop; return z && z.n ? { pct: z.pct, m: z.weekly + ' dari ' + z.n + ' toko order minimal ' + need + ' minggu bulan ini' + (z.n > z.weekly ? ', ' + (z.n - z.weekly) + ' belum' : '') } : g('fop', y => ({ pct: y.pct, m: y.weekly + ' dari ' + y.n + ' toko order tiap minggu' })); }],
+      ['asrt', 'Assortment', () => { const z = gs && gs.asrt; return z && z.tokoTarget ? { pct: z.pct, m: nf.format(z.aktual) + ' SKU berbeda dari target ' + nf.format(Math.round(z.target)) + ' (rata-rata 3 bulan + 15%), ' + z.tokoNaik + ' dari ' + z.tokoTarget + ' toko sudah naik' } : g('asrt', y => ({ pct: y.pct, m: nf.format(y.lines) + ' lines, target ' + nf.format(y.target) })); }],
     ];
     h += '<section class="card st-top"><div class="st-h"><h2>Great Sales</h2><p>Bukan Jasper, tetapi membuat Jasper lebih mudah</p></div><ul class="js-list">' + NJ.map(n => {
-      const z = g(n[0], y => y);
-      return baris({ n: n[1], m: z ? n[2](z) : st.rank === 'muat' ? '' : NIHIL, v: z ? p0(z.pct) : st.rank === 'muat' ? MUAT : '–', p: z ? z.pct : null, neg: z && z.pct < 0.7, mati: !z, a: U.jalur(n[0]), h: 'great-sales.html#' + n[0], hl: 'Buka ' + n[1] });
+      const z = n[2](), muat = st.rank === 'muat' && !gs;
+      return baris({ n: n[1], m: z ? z.m : muat ? '' : KOSONG[n[0]], v: z ? p0(z.pct) : muat ? MUAT : '–', p: z ? z.pct : null, neg: z && z.pct < 0.7, mati: !z, a: U.jalur(n[0]), h: 'great-sales.html#' + n[0], hl: 'Buka ' + n[1] });
     }).join('') +
       baris({ n: 'BU Partnership', m: 'Sewa pajangan (AOE) dan target OT', v: '–', mati: true, a: U.jalur('bup') + '. Dibantu <b>Perfect Store</b>. Data belum dimasukkan' }) +
       baris({ n: 'Aktivitas tematik', m: 'NPD Thematic ' + v.q.bigBets.ach + ' dari ' + v.q.bigBets.tot, v: v.q.bigBets.tot ? p0(v.q.bigBets.ach / v.q.bigBets.tot) : '–', p: v.q.bigBets.tot ? v.q.bigBets.ach / v.q.bigBets.tot : null, mati: !v.q.bigBets.tot, a: U.jalur('tema') }) + '</ul></section>';
@@ -94,7 +98,11 @@
     const { M, model, d } = x, v = hitung(x), rf = M.rpFull, L = ['*JASPER SAYA* ' + d.nama, 'Insentif sampai data ' + tglData(model) + ' ' + rf(v.c.total) + ', sisa ' + model.hkLeft + ' hari kerja', ''];
     if (v.langkah.length) { L.push('Kerjakan dulu:'); v.langkah.forEach((s, i) => L.push((i + 1) + '. ' + s.comp + ': ' + s.text + ' lagi ke ' + s.name + ' (+' + rf(s.gain) + ')')); L.push(''); }
     L.push('SSV ' + p0(v.c.ach.ss) + (v.hadir ? ', kehadiran ' + p0(v.hadir.pct) : ''));
-    if (v.k) [['fop', 'Weekly FOP'], ['banded', 'Banded'], ['asrt', 'Assortment'], ['ps', 'Perfect Store']].forEach(n => { const z = v.k[n[0]]; if (z && !z.tanpaData) L.push(n[1] + ' ' + p0(z.pct) + ', membantu ' + U.JALUR[n[0]][1]); });
+    const gs = window.MHKunjCalc && d.kunj && d.kunj.length ? window.MHKunjCalc.gsRingkas(d.kunj, model.gsCfg) : null;
+    [['fop', 'Weekly FOP', gs && gs.fop.n ? gs.fop.pct : null], ['banded', 'Banded', gs && gs.banded.n ? gs.banded.pct : null], ['asrt', 'Assortment', gs && gs.asrt.tokoTarget ? gs.asrt.pct : null], ['ps', 'Perfect Store', null]].forEach(n => {
+      const z = v.k && v.k[n[0]], pct = n[2] != null ? n[2] : (z && !z.tanpaData ? z.pct : null);
+      if (pct != null && isFinite(pct)) L.push(n[1] + ' ' + p0(pct) + ', membantu ' + U.JALUR[n[0]][1]);
+    });
     return L.join('\n');
   }
 

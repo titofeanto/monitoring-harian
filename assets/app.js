@@ -503,6 +503,7 @@ function buildModel(payload, now) {
     rules, hkTotal, hkRun, hkLeft: Math.max(0, hkTotal - hkRun),
     dt: { nama: str(cfg.dt_nama), kode: dtKode, ket: str(cfg.dt_ket) },
     periode, bulan: bulanOf(periode), tanggalData: str(cfg.tanggal_data), ngdmsTanggal: str(cfg.ngdms_tanggal_data),
+    gsCfg: { fop: num(cfg.fop_weekly) || 3, bandedSpm: num(cfg.banded_spm) || 0.8, bandedMinis: num(cfg.banded_minis) || 0.7, growth: str(cfg.asrt_growth) === '' ? 0.15 : num(cfg.asrt_growth) },
     sales: payload.sales ? str(payload.sales.kode) : '',
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,

@@ -110,3 +110,22 @@ test('SKU KPI per toko: sudah masuk bulan ini, kategori salesman saja', () => {
   assert.deepEqual(r.kpi.NPD.kurang.map(x => x.bp), ['B3'], 'qty 0 belum masuk');
   assert.equal(r.kpi.BANDED.total, 0);
 });
+
+test('KPI Great Sales per salesman dari data harian: FOP, Banded (ambang SPM 0,8, Minis 0,7), Assortment (rata-rata 3 bulan x 1,15)', () => {
+  const kpi = (tot, ada) => ({ BANDED: { total: tot, ada: Array.from({ length: ada }), kurang: [] } });
+  const t = (o) => Object.assign({ minggu: 0, sub: 'LOCAL MINIS BIG', ch: 'LOCAL MINIS', kpi: kpi(0, 0), asrt: { now: 0, avg3: null } }, o);
+  const L = [
+    t({ minggu: 3, kpi: kpi(10, 7), asrt: { now: 12, avg3: 10 } }),                       // Minis 0,7 tercapai; 12 >= 11,5
+    t({ minggu: 4, kpi: kpi(10, 6), asrt: { now: 11, avg3: 10 } }),                       // Minis 0,6 belum; 11 < 11,5
+    t({ minggu: 2, sub: 'LOCAL SPM EC BIG', ch: 'LOCAL SPM', kpi: kpi(10, 7), asrt: { now: 5, avg3: 4 } }),   // SPM 0,7 belum (butuh 0,8); 5 < 4,6? tidak: 5 >= 4,6
+    t({ minggu: 0, sub: 'LOCAL SPM EC BIG', ch: 'LOCAL SPM', kpi: kpi(10, 8), asrt: { now: 3, avg3: null } }), // SPM 0,8 tercapai; tanpa pembanding
+    t({ minggu: 1 }),                                                                     // tanpa daftar banded
+  ];
+  const g = C.gsRingkas(L, {});
+  assert.deepEqual(plain(g.fop), { n: 5, weekly: 2, pct: 0.4 });
+  assert.deepEqual(plain(g.banded), { n: 4, hit: 2, pct: 0.5 });
+  assert.equal(g.asrt.tokoTarget, 3); assert.equal(g.asrt.tokoNaik, 2); assert.equal(g.asrt.aktual, 28); assert.equal(Math.round(g.asrt.target * 100) / 100, Math.round((10 + 10 + 4) * 1.15 * 100) / 100); assert.equal(g.asrt.tanpaPembanding, 2);
+  const kosong = C.gsRingkas([], {});
+  assert.deepEqual(plain([kosong.fop.pct, kosong.banded.pct, kosong.asrt.pct]), [null, null, null]);
+  assert.equal(C.gsRingkas([t({ minggu: 2 })], { fop: 2 }).fop.weekly, 1, 'minggu order bisa diatur lewat CONFIG fop_weekly');
+});
