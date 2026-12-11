@@ -193,7 +193,7 @@ function buildModel(payload, now) {
   const tE = table(T.DMS_EXTRACT);
   const cK = tE.col('Salesman', 'DSR Code (Hygiene)'), cBu = tE.col('Sub_division', 'Category'), cG = tE.col('GSV'), cO = tE.col('Outlet', 'Kode Outlet Bersih'), cON = tE.col('Outlet Name', 'OutletName'), cCh = tE.col('SubChannel', 'Sub Channel'), cSku = tE.col('SKUCode', 'SKU Code'), cQty = tE.col('TotalQuantity(PCS)', 'TotalQuantity (PCS)'), cDate = tE.col('INVDate', 'InvDate', 'Tanggal');
   if (tE.rows.length && (cK < 0 || cG < 0)) warn.push('Tab DMS_EXTRACT: kolom Salesman/GSV tidak ditemukan. Header: ' + tE.hdr.slice(0, 12).join(', '));
-  const ssAct = {}, ssMid = {}, ssByDay = {}, outlets = {}, ownerByBu = {}, qtyBy = {}, weekMap = {}, unknown = new Set();
+  const ssAct = {}, ssMid = {}, ssByDay = {}, outlets = {}, ownerByBu = {}, qtyBy = {}, qtyHari = {}, weekMap = {}, unknown = new Set();
   let numericOutlet = 0, lastDay = null;
   const txAll = [];      // baris faktur per salesman untuk halaman Kunjungan
   const hariBaris = [];   // baris faktur per tanggal, dipakai laporan sore (hanya tanggal data terakhir yang diambil)
@@ -221,7 +221,11 @@ function buildModel(payload, now) {
     }
     if (cSku >= 0 && cQty >= 0 && ok) {
       const bp = sku2base[str(r[cSku])];
-      if (bp) { const q = num(r[cQty]); qtyBy[ok] = qtyBy[ok] || {}; qtyBy[ok][bp] = (qtyBy[ok][bp] || 0) + q; }
+      if (bp) {
+        const q = num(r[cQty]); qtyBy[ok] = qtyBy[ok] || {}; qtyBy[ok][bp] = (qtyBy[ok][bp] || 0) + q;
+        // qty per tanggal faktur: MOQ NPD Jasper harus tercapai dalam satu kali belanja, extract tidak memuat nomor faktur jadi satu tanggal dianggap satu belanja.
+        const hr = (cDate >= 0 && isoOf(r[cDate])) || '-', qh = qtyHari[ok] = qtyHari[ok] || {}, qb = qh[bp] = qh[bp] || {}; qb[hr] = (qb[hr] || 0) + q;
+      }
     }
   });
   if (!tE.rows.length) warn.push('Tab DMS_EXTRACT kosong: pencapaian SS, ECO, dan SKU belum bisa dihitung.');
@@ -276,12 +280,12 @@ function buildModel(payload, now) {
   const bucket = () => ({ pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 }, npdReg: { tot: 0, ach: 0, rp: 0 }, bigBets: { tot: 0, ach: 0, rp: 0 }, fokus: { tot: 0, ach: 0 } });
   const iq = {}; active.forEach(d => { iq[d.kode] = bucket(); });
   const detail = [];
-  const pushDetail = (suffix, kode, sku, cat, soq, qty, ach, rp) => {
+  const pushDetail = (suffix, kode, sku, cat, soq, qty, ach, rp, sekali) => {
     const owners = pjp[suffix] || [], d = dsrByKode(kode), rec = owners.find(x => x.sm === d.nama) || owners[0];
-    detail.push({ outlet: suffix, toko: rec ? rec.nama : suffix, pjp: rec ? rec.pjp : '', dk: kode, sku, skuName: base2name[sku] || sku, cat, soq, qty, ach, rp: rp || 0 });
+    detail.push({ outlet: suffix, toko: rec ? rec.nama : suffix, pjp: rec ? rec.pjp : '', dk: kode, sku, skuName: base2name[sku] || sku, cat, soq, qty, ach, rp: rp || 0, sekali: !!sekali });
   };
   /* SKU_NPD: daftar NPD insentif Jasper bulan ini (file DT SKU Distribution). Kalau ada baris untuk periode aktif, NPD Regular dan Thematic
-     dihitung dari daftar ini: toko bertipe sesuai yang qty bulan ini >= MOQ dihitung tercapai, insentif = rupiah per SKU x toko tercapai.
+     dihitung dari daftar ini: toko bertipe sesuai yang pernah membeli >= MOQ dalam satu kali belanja (satu tanggal faktur) dihitung tercapai, insentif = rupiah per SKU x toko tercapai.
      Tanpa baris periode aktif, hitungan lama dari PACKTYPE NORMS_SKU tetap dipakai. */
   const tNp = table(T.SKU_NPD), npB = tNp.col('bulan'), npJ = tNp.col('jenis'), npS = tNp.col('subtype'), npP = tNp.col('LEVEL-9', 'basepack'), npM = tNp.col('moq'), npI = tNp.col('insentif');
   const npdBySub = {}; let npdBaris = 0, npdSalah = 0;
@@ -322,10 +326,10 @@ function buildModel(payload, now) {
       let dipakai = false;
       list.forEach(it => {
         const kode = ownerFor(suffix, base2bu[it.bp]); if (!kode || !iq[kode]) return;
-        const qty = (qtyBy[suffix] && qtyBy[suffix][it.bp]) || 0, ach = qty >= it.moq, th = it.jenis === 'BIG BETS', b = th ? iq[kode].bigBets : iq[kode].npdReg;
+        const qty = Math.max(0, ...Object.values((qtyHari[suffix] && qtyHari[suffix][it.bp]) || {})), ach = qty >= it.moq, th = it.jenis === 'BIG BETS', b = th ? iq[kode].bigBets : iq[kode].npdReg;
         if (!th && it.jenis !== 'NPD') return;
         b.tot++; if (ach) { b.ach++; b.rp += it.rp; }
-        pushDetail(suffix, kode, it.bp, th ? PT_LBL['Big Bets'] : PT_LBL.NPD, it.moq, qty, ach, it.rp); dipakai = true;
+        pushDetail(suffix, kode, it.bp, th ? PT_LBL['Big Bets'] : PT_LBL.NPD, it.moq, qty, ach, it.rp, true); dipakai = true;
       });
       if (dipakai) tokoCocok++;
     });
@@ -468,7 +472,7 @@ function buildModel(payload, now) {
     const mine = ecoList.filter(o => o.sm === d.nama);
     const bpAkt = Object.values(outlets).filter(o => o.dk === k && o.omset > 0).length;
     const lines = detail.filter(x => x.dk === k && !x.ach && CAT_TO_CODE[x.cat]).map(x => ({
-      c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
+      c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: x.sekali ? x.soq : Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
     })).sort((x, y) => x.need - y.need);
     /* Omset tanggal terakhir di extract (hariIni) vs total s.d. sebelum tanggal itu (kemarin). */
     const omsetHariIni = (lastDay !== null && ssByDay[k]) ? (ssByDay[k][lastDay] || 0) : 0;

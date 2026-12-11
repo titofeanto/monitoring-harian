@@ -93,9 +93,18 @@ test('NPD Jasper: toko bertipe sesuai dan qty bulan ini >= MOQ tercapai, insenti
   assert.equal(M.calc(a, m.rules, M.zeroSim()).sku, 2000, 'rupiah dari daftar, bukan tarif CONFIG 777');
 });
 
+test('NPD Jasper: MOQ harus tercapai dalam satu kali belanja, bukan kumulatif bulan', () => {
+  const hari = (a, b) => [H, ['21', 'PERSONAL CARE', 5000, 'A1', 'Toko A1', '', 'P1', 1, a], ['21', 'PERSONAL CARE', 5000, 'A1', 'Toko A1', '', 'P1', 1, b]];
+  const beda = dsr(model({ DMS_EXTRACT: hari('08/12/2026', '09/12/2026') }), '21'), sama = dsr(model({ DMS_EXTRACT: hari('08/12/2026', '08/12/2026') }), '21');
+  assert.equal(beda.sku.iq.npdReg.ach, 0, '1 pcs hari Selasa + 1 pcs hari Rabu = 2 pcs total tapi tidak sekali belanja');
+  assert.equal(sama.sku.iq.npdReg.ach, 1, 'dua baris di tanggal faktur yang sama = satu belanja 2 pcs');
+  const l = beda.lines.find(x => x.toko === 'Toko A1' && x.c === 'N');
+  assert.ok(l && l.need === 2 && l.qty === 1, 'butuh 2 pcs sekali belanja, belanja terbesar sejauh ini 1 pcs');
+});
+
 test('NPD Jasper: baris periode lain diabaikan, simulasi menambah rupiah SKU yang dipilih', () => {
   const m = model({}), a = dsr(m, '21');
-  assert.ok(a.lines.some(l => l.c === 'N' && l.toko === 'Toko A2' && l.rp === 2000 && l.need === 1));
+  assert.ok(a.lines.some(l => l.c === 'N' && l.toko === 'Toko A2' && l.rp === 2000 && l.need === 2));
   const sim = M.zeroSim(); sim.picks.add(a.lines.findIndex(l => l.toko === 'Toko A2'));
   assert.equal(M.calc(a, m.rules, sim).sku, 4000);
 });
