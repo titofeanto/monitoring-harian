@@ -18,7 +18,7 @@ const DATA = {
   getInit: { today: '2026-12-02', dts: [{ kode: 'D01', nama: 'Timika' }, { kode: 'D02', nama: 'Sorong' }], specs: [spec('DMS_EXTRACT', 'daily', { replaceWarn: 'x' }), spec('TARGET', 'monthly'), spec('DSR', 'ref', { replaceWarn: 'x' })] },
   getStokStatus: { harga: { level: 'green', text: '9 SKU' }, jual: { level: 'amber', text: 'Data sampai Sep 2026, closing Nov 2026 belum masuk' }, flag: { level: 'green', text: 'SAT 1' }, hadir: { level: 'green', text: 'Timika: data s.d. 1 Des', dts: [] }, stok: [{ nama: 'Timika', level: 'green', text: 'a' }, { nama: 'Sorong', level: 'amber', text: 'stok per 29 Nov 2026' }] },
   getGreatSalesStatus: { level: 'green', text: 'Rank 9' }, getPsStatus: { level: 'red', text: 'Belum pernah diupload', targets: [{ dist_nama: 'Timika', target_full: 1, target_lite: 2 }] },
-  getGsRefStatus: { level: 'green', text: 'ok', cfg: { remark_spm: 'A' }, rekap: [] }, getManualStatus: { level: 'green', text: 'Rank 9', rank: 9, dr: 96.4 }, getAsrtTargets: [{ dist_nama: 'Timika', channel: 'LOCAL MINIS', target_lines: 5 }],
+  getGsRefStatus: { level: 'green', text: 'ok', cfg: { remark_spm: 'A' }, rekap: [] }, getAsrtTargets: [{ dist_nama: 'Timika', channel: 'LOCAL MINIS', target_lines: 5 }],
   getJualRingkas: { dts: { "15168386": { nama: "Timika", bln: {} }, '18078740': { nama: 'Sorong', bln: { '2026-09': 3000, '2026-10': 90000000 } } } },
   getSalesAkun: { level: 'green', text: '1 akun salesman aktif', dts: [{ kode: 'D01', nama: 'Timika', pasangan: '21-22', dsr: [{ kode: '21', nama: 'Sales A', akun: 'aktif' }, { kode: '22', nama: 'Sales B', akun: '' }] }] },
   getStatus: null,
@@ -90,11 +90,11 @@ test('per DT: konfirmasi ganti data, hasil per DT, gagal satu DT tidak menutupi 
   assert.match(text(r.h), /salah\.pdf bukan \.xlsx atau \.csv/); assert.ok(!r.calls.some(c => c.startsWith('processUpload')));
 });
 
-test('isian: rank, target, aturan, nama salesman; upload ulang dibatalkan lewat dua ketukan', { skip }, async () => {
-  const r = await run(8895, `$('[data-mode="semua"]').click(); for (const id of ['MAN','PS','AT','REF','HDR','DMS_EXTRACT']) $('[data-open="'+id+'"]').click();
-    $('[data-save="man"]').click(); $('[data-save="ps"]').click(); $('[data-save="cfg"]').click(); $('[data-save="at"]').click(); await wait(400); $('#hdrNmTxt').value='021-RESTA'; $('[data-save="nama"]').click();
+test('isian: target, aturan, nama salesman; upload ulang dibatalkan lewat dua ketukan', { skip }, async () => {
+  const r = await run(8895, `$('[data-mode="semua"]').click(); for (const id of ['PS','AT','REF','HDR','DMS_EXTRACT']) $('[data-open="'+id+'"]').click();
+    $('[data-save="ps"]').click(); $('[data-save="cfg"]').click(); $('[data-save="at"]').click(); await wait(400); $('#hdrNmTxt').value='021-RESTA'; $('[data-save="nama"]').click();
     const b=$('[data-back="DMS_EXTRACT"]'); b.click(); __calls.push('SATU:'+__calls.filter(c=>c.startsWith('restore')).length); $('[data-back="DMS_EXTRACT"]').click(); await wait(300);`);
-  ['saveManualKpi', 'savePsTargets', 'saveGsConfig', 'saveAsrtTargets', 'saveSalesNama', 'restoreFromBackup'].forEach(f => assert.ok(r.calls.some(c => c.startsWith(f + ':')), f));
+  ['savePsTargets', 'saveGsConfig', 'saveAsrtTargets', 'saveSalesNama', 'restoreFromBackup'].forEach(f => assert.ok(r.calls.some(c => c.startsWith(f + ':')), f));
   assert.ok(r.calls.includes('SATU:0'));
 });
 
