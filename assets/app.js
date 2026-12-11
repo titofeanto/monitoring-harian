@@ -768,7 +768,9 @@ if (typeof module !== 'undefined') {
       return '<details class="card lipat" data-lk="' + M.esc(key) + '"' + (open ? ' open' : '') + '>' + chunk.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/, (m, t) => '<summary><h2>' + t + '</h2></summary>') + '</details>';
     }).join('');
   }
-  const tone = v => !isFinite(v) ? '' : v >= 1 ? 'okc' : v >= 0.8 ? 'amb' : 'neg';
+  /* Warna capaian dibanding timegone (tf = HK berjalan / HK total): >= timegone hijau, >= 80% timegone kuning, di bawahnya merah.
+     Tanpa timegone (tf kosong) jatuh ke patokan 100% / 80%. */
+  const tone = (v, tf) => { const t = isFinite(tf) && tf > 0 ? Math.min(1, tf) : 1; return !isFinite(v) ? '' : v >= t ? 'okc' : v >= 0.8 * t ? 'amb' : 'neg'; };
   /* Kartu satu DSR (atau satu DT): ikon status, nama, skor dan insentif, lalu tiga angka capaian. */
   const buRows = bu => M.BU.filter(b => bu[b] && (bu[b].t || bu[b].a)).map(b => ({ name: M.BU_LONG[b], t: bu[b].t, a: bu[b].a }));
   function dsrCard(o) {
@@ -777,7 +779,7 @@ if (typeof module !== 'undefined') {
     /* Baris cincin per KPI: persen = capaian yang sudah dihitung (ss/as/eco); angka besar = aktual; Target dan Sisa dari target yang sama. */
     const U = window.MHUtil, uid = 'dsr-' + String(o.nama).replace(/[^a-z0-9]/gi, '') + '-';
     const row = (key, label, v, a, t, f, bu) => {
-      const tn = U.toneOf(v, tone(v)), det = (bu || []).map(x => { const pv = x.t ? x.a / x.t : NaN; return U.barItem({ name: x.name, p: pv, tone: U.toneOf(pv, tone(pv)), sisa: f(Math.max(0, x.t - x.a)), left: f(x.a), right: f(x.t) }); }).join('');
+      const tn = U.toneOf(v, tone(v, o.tf)), det = (bu || []).map(x => { const pv = x.t ? x.a / x.t : NaN; return U.barItem({ name: x.name, p: pv, tone: U.toneOf(pv, tone(pv, o.tf)), sisa: f(Math.max(0, x.t - x.a)), left: f(x.a), right: f(x.t) }); }).join('');
       return U.kpiRow({ id: uid + key, name: label, icon: U.stIcon(tn, false), p: v, tone: tn, big: f(a), target: t ? f(t) : '', sisa: t ? f(Math.max(0, t - a)) : '', detail: det });
     };
     const cells = row('ss', 'SS', o.ss, o.ssA, o.ssT, rp, o.ssBu) + row('as', 'Assortment', o.as, o.asA, o.asT, x => idn1.format(x)) + row('eco', 'ECO', o.eco, o.ecoA, o.ecoT, x => idn.format(x));
@@ -841,13 +843,14 @@ if (typeof module !== 'undefined') {
     const ok = rows.filter(r => !r.err), tot = f => ok.reduce((s, r) => s + r[f], 0);
     const T = { ssT: tot('ssT'), ssA: tot('ssA'), asT: tot('asT'), asA: tot('asA'), ecoP: tot('ecoP'), ecoT: tot('ecoT'), inc: tot('inc'), nDsr: tot('nDsr') };
     const ach = (a, t) => t ? a / t : NaN;
+    const tfAll = ok.length ? ok.reduce((s, r) => s + r.tf, 0) / ok.length : NaN;
     const band = r => `<span class="tag g">${r.bands[0]}</span> <span class="tag a">${r.bands[1]}</span> <span class="tag r">${r.bands[2]}</span>`;
     $('tOverview').innerHTML = rows.map(r => r.err
         ? `<div class="rk"><div class="rk-h"><span class="si neg">${svg('warn')}</span><div class="it-i"><div class="nm">${M.esc(r.d.nama)}</div><div class="sk">Gagal dimuat: ${M.esc(r.err)}</div></div></div></div>`
         : dsrCard({ nama: r.d.nama, attr: ` data-dt="${r.i}" role="button" tabindex="0"`,
             sub: `${r.nDsr} DSR · timegone ${pct(r.tf)} · ${M.rpFull(r.inc)}${r.warn ? ' · ada data perlu dicek' : ''}`,
-            tagHtml: band(r), ss: ach(r.ssA, r.ssT), ssA: r.ssA, ssT: r.ssT, as: ach(r.asA, r.asT), asA: r.asA, asT: r.asT, eco: ach(r.ecoT, r.ecoP), ecoA: r.ecoT, ecoT: r.ecoP })).join('')
-      + dsrCard({ nama: 'Total semua DT', cur: true, pin: true, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
+            tagHtml: band(r), tf: r.tf, ss: ach(r.ssA, r.ssT), ssA: r.ssA, ssT: r.ssT, as: ach(r.asA, r.asT), asA: r.asA, asT: r.asT, eco: ach(r.ecoT, r.ecoP), ecoA: r.ecoT, ecoT: r.ecoP })).join('')
+      + dsrCard({ nama: 'Total semua DT', cur: true, pin: true, tf: tfAll, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
     applySort($('tOverview'));
     document.querySelectorAll('#tOverview [data-dt]').forEach(b => { const go = () => document.querySelector(`#dtChips .chip[data-k="${b.dataset.dt}"]`).click(); b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter') go(); }; });
 
@@ -855,8 +858,8 @@ if (typeof module !== 'undefined') {
     showIssues(W.flatMap(r => (r.err ? [r.err] : r.m.warn).map(w => `${r.d.nama}: ${w}`)), []);
 
     const allCards = ok.flatMap(r => r.m.dsrList.map(x => { const c = M.calc(x, r.m.rules, M.zeroSim());
-      return dsrCard({ nama: x.nama, band: c.band, sub: `${M.esc(r.d.nama)} · skor ${Math.round(c.score)} · ${M.rpFull(c.total)}`, ss: c.ach.ss, ssA: x.ss.aktual, ssT: x.ss.target, as: c.ach.asrt, asA: x.asrt.aktual, asT: x.asrt.target, eco: c.ach.eco, ecoA: x.eco.tx, ecoT: x.eco.pjp }); }));
-    ringTop(T.ssA, T.ssT, T.inc, T.nDsr, NaN);
+      return dsrCard({ nama: x.nama, band: c.band, tf: r.tf, sub: `${M.esc(r.d.nama)} · skor ${Math.round(c.score)} · ${M.rpFull(c.total)}`, ss: c.ach.ss, ssA: x.ss.aktual, ssT: x.ss.target, as: c.ach.asrt, asA: x.asrt.aktual, asT: x.asrt.target, eco: c.ach.eco, ecoA: x.eco.tx, ecoT: x.eco.pjp }); }));
+    ringTop(T.ssA, T.ssT, T.inc, T.nDsr, tfAll);
     $('ringDetail').innerHTML = wrapCards(omsetHarianAllDt(ok))
       + `<section class="card"><div class="card-head"><div class="ch-t"><h2>Semua DSR</h2><p class="ch-s">${allCards.length} DSR dari ${ok.length} DT</p></div></div>${sortBar('allDsrList')}<div class="rk-list" id="allDsrList">${allCards.join('')}</div></section>`;
     applySort($('allDsrList'));
@@ -992,11 +995,12 @@ if (typeof module !== 'undefined') {
     const ecoP = MODEL.dsrList.reduce((s, d) => s + d.eco.pjp, 0), ecoT = MODEL.dsrList.reduce((s, d) => s + d.eco.tx, 0);
     const incT = calcs.reduce((s, c) => s + c.total, 0);
     const achOf = (a, t) => t ? a / t : NaN;
+    const tfDt = MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN;
     /* Total DT: dasar perhitungan insentif DSS (supervisor), dilihat dari pencapaian total sales-nya, bukan per DSR. */
     $('tOverview').innerHTML = MODEL.dsrList.map((d, i) => { const c = calcs[i];
-        return dsrCard({ nama: d.nama, band: c.band, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
+        return dsrCard({ nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
           ss: c.ach.ss, ssA: d.ss.aktual, ssT: d.ss.target, ssBu: buRows(d.ss.bu), as: c.ach.asrt, asA: d.asrt.aktual, asT: d.asrt.target, eco: c.ach.eco, ecoA: d.eco.tx, ecoT: d.eco.pjp }); }).join('')
-      + dsrCard({ nama: 'Total DT', pin: true, sub: `${MODEL.dsrList.length} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, { t: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].t, 0), a: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].a, 0) }]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
+      + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: `${MODEL.dsrList.length} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, { t: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].t, 0), a: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].a, 0) }]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
     document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.i === b.dataset.i)); renderAll(); }; b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter') go(); }; });
     applySort($('tOverview'));
 
