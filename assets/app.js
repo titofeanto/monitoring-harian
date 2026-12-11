@@ -768,9 +768,9 @@ if (typeof module !== 'undefined') {
       return '<details class="card lipat" data-lk="' + M.esc(key) + '"' + (open ? ' open' : '') + '>' + chunk.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/, (m, t) => '<summary><h2>' + t + '</h2></summary>') + '</details>';
     }).join('');
   }
-  /* Warna capaian dibanding timegone (tf = HK berjalan / HK total): >= timegone hijau, >= 80% timegone kuning, di bawahnya merah.
+  /* Warna capaian dibanding timegone (tf = HK berjalan / HK total): >= timegone hijau, >= 90% timegone kuning, di bawahnya merah.
      Tanpa timegone (tf kosong) jatuh ke patokan 100% / 80%. */
-  const tone = (v, tf) => { const t = isFinite(tf) && tf > 0 ? Math.min(1, tf) : 1; return !isFinite(v) ? '' : v >= t ? 'okc' : v >= 0.8 * t ? 'amb' : 'neg'; };
+  const tone = (v, tf) => { const t = isFinite(tf) && tf > 0 ? Math.min(1, tf) : 1; return !isFinite(v) ? '' : v >= t ? 'okc' : v >= 0.9 * t ? 'amb' : 'neg'; };
   /* Kartu satu DSR (atau satu DT): ikon status, nama, skor dan insentif, lalu tiga angka capaian. */
   const buRows = bu => M.BU.filter(b => bu[b] && (bu[b].t || bu[b].a)).map(b => ({ name: M.BU_LONG[b], t: bu[b].t, a: bu[b].a }));
   function dsrCard(o) {
