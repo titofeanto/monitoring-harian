@@ -1560,6 +1560,109 @@ function adaptSkuKpi_(rows) {
   return out;
 }
 
+// ====================== AKUN SALESMAN (halaman Kunjungan Toko) ======================
+// Baris DAFTAR_DT peran sales: server utama hanya mengirim data salesman itu (respondSales_ di google-apps-script/Code.gs).
+// Kode dibuat acak di sini dan hanya dikembalikan sekali ke pemilik di halaman tool; tidak pernah dicatat di log.
+const KODE_HURUF_ = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+function kodeAcak_() {
+  const b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now());
+  let s = ''; for (let i = 0; i < 12; i++) s += KODE_HURUF_[((b[i] % 256) + 256) % 256 % KODE_HURUF_.length];
+  return s;
+}
+const kodeNumU_ = v => { const n = parseInt(String(v === null || v === undefined ? '' : v).trim(), 10); return isFinite(n) ? String(n) : ''; };
+/** Isi mentah DAFTAR_DT (termasuk baris nonaktif) + indeks kolom; kolom kode_dsr ditambahkan bila belum ada. */
+function regMentah_(tambahKolom) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REG_TAB);
+  if (!sh) throw new Error('Tab tidak ditemukan: ' + REG_TAB);
+  let v = sh.getDataRange().getValues(), h = v[0].map(x => String(x).trim());
+  if (tambahKolom && h.indexOf('kode_dsr') < 0) { sh.getRange(1, h.length + 1).setValue('kode_dsr'); v = sh.getDataRange().getValues(); h = v[0].map(x => String(x).trim()); }
+  const c = n => h.indexOf(n);
+  return { sh, v, h, c };
+}
+/** DSR aktif (channel bukan '-') di Sheet satu DT: [{kode, nama}]. */
+function dsrDt_(sheetId) {
+  const sh = SpreadsheetApp.openById(sheetId).getSheetByName('DSR');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues(), h = v[0].map(x => String(x).trim()), k = h.indexOf('kode_dsr'), n = h.indexOf('nama_dsr'), ch = h.indexOf('channel');
+  return v.slice(1).filter(r => kodeNumU_(r[k]) && String(ch < 0 ? '' : r[ch]).trim() !== '-').map(r => ({ kode: kodeNumU_(r[k]), nama: String(r[n] || '').trim() }));
+}
+/** Untuk panel "Akun salesman": per DT daftar DSR, status akun (aktif / mati / belum), dan pasangan toko bersama. Tanpa kode akses. */
+function getSalesAkun() {
+  const R = regMentah_(false), out = [];
+  readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => {
+    const akun = {};
+    R.v.slice(1).forEach(r => {
+      const peran = String(r[R.c('peran')] || '').trim().toLowerCase();
+      if ((peran !== 'sales' && peran !== 'salesman') || String(r[R.c('dt_kode')]).trim() !== x.dt_kode || R.c('kode_dsr') < 0) return;
+      const k = kodeNumU_(r[R.c('kode_dsr')]), on = String(r[R.c('aktif')]).toUpperCase() !== 'FALSE' && String(r[R.c('kode_akses')] || '').trim();
+      if (k && (on || !akun[k])) akun[k] = on ? 'aktif' : 'mati';
+    });
+    const cfg = readConfigMap_(SpreadsheetApp.openById(x.sheet_id));
+    out.push({ kode: x.dt_kode, nama: x.nama_dt, pasangan: String(cfg.dsr_berbagi_toko || ''), dsr: dsrDt_(x.sheet_id).map(d => Object.assign(d, { akun: akun[d.kode] || '' })) });
+  });
+  const n = out.reduce((s, d) => s + d.dsr.filter(x => x.akun === 'aktif').length, 0);
+  return { level: n ? 'green' : 'amber', text: n ? n + ' akun salesman aktif' : 'Belum ada akun salesman', dts: out };
+}
+/** Buat (atau ganti) kode akses satu salesman. Baris lama salesman itu dimatikan. Balasan berisi kode, satu kali. */
+function buatKodeSales(dtKode, kodeDsr) {
+  const k = kodeNumU_(kodeDsr), dt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id && x.dt_kode === String(dtKode || '').trim())[0];
+  if (!dt) throw new Error('DT tidak ditemukan di DAFTAR_DT.');
+  const d = dsrDt_(dt.sheet_id).filter(x => x.kode === k)[0];
+  if (!d) throw new Error('Kode salesman ' + kodeDsr + ' tidak ada di tab DSR DT ini.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const R = regMentah_(true), ada = {};
+    R.v.slice(1).forEach(r => { ada[String(r[R.c('kode_akses')] || '').trim()] = true; });
+    let kode = kodeAcak_(); while (ada[kode]) kode = kodeAcak_();
+    R.v.slice(1).forEach((r, i) => {
+      const peran = String(r[R.c('peran')] || '').trim().toLowerCase();
+      if ((peran === 'sales' || peran === 'salesman') && String(r[R.c('dt_kode')]).trim() === dt.dt_kode && kodeNumU_(r[R.c('kode_dsr')]) === k) R.sh.getRange(i + 2, R.c('aktif') + 1).setValue(false);
+    });
+    const isi = { kode_akses: kode, peran: 'sales', dt_kode: dt.dt_kode, nama_dt: dt.nama_dt, sheet_id: dt.sheet_id, aktif: true, jabatan: 'Salesman', kode_dsr: k };
+    const baris = R.h.map(h => h in isi ? isi[h] : '');
+    const no = R.sh.getLastRow() + 1;
+    R.sh.getRange(no, 1, 1, baris.length).setNumberFormat('@').setValues([baris.map(x => typeof x === 'boolean' ? x : String(x))]);
+    R.sh.getRange(no, R.c('aktif') + 1).setNumberFormat('General').setValue(true);
+    return { ok: true, kode: kode, nama: d.nama, dt: dt.nama_dt };
+  } finally { lock.releaseLock(); }
+}
+/** Matikan semua kode salesman itu (kolom aktif = FALSE). */
+function matikanKodeSales(dtKode, kodeDsr) {
+  const k = kodeNumU_(kodeDsr), lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const R = regMentah_(false); let n = 0;
+    if (R.c('kode_dsr') < 0) return { ok: true, n: 0 };
+    R.v.slice(1).forEach((r, i) => {
+      const peran = String(r[R.c('peran')] || '').trim().toLowerCase();
+      if ((peran === 'sales' || peran === 'salesman') && String(r[R.c('dt_kode')]).trim() === String(dtKode) && kodeNumU_(r[R.c('kode_dsr')]) === k && String(r[R.c('aktif')]).toUpperCase() !== 'FALSE') { R.sh.getRange(i + 2, R.c('aktif') + 1).setValue(false); n++; }
+    });
+    return { ok: true, n: n };
+  } finally { lock.releaseLock(); }
+}
+/** Pasangan salesman berbagi toko, mis. "21-22" atau "21-22, 31-32". Kosong = tidak ada pasangan. Ditulis ke CONFIG dsr_berbagi_toko Sheet DT. */
+function pasanganValid_(teks, dsrKode) {
+  const t = String(teks || '').trim();
+  if (!t) return '';
+  const p = t.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => x.split(/\s*[-:/]\s*/).map(kodeNumU_));
+  const salah = p.filter(x => x.length !== 2 || !x[0] || !x[1] || x[0] === x[1]);
+  if (salah.length) throw new Error('Tulis pasangan seperti 21-22. Beberapa pasangan dipisah koma.');
+  const tak = [].concat.apply([], p).filter(k => dsrKode.indexOf(k) < 0);
+  if (tak.length) throw new Error('Kode salesman tidak ada di tab DSR: ' + tak.join(', ') + '.');
+  return p.map(x => x.join('-')).join(', ');
+}
+function simpanPasangan(dtKode, teks) {
+  const dt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id && x.dt_kode === String(dtKode || '').trim())[0];
+  if (!dt) throw new Error('DT tidak ditemukan di DAFTAR_DT.');
+  const v = pasanganValid_(teks, dsrDt_(dt.sheet_id).map(d => d.kode));
+  const ss = SpreadsheetApp.openById(dt.sheet_id);
+  if (!ss.getSheetByName('CONFIG')) throw new Error('Tab CONFIG tidak ada di Sheet DT.');
+  setConfigValue_(ss, 'dsr_berbagi_toko', v);
+  clearWebCache_(dt.dt_kode);
+  return { ok: true, nilai: v, dt: dt.nama_dt };
+}
+
 // ====================== TREND PER OUTLET (halaman Kunjungan Toko) ======================
 // Dari file Trend Sales yang sama dengan JUAL_SKU, ditulis ke tab TREND_OUTLET di Sheet tiap DT: outlet | bulan | sku
 // (kode SKU dengan nilai bersih > 0, dipisah koma). Bulan di file mengganti bulan yang sama; disimpan 13 bulan terakhir
