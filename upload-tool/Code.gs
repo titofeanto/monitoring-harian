@@ -1694,13 +1694,16 @@ function produkHierBaris_(rows) {
   return { kat: kat, master: master };
 }
 /** rows dari halaman upload. Mengganti seluruh GS_KAT_PRODUK (Sheet pusat) dan MASTER_PRODUK di Sheet tiap DT: satu file untuk dua keperluan. */
-function saveProdukHier(rows) {
+const PH_INFO_TAB = 'PH_INFO';
+function saveProdukHier(rows, tanggal) {
   if (!Array.isArray(rows) || rows.length < 1000) throw new Error('Product Hierarchy terlalu sedikit (' + (rows ? rows.length : 0) + ' SKU). Upload dibatalkan.');
   const h = produkHierBaris_(rows);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     writeTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER, h.kat);
+    // Tanggal data di file ("Last updated") dan kapan diupload, untuk keterangan di kotak Product Hierarchy.
+    writeTextTab_(SpreadsheetApp.getActiveSpreadsheet(), PH_INFO_TAB, ['key', 'value'], [['tanggal_file', /^\d{4}-\d{2}-\d{2}$/.test(String(tanggal || '')) ? String(tanggal) : ''], ['diupload', todayIso_()]]);
     const dts = {}, gagal = {};
     readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => {
       try {
@@ -1722,7 +1725,12 @@ function getProdukHierStatus() {
   readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => {
     try { const sh = SpreadsheetApp.openById(x.sheet_id).getSheetByName('MASTER_PRODUK'); if (!sh || sh.getLastRow() < 1000) kurang.push(x.nama_dt || x.dt_kode); } catch (e) { kurang.push(x.nama_dt || x.dt_kode); }
   });
-  return kurang.length ? { level: 'amber', text: n + ' SKU terpetakan, Master Produk belum terisi: ' + kurang.join(', ') + '. Upload ulang file ini.' } : { level: 'green', text: n + ' SKU, dipakai Dashboard Performa dan Master Produk semua DT' };
+  const info = {}; readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), PH_INFO_TAB, ['key', 'value']).forEach(r => { info[String(r[0])] = String(r[1]); });
+  const tf = info.tanggal_file || '', ket = (tf ? 'data per ' + fmtDateID_(tf) : 'tanggal data tidak tercatat') + (info.diupload ? ', diupload ' + fmtDateID_(info.diupload) : '');
+  const umur = tf ? Math.round((Date.parse(todayIso_()) - Date.parse(tf)) / 86400000) : 0;
+  if (kurang.length) return { level: 'amber', text: n + ' SKU, ' + ket + '. Master Produk belum terisi: ' + kurang.join(', ') + '. Upload ulang file ini.' };
+  if (umur > 90) return { level: 'amber', text: n + ' SKU, ' + ket + '. Sudah ' + umur + ' hari, upload Product Hierarchy terbaru.' };
+  return { level: 'green', text: n + ' SKU, ' + ket + '. Dipakai Dashboard Performa dan Master Produk semua DT' };
 }
 /**
  * Pure. rows = [[dt, outlet, 'YYYY-MM', sku, gsv, nama, subchannel]], produk = {sku: [division, category, brand]}, bulanMaks = bulan terakhir yang

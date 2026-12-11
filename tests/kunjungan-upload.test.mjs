@@ -56,10 +56,12 @@ test('parsePH: header di baris 4, kolom SKU CODE, BRAND, CATEGORY, DIVISION; SKU
   const src = h.slice(h.indexOf('function parsePH'), h.indexOf('function parseTrend'));
   const hdr = ['SKU CODE', 'SKU Description', 'LEVEL-9', 'BASEPACK', 'SUB BRAND', 'BRAND', 'MARKET', 'CATEGORY', 'SUB DIVISION2', 'DIVISION'];
   const data = Array.from({ length: 1200 }, (_, i) => [String(20000000 + i), 'x', 'L' + i, 'bp', 'sb', i % 2 ? 'ROYCO' : 'BANGO', 'm', i % 3 ? 'COOKING AIDS' : 'SKIN CARE', 'FOODS', 'FOODS & ICE CREAM']);
-  const rows = [['ULI Product Hierarchy'], ['Last updated'], [], hdr, ...data, ['TOTAL', '', ''], [' ', 'x']];
+  const rows = [['ULI Product Hierarchy'], ['Last updated: 24-November-2026'], [], hdr, ...data, ['TOTAL', '', ''], [' ', 'x']];
   const f = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v));
   const p = f({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
-  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM', 'L0', 'bp', 'FOODS']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2);
+  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM', 'L0', 'bp', 'FOODS']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2); assert.equal(p.tanggal, '2026-11-24');
+  const tanpa = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['ULI Product Hierarchy'], ['tanpa tanggal'], [], hdr, ...data] } }, v => v == null ? '' : String(v))({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
+  assert.equal(tanpa.tanggal, '', 'tanggal tidak terbaca = kosong, upload tetap jalan');
   assert.throws(() => new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['A'], ['B']] } }, v => String(v))({ Sheets: {}, SheetNames: ['x'] }), /bukan file ULI/);
 });
 
