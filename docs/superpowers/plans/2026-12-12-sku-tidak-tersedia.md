@@ -20,7 +20,7 @@
 
 ## Review Focus
 
-- Kode toko berakhiran `-2` sampai `-8` (cabang) tidak cocok dengan kode di `GS_TOKO` atau Outlet Master: toko hilang dari daftar tanpa pesan.
+- Toko cabang (kode pusat + `-2` sampai `-8`) diaudit kelengkapan barangnya sendiri-sendiri, tapi penjualan dan salesmannya tercatat di kode pusat. Pencarian salesman, PJP, dan penjualan harus memakai kode induk (kode tanpa akhiran `-N`), sedangkan audit tetap memakai kode lengkap. Kode induk bisa tidak ada di daftar PS (HADI BOGA hanya punya cabang).
 - Toko `BELUM AUDIT` tidak punya SKU: layar harus berkata "belum diaudit", jangan "semua SKU ada".
 - Data audit lebih tua dari seminggu: daftar SKU bisa sudah diperbaiki di toko. Tampilkan tanggal data di tiap daftar.
 - Baris `COTC` dan `NPD` untuk SKU yang sama di satu toko: jangan dihitung dua kali pada daftar gabungan.
@@ -37,6 +37,13 @@
 - **Selisih ke lolos:** untuk tiap toko dan KPI, `perlu = max(0, ceil(target * dicek) - tersedia)` dengan target COTC 90 persen dan NPD 70 persen. "Tambah 3 SKU lagi untuk lolos COTC" lebih berguna dari daftar 40 SKU.
 - **Hampir perfect:** toko yang kurang satu komponen dan selisihnya kecil naik ke atas daftar.
 - **Bisa didorong sekarang:** SKU tidak tersedia yang stok DT-nya lebih dari 0 (tab `STOK_GUDANG`, dicocokkan lewat kode SKU). Sisanya "tunggu stok".
+
+## Tahap 0: kode induk untuk toko cabang
+
+**Files:** Create `assets/ps-calc.js` (`MHPsCalc.indukOf`), Test `tests/ps-calc.test.mjs`.
+
+- [ ] Tes: `indukOf('941203001300865740-3') === '941203001300865740'`, kode tanpa akhiran tidak berubah, akhiran bukan angka (`-AB`) tidak dipotong.
+- [ ] Dipakai oleh tahap 3 untuk mencari salesman dan PJP toko dari `GS_TOKO` / Outlet Master.
 
 ## Tahap 1: API membaca PS_SKU dan PS_KAT (selesai sebagian)
 
@@ -92,6 +99,6 @@ Pembaca upload sudah jadi (commit tahap ini). Sisa:
 
 ## Risiko dan cara berjaga
 
-- Kode cabang berakhiran `-N`: tahap 1 menambah pemeriksaan "toko di PS_SKU yang tidak ada di GS_TOKO" dan menampilkannya di hasil upload, sampai pemilik mengonfirmasi bentuk kode di Outlet Master.
+- Kode cabang berakhiran `-N` (dikonfirmasi pemilik 2026-12-12: toko cabang diaudit sendiri, penjualan lewat pusat): fungsi murni `indukOf(kode)` memotong akhiran `-N` dan dipakai di semua pencarian salesman dan penjualan. Tahap 1 menambah pemeriksaan "kode induk toko di PS tidak ada di GS_TOKO" pada hasil upload. Di daftar, cabang tampil di bawah toko induknya dengan nama cabang, dan selisih ke lolos dihitung per cabang karena status PS diberikan per cabang.
 - `Total KPI Achieve` tidak selalu sama dengan jumlah komponen: layar memakai `Status PS`, bukan hitung ulang.
 - Power BI hanya menyimpan bulan audit, bukan tanggal kunjungan: judul daftar menulis "data audit s/d [tanggal]", bukan "kondisi hari ini".
