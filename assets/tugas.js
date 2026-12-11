@@ -41,7 +41,7 @@
   function arah() {
     const el = $('tgArah'), n = T.nilai, keys = T.p_gagal_k || [];
     el.hidden = false;
-    const baris = keys.map(k => {
+    const baris = T.sstd ? T.sstd.items.map(i => '<li><b>' + esc(i.judul) + '</b><p>' + esc(i.detail) + '</p></li>').join('') : keys.map(k => {
       const p = C.PANDUAN[k] || { apa: '', perbaiki: '' }, lab = C.LABEL[k] || k;
       let det = p.perbaiki;
       if (k === 'placement' && n && n.target != null) {
@@ -55,7 +55,7 @@
     el.innerHTML = '<h2>Yang harus dikerjakan</h2>' +
       (T.arahan ? '<p class="tg-arahan"><b>Arahan Supervisor:</b> ' + esc(T.arahan) + '</p>' : '') +
       '<ol class="tg-do">' + baris + '</ol>' +
-      (n ? '<p class="fo-hint">Skor saat dinilai ' + n.skor + ' dari 6' + (n.kendala ? '. Kendala: ' + esc(n.kendala) : '') + (n.catatan ? '. Catatan: ' + esc(n.catatan) : '') + '</p>' : '');
+      (n && n.skor != null ? '<p class="fo-hint">Skor saat dinilai ' + n.skor + ' dari 6' + (n.kendala ? '. Kendala: ' + esc(n.kendala) : '') + (n.catatan ? '. Catatan: ' + esc(n.catatan) : '') + '</p>' : '');
     const sp = $('tgSpv');
     sp.hidden = !(n && n.foto);
     if (sp.hidden) return;

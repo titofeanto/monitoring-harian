@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const SRC = ['Code.gs', 'P6.gs'].map(f => fs.readFileSync(new URL('../foto-server/' + f, import.meta.url), 'utf8')).join('\n');
+const SRC = ['Code.gs', 'P6.gs', 'SSTD.gs'].map(f => fs.readFileSync(new URL('../foto-server/' + f, import.meta.url), 'utf8')).join('\n');
 const JPEG = 'data:image/jpeg;base64,' + Buffer.alloc(2000, 7).toString('base64');
 const STORES = [
   { id: '940000000000000001', name: 'SUPER SATU', area: 'Timika', scopeChannel: 'LMT SPM', distributor: '15241000-PT ADITAMA JAYA' },

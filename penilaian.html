@@ -78,12 +78,16 @@
     <section class="card st-top" id="p6Telat" aria-label="Tugas terlambat" hidden></section>
     <section class="card st-top" id="p6Toko" aria-label="Penilaian hari ini"></section>
     <section class="card st-top" id="p6Kat" aria-label="Kategori" hidden></section>
+    <section class="card st-top" id="sdPanel" aria-label="Checklist SSTD" hidden></section>
     <section class="card st-top" id="p6Tugas" aria-label="Tugas"></section>
+    <section class="card st-top" id="sdTugas" aria-label="Tugas SSTD" hidden></section>
     <section class="card st-top" id="p6Rekap" aria-label="Rekap 7 hari" hidden></section>
+    <section class="card st-top" id="sdRekap" aria-label="Rekap SSTD per kategori" hidden></section>
     <details class="card st-top p6-sop"><summary>SOP harian</summary>
       <ol>
         <li><b>Pagi:</b> cek Monitoring Harian dan Laporan kemarin, briefing salesman soal SKU Fokus dan toko hari ini.</li>
         <li><b>Di toko:</b> coaching salesman, lalu nilai 6P untuk tiap kategori dengan foto rak (wajib). Hitung facing Unilever dan total facing untuk Placement.</li>
+        <li><b>Toko supermarket:</b> setelah 6P, nilai juga 10 panel Checklist SSTD di toko yang sama (SOS tiap bagian dan ketentuan SSTD). Panel belum sesuai juga bisa dijadikan tugas.</li>
         <li><b>Kategori di bawah 6:</b> catat kendala, lalu buat tugas ke salesman atau SBA. Batas 24 jam.</li>
         <li><b>Sore, paling lambat 17.00 WIT:</b> buka Monitoring Harian &gt; Laporan, pilih Supervisor, bagikan gambar ke WA.</li>
         <li><b>Tugas terlambat:</b> salin pengingat dan teruskan ke penerima.</li>
@@ -94,6 +98,7 @@
 </div>
 
 <dialog class="fo-dlg p6-dlg" id="p6Dlg" aria-labelledby="p6DlgT"></dialog>
+<dialog class="fo-dlg p6-dlg" id="sdDlg" aria-labelledby="sdDlgT"></dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="assets/config.js?v=202612081200"></script>
@@ -101,10 +106,12 @@
 <script src="assets/util.js?v=202612081200"></script>
 <script src="assets/status-banner.js?v=4"></script>
 <script src="assets/fresh.js?v=202611191600"></script>
-<script src="assets/nav.js?v=202612122000"></script>
+<script src="assets/nav.js?v=202612122100"></script>
 <script src="assets/p6-calc.js?v=202612081200"></script>
+<script src="assets/sstd-calc.js?v=202612121200"></script>
 <script src="assets/p6-sku.js?v=202612081200"></script>
 <script src="assets/kecilkan.js?v=202612081200"></script>
-<script src="assets/p6.js?v=202612081200"></script>
+<script src="assets/sstd.js?v=202612121200"></script>
+<script src="assets/p6.js?v=202612121200"></script>
 </body>
 </html>

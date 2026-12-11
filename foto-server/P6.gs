@@ -114,7 +114,7 @@ function respondP6_(me, sc, reg, tglWanted) {
   const kat = kategori6_(), boleh = bolehNilai_(me);
   const penilaian = rows6_('PENILAIAN_6P').filter(o => o.dt_kode === sc.dt_kode && o.tanggal === tgl).map(nilaiOut_);
   const batasLama = hariMundur_(hariIni, 14).pop();
-  const tugas = rows6_('TUGAS_6P').filter(t => t.dt_kode === sc.dt_kode && (tgl6_(t.dibuat_pada) >= batasLama || !t.after_file_id))
+  const tugas = rows6_('TUGAS_6P').filter(t => t.dt_kode === sc.dt_kode && !/^sstd_/.test(t.kategori) && (tgl6_(t.dibuat_pada) >= batasLama || !t.after_file_id))   // tugas SSTD tampil di bagian SSTD (view=sstd)
     .map(t => tugasOut_(t, now, boleh));
   const lap = rows6_('LAPORAN_6P').find(o => o.dt_kode === sc.dt_kode && o.tanggal === tgl);
   const out = { mode: 'p6', dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: sc.dts || null, tgl: tgl, hari_ini: hariIni, boleh_nilai: boleh,
@@ -164,6 +164,7 @@ function rekap6_(reg, now) {
 function respondTugas_(token) {
   const t = cariTugas_(token);
   if (t.error) return t;
+  if (/^sstd_/.test(t.kategori)) return respondTugasSstd_(t);   // panel SSTD: lihat SSTD.gs
   const kat = kategori6_().find(k => k.k === t.kategori), toko = tokoUntukDt_(stores_(), { dt_kode: t.dt_kode, nama_dt: '' }).find(x => x.id === t.toko_id);
   const o = tugasOut_(t, nowWit_(), false), p = nilaiTugas_(t), kd = p && KENDALA_6P.find(k => k[0] === p.kendala);
   return { mode: 'tugas', toko: toko ? toko.nama : t.toko_id, kategori: kat ? kat.label : t.kategori, p_gagal: o.p_gagal.map(x => P6_LABEL[x] || x), p_gagal_k: o.p_gagal, penerima_jenis: o.penerima_jenis,
@@ -173,6 +174,7 @@ function respondTugas_(token) {
 }
 /** Penilaian yang melahirkan tugas: toko dan kategori sama, tanggal tugas dibuat. */
 function nilaiTugas_(t) {
+  if (/^sstd_/.test(t.kategori)) return nilaiTugasSstd_(t);
   return rows6_('PENILAIAN_6P').find(o => o.dt_kode === t.dt_kode && o.toko_id === t.toko_id && o.kategori === t.kategori && o.tanggal === tgl6_(t.dibuat_pada)) || null;
 }
 /** Tugas dari token; menolak token salah dan token kedaluwarsa (foto after + 7 hari). */
@@ -195,7 +197,7 @@ function respondTugasImg_(token, jenis) {
 /** Foto penilaian atau tugas milik DT akun itu. */
 function respondP6Img_(sc, file) {
   file = String(file || '');
-  const milik = file && (rows6_('PENILAIAN_6P').some(o => o.dt_kode === sc.dt_kode && o.file_id === file) ||
+  const milik = file && (rows6_('PENILAIAN_6P').some(o => o.dt_kode === sc.dt_kode && o.file_id === file) || fotoSstdMilik_(sc.dt_kode, file) ||
     rows6_('TUGAS_6P').some(t => t.dt_kode === sc.dt_kode && (t.before_file_id === file || t.after_file_id === file)));
   if (!milik) return { error: 'not_found', message: 'Foto tidak ada.' };
   return { mode: 'p6img', data: 'data:image/jpeg;base64,' + Utilities.base64Encode(driveBaca_(file)) };
@@ -305,6 +307,7 @@ function bersihkan6p() {
   const batas = isoTambah_(nowWit_(), -SIMPAN_HARI * 24);
   const buang = id => { if (id) { try { driveBuang_(id); } catch (e) { /* sudah hilang */ } } };
   rows6_('PENILAIAN_6P').forEach(o => { if (o.file_id && o.pada < batas) { buang(o.file_id); o.file_id = ''; tulis6_('PENILAIAN_6P', o); } });
+  bersihkanSstd_();
   rows6_('TUGAS_6P').forEach(t => {
     let ubah = false;
     ['before', 'after'].forEach(j => { if (t[j + '_file_id'] && t[j + '_pada'] < batas) { buang(t[j + '_file_id']); t[j + '_file_id'] = ''; ubah = true; } });

@@ -20,7 +20,7 @@
  *   GET  ?view=fotoimg&code=<kode>&toko=<id>&jenis=<j>[&dt=]  -> {data: "data:image/jpeg;base64,..."}
  *   POST {action:'unggahFoto', code, dt?, toko, jenis, salesman, foto:'data:image/jpeg;base64,...'}
  *   POST {action:'nilaiFoto', code, dt?, toko, jenis, file_id, hasil:'lolos'|'ulang', alasan?}   (spv / pusat saja)
- *   Penilaian 6P, tugas, laporan: lihat P6.gs.
+ *   Penilaian 6P, tugas, laporan: lihat P6.gs. Checklist SSTD Perfect Store (view sstd; simpanSstd, buatTugasSstd): lihat SSTD.gs.
  *   Trading Term toko (view tt, ttbukti, tttoko; simpanFakturTT, simpanKlaimTT, simpanBayarTT, linkTT): lihat TT.gs.
  *
  * Jalankan SEKALI dari editor setelah push: izinkan() untuk menyetujui izin Drive, lalu cekPengaturan().
@@ -49,6 +49,7 @@ function doGet(e) {
     if (sc.error) return jsonMe_(me, sc);
     if (p.view === 'p6') return jsonMe_(me, respondP6_(me, sc, reg, String(p.tgl || '')));
     if (p.view === 'p6img') return jsonMe_(me, respondP6Img_(sc, p.file));
+    if (p.view === 'sstd') return jsonMe_(me, respondSstd_(me, sc, reg, String(p.tgl || '')));
     if (p.view === 'foto') return jsonMe_(me, respondFoto_(me, sc, reg));
     if (p.view === 'fotoimg') return jsonMe_(me, respondFotoImg_(sc, String(p.toko || ''), String(p.jenis || '')));
     return jsonOut_({ error: 'unknown_view' });
@@ -64,6 +65,8 @@ function doPost(e) {
     if (body.action === 'nilaiFoto') return jsonOut_(nilaiFoto_(body));
     if (body.action === 'simpanPenilaian') return jsonOut_(simpanPenilaian_(body));
     if (body.action === 'buatTugas') return jsonOut_(buatTugas_(body));
+    if (body.action === 'simpanSstd') return jsonOut_(simpanSstd_(body));
+    if (body.action === 'buatTugasSstd') return jsonOut_(buatTugasSstd_(body));
     if (body.action === 'unggahTugas') return jsonOut_(unggahTugas_(body));
     if (body.action === 'kirimLaporan') return jsonOut_(kirimLaporan_(body));
     if (body.action === 'simpanFakturTT') return jsonOut_(simpanFakturTT_(body));

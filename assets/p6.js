@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const esc = window.MHUtil.esc, C = window.MHP6Calc;
   const S = { toko: '', busy: false };
-  let DATA = null, CODE = '', DT = '', toastT, SKU;   // SKU: undefined = belum dimuat, null = gagal, array = daftar SBA App
+  let DATA = null, CODE = '', DT = '', toastT, SKU, VER = 0;   // SKU: undefined = belum dimuat, null = gagal, array = daftar SBA App
   const BUKA = {};   // daftar SKU yang sedang dibuka di dialog (bertahan saat dialog digambar ulang)
   const FOTO_URL = () => (window.APP_CONFIG && window.APP_CONFIG.FOTO_URL) || '';
   const url = p => FOTO_URL() + (FOTO_URL().includes('?') ? '&' : '?') + p;
@@ -105,6 +105,7 @@
     if (S.toko && !DATA.toko.some(t => t.id === S.toko)) S.toko = '';
     if (!S.toko && DATA.toko.length === 1) S.toko = DATA.toko[0].id;
     renderTelat(); renderToko(); renderKat(); renderTugas(); renderRekap();
+    document.dispatchEvent(new CustomEvent('p6:state', { detail: { code: CODE, dt: DT, dts: !!DATA.dts, boleh: !!DATA.boleh_nilai, toko: S.toko, ver: VER } }));   // assets/sstd.js menampilkan checklist SSTD di halaman ini
   }
 
   /* ---- dialog penilaian ---- */
@@ -243,7 +244,7 @@
 
   /* ---- muat dan login ---- */
   function enter(d, code) {
-    DATA = d; CODE = code;
+    DATA = d; CODE = code; VER++;
     if (d.dts && d.dts.length) { if (!DT || !d.dts.some(x => x.kode === DT)) DT = d.dt.kode; $('dtSec').hidden = d.dts.length < 2; $('dtChips').innerHTML = d.dts.map(x => '<button type="button" data-dt="' + esc(x.kode) + '" aria-pressed="' + (x.kode === DT) + '">' + esc(x.nama || x.kode) + '</button>').join(''); }
     else { DT = d.dt.kode; $('dtSec').hidden = true; }
     window.MHBoot.done();
