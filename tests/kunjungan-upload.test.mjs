@@ -38,11 +38,15 @@ test('parseTrend (Index.html): trend per outlet memakai kode outlet utuh, SKU de
     ['90000001 - A', '', '900000000000000001 - TOKO CONTOH', 'LOCAL MINIS BIG', '62678441 - R', 2026, 9, 60000],
     ['90000001 - A', '', '900000000000000001 - TOKO CONTOH', 'LOCAL MINIS BIG', '62678442 - S', 2026, 9, 5000],
     ['90000001 - A', '', '900000000000000001 - TOKO CONTOH', 'LOCAL MINIS BIG', '62678442 - S', 2026, 9, -5000],
-    ['90000001 - A', 'ALFAMART', '2001 - ALFA X', 'MINIMARKET', '62678441 - R', 2025, 12, 1000]];
-  const f = new Function('XLSX', 'xstr', 'xnum', 'aoa', src + '; return parseTrend;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v), v => +v || 0, () => []);
+    ['90000001 - A', 'ALFAMART', '2001 - ALFA X', 'MINIMARKET', '62678441 - R', 2025, 12, 1000],
+    ['90000001 - A', '', '900000000000000001 - TOKO CONTOH', 'LOCAL MINIS BIG', '62678441 - R', 2026, 12, 777777]];   // bulan berjalan
+  const f = new Function('XLSX', 'xstr', 'xnum', 'aoa', 'TODAY', src + '; return parseTrend;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v), v => +v || 0, () => [], '2026-12-12');
   const p = f({ Sheets: { Sheet1: {} }, SheetNames: ['Sheet1'] });
   assert.deepEqual(plain(p.outRows).sort(), [['90000001', '2001', '2025-12', '62678441'], ['90000001', '900000000000000001', '2026-09', '62678441']]);
   assert.deepEqual(plain(p.subs.map(s => s.sub)), ['LOCAL MINIS BIG']);
+  assert.deepEqual(plain(p.berjalan), ['2026-12'], 'Desember (bulan berjalan) dilewati dari semua penyimpanan');
+  assert.ok(!JSON.stringify(p.rows).includes('777') && !JSON.stringify(p.outRows).includes('2026-12'));
+  assert.throws(() => new Function('XLSX', 'xstr', 'xnum', 'aoa', 'TODAY', src + '; return parseTrend;')({ utils: { sheet_to_json: () => [['x'], [], rows[2], rows[7]] } }, v => v == null ? '' : String(v), v => +v || 0, () => [], '2026-12-12')({ Sheets: { Sheet1: {} }, SheetNames: ['Sheet1'] }), /hanya berisi bulan berjalan/);
   assert.deepEqual(plain(p.katRows).sort(), [['90000001', '2001', '2025-12', '62678441', 1000, 'ALFA X', 'MINIMARKET'], ['90000001', '900000000000000001', '2026-09', '62678441', 60000, 'TOKO CONTOH', 'LOCAL MINIS BIG']],
     'GSV rupiah per toko x SKU x bulan; SKU yang nettonya nol dibuang; nama dan subchannel ikut');
 });

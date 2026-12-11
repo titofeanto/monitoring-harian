@@ -288,11 +288,13 @@
     var map = {};
     if (wb.Sheets['Sheet2']) aoa(wb, 'Sheet2').slice(1).forEach(function (r) { if (r[0] && r[2]) map[xstr(r[2]).toUpperCase()] = xstr(r[0]).toUpperCase(); });
     /* Tanpa Sheet2 semua subchannel dianggap LMT. Pemilik mengonfirmasi atau mengubahnya sebelum simpan (lihat trendRows). */
-    var minI = 1e9, maxI = -1, agg = {}, subs = {}, perOut = {}, kat = {}, katNm = {};
+    var minI = 1e9, maxI = -1, agg = {}, subs = {}, perOut = {}, kat = {}, katNm = {}, berjalan = {}, curI = TODAY ? ymIdx(TODAY.slice(0, 7)) : 1e9;
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], dt = xstr(r[cDt]).split(' - ')[0].trim(), y = xnum(r[cY]), m = xnum(r[cM]), v = xnum(r[cV]);
       if (!dt || !y || !m || !v) continue;
       var sku = xstr(r[cSku]).split(' - ')[0].trim(); if (!/^\d+$/.test(sku)) continue;
+      /* Bulan berjalan belum tutup, angkanya belum lengkap: dilewati otomatis dari semua penyimpanan trend. */
+      if (y * 12 + m - 1 >= curI) { berjalan[y * 12 + m - 1] = 1; continue; }
       var ban = cBan >= 0 ? xstr(r[cBan]).toUpperCase() : '', out = xstr(r[cOut]).toUpperCase(), sub = xstr(r[cSub]).toUpperCase();
       var slot = ban === 'ALFAMART' ? 'SAT' : (out.indexOf('DC IDM') >= 0 || ban === 'INDOMARET') ? 'IDM' : 'S:' + sub;
       if (slot.charAt(0) === 'S' && slot.charAt(1) === ':') { var sb = subs[sub] = subs[sub] || { sub: sub, n: 0, v: 0, flag: map[sub] || 'LMT' }; sb.n++; sb.v += v; }
@@ -304,8 +306,8 @@
         var kk = ko + '|' + sku; kat[kk] = (kat[kk] || 0) + v;
         if (!katNm[dt + '|' + oc]) katNm[dt + '|' + oc] = [xstr(r[cOut]).split(' - ').slice(1).join(' - ').trim(), xstr(r[cSub]).trim()]; }
     }
-    if (maxI < 0) throw new Error('Tidak ada baris penjualan yang terbaca.');
-    var P = { agg: agg, minI: minI, n: maxI - minI + 1, mulai: Math.floor(minI / 12) + '-' + ('0' + (minI % 12 + 1)).slice(-2), subs: Object.keys(subs).sort().map(function (k) { return subs[k]; }), petaSheet2: Object.keys(map).length > 0 };
+    if (maxI < 0) throw new Error(Object.keys(berjalan).length ? 'File hanya berisi bulan berjalan (' + Object.keys(berjalan).map(function (i) { return blnId(idxYm(+i)); }).join(', ') + '), belum tutup. Tidak ada yang disimpan.' : 'Tidak ada baris penjualan yang terbaca.');
+    var P = { agg: agg, minI: minI, n: maxI - minI + 1, mulai: Math.floor(minI / 12) + '-' + ('0' + (minI % 12 + 1)).slice(-2), subs: Object.keys(subs).sort().map(function (k) { return subs[k]; }), petaSheet2: Object.keys(map).length > 0, berjalan: Object.keys(berjalan).map(function (i) { return idxYm(+i); }).sort() };
     P.katRows = Object.keys(kat).map(function (kk) {
       var q = kk.split('|'), nm = katNm[q[0] + '|' + q[1]] || ['', ''], v = Math.round(kat[kk]);
       return v ? [q[0], q[1], idxYm(+q[2]), q[3], v, nm[0], nm[1]] : null;
@@ -354,6 +356,7 @@
     var yms = Object.keys(all).sort();
     if (!yms.length) throw new Error('Tidak ada DT di file yang terdaftar di Monitoring Daily.');
     var ganti = [], baru = [];
+    if (p.berjalan && p.berjalan.length) baris.push('Bulan berjalan dilewati otomatis karena belum tutup: ' + p.berjalan.map(blnId).join(', ') + '.');
     baris.push('File memuat ' + yms.length + ' bulan, ' + blnId(yms[0]) + ' sampai ' + blnId(yms[yms.length - 1]) + '. File compile hanya berisi bulan, tanpa tanggal.');
     yms.forEach(function (ym) {
       var seg = [], adaLama = false;
