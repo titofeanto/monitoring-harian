@@ -270,27 +270,38 @@
     if ([cDt, cOut, cSub, cSku, cY, cM, cV].some(function (x) { return x < 0; })) throw new Error('Kolom compile berubah (DT CODE NAME, Outlet, Subchannel, Parent SKU, Year, Month, Sum of GSV).');
     var map = {};
     if (wb.Sheets['Sheet2']) aoa(wb, 'Sheet2').slice(1).forEach(function (r) { if (r[0] && r[2]) map[xstr(r[2]).toUpperCase()] = xstr(r[0]).toUpperCase(); });
-    /* Tarikan baru tanpa Sheet2: Local SPM/Minis/Minimarket/Supermarket = LMT, sisanya GT. */
-    var petaBawaan = !Object.keys(map).length;
-    var minI = 1e9, maxI = -1, agg = {}, unk = {};
+    /* Tanpa Sheet2 semua subchannel dianggap LMT. Pemilik mengonfirmasi atau mengubahnya sebelum simpan (lihat trendRows). */
+    var minI = 1e9, maxI = -1, agg = {}, subs = {};
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], dt = xstr(r[cDt]).split(' - ')[0].trim(), y = xnum(r[cY]), m = xnum(r[cM]), v = xnum(r[cV]);
       if (!dt || !y || !m || !v) continue;
       var sku = xstr(r[cSku]).split(' - ')[0].trim(); if (!/^\d+$/.test(sku)) continue;
       var ban = cBan >= 0 ? xstr(r[cBan]).toUpperCase() : '', out = xstr(r[cOut]).toUpperCase(), sub = xstr(r[cSub]).toUpperCase();
-      var b = ban === 'ALFAMART' ? 'SAT' : (out.indexOf('DC IDM') >= 0 || ban === 'INDOMARET') ? 'IDM' : (map[sub] || (petaBawaan ? (/SPM|MINIS|MINIMARKET|SUPERMARKET|HYPER/.test(sub) ? 'LMT' : 'GT') : 'LAIN'));
-      if (b === 'LAIN') unk[sub] = 1;
+      var slot = ban === 'ALFAMART' ? 'SAT' : (out.indexOf('DC IDM') >= 0 || ban === 'INDOMARET') ? 'IDM' : 'S:' + sub;
+      if (slot.charAt(0) === 'S' && slot.charAt(1) === ':') { var sb = subs[sub] = subs[sub] || { sub: sub, n: 0, v: 0, flag: map[sub] || 'LMT' }; sb.n++; sb.v += v; }
       var idx = y * 12 + m - 1; if (idx < minI) minI = idx; if (idx > maxI) maxI = idx;
-      var k = dt + '|' + sku + '|' + b; (agg[k] = agg[k] || {})[idx] = (agg[k][idx] || 0) + v;
+      var k = dt + '|' + sku + '|' + slot; (agg[k] = agg[k] || {})[idx] = (agg[k][idx] || 0) + v;
     }
     if (maxI < 0) throw new Error('Tidak ada baris penjualan yang terbaca.');
-    var mulai = Math.floor(minI / 12) + '-' + ('0' + (minI % 12 + 1)).slice(-2), n = maxI - minI + 1;
-    var out2 = Object.keys(agg).map(function (k) {
-      var p = k.split('|'), a = agg[k], vals = [];
-      for (var q = 0; q < n; q++) vals.push(Math.round((a[minI + q] || 0) / 1000));
-      return [p[0], p[1], p[2], mulai, vals.join(',')];
+    var P = { agg: agg, minI: minI, n: maxI - minI + 1, mulai: Math.floor(minI / 12) + '-' + ('0' + (minI % 12 + 1)).slice(-2), subs: Object.keys(subs).sort().map(function (k) { return subs[k]; }), petaSheet2: Object.keys(map).length > 0 };
+    trendRows(P, null);
+    return P;
+  }
+  /* Susun baris simpan. lmt = {SUBCHANNEL: true/false} dari pilihan pemilik; null = pakai tanda awal (Sheet2, atau LMT semua). Banner Alfamart = SAT, Indomaret/DC IDM = IDM. */
+  function trendRows(P, lmt) {
+    var fl = {}; P.subs.forEach(function (s) { fl[s.sub] = lmt ? !!lmt[s.sub] : s.flag !== 'GT'; if (lmt) s.flag = fl[s.sub] ? 'LMT' : 'GT'; });
+    var tot = {};
+    Object.keys(P.agg).forEach(function (k) {
+      var q = k.split('|'), slot = q.slice(2).join('|'), b = slot === 'SAT' || slot === 'IDM' ? slot : (fl[slot.slice(2)] ? 'LMT' : 'GT'), kk = q[0] + '|' + q[1] + '|' + b, a = P.agg[k], t = tot[kk] = tot[kk] || {};
+      Object.keys(a).forEach(function (i) { t[i] = (t[i] || 0) + a[i]; });
     });
-    return { rows: out2, mulai: mulai, bulan: n, lain: Object.keys(unk), petaBawaan: petaBawaan, ring: ringkasJual(out2) };
+    P.rows = Object.keys(tot).map(function (kk) {
+      var q = kk.split('|'), a = tot[kk], vals = [];
+      for (var z = 0; z < P.n; z++) vals.push(Math.round((a[P.minI + z] || 0) / 1000));
+      return [q[0], q[1], q[2], P.mulai, vals.join(',')];
+    });
+    P.bulan = P.n; P.lain = []; P.ring = ringkasJual(P.rows);
+    return P;
   }
   /* {kode DT: {'YYYY-MM': total ribuan}} dari baris [dt, sku, bkt, mulai, 'v1,v2,..'] */
   function ringkasJual(rows) {
@@ -313,7 +324,6 @@
     var yms = Object.keys(all).sort();
     if (!yms.length) throw new Error('Tidak ada DT di file yang terdaftar di Monitoring Daily.');
     var ganti = [], baru = [];
-    if (p.petaBawaan) cek.push('File tidak punya Sheet2 (tanda GT/LMT). Subchannel Local SPM dan Minis dihitung LMT, sisanya GT.');
     baris.push('File memuat ' + yms.length + ' bulan, ' + blnId(yms[0]) + ' sampai ' + blnId(yms[yms.length - 1]) + '. File compile hanya berisi bulan, tanpa tanggal.');
     yms.forEach(function (ym) {
       var seg = [], adaLama = false;
@@ -570,6 +580,11 @@
   function extOk(t, f) { return t.acc.split(',').some(function (e) { return f.name.toLowerCase().slice(-e.length) === e; }); }
   function picked(id) { return Object.keys(FILES).some(function (k) { return (k === id || k.indexOf(id + '--') === 0) && FILES[k].length; }); }
   function resHtml(list) { return (list || []).map(function (r) { return '<div class="res ' + r.level + '" role="' + (r.level === 'red' ? 'alert' : 'status') + '"><b>' + esc(r.judul) + '</b>' + r.baris.map(function (b) { return '<div>' + esc(b) + '</div>'; }).join('') + (r.cek.length ? '<ul>' + r.cek.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : '') + '</div>'; }).join(''); }
+  /* Konfirmasi subchannel: centang = LMT, tidak dicentang = GT. Alfamart dan Indomaret tetap SAT dan IDM. */
+  function subHtml(p) {
+    return '<div class="res info" id="subBox"><b>Subchannel yang masuk LMT</b><div>' + (p.petaSheet2 ? 'Tanda awal dari Sheet2 di file.' : 'File tanpa Sheet2, semua dicentang LMT.') + ' Hilangkan centang untuk subchannel GT.</div>' +
+      p.subs.map(function (s, i) { return '<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" data-sub="' + i + '"' + (s.flag !== 'GT' ? ' checked' : '') + ' style="width:22px;height:22px;flex:none"><span>' + esc(s.sub || '(kosong)') + ' <small>' + nf(s.n) + ' baris, ' + juta(s.v / 1000) + '</small></span></label>'; }).join('') + '</div>';
+  }
   function paintPanel(id) {
     var p = el('p-' + id), t = T[id]; p.hidden = !OPEN[id]; if (!OPEN[id]) { p.innerHTML = ''; return; }
     var busy = BUSY[id], h = '<p>' + esc(t.d) + '</p>';
@@ -578,6 +593,7 @@
       h += '<div class="fl">' + (t.perDt ? DTS.map(function (d) { return fileRow(id, d.kode, d.nama || d.kode); }).join('') : fileRow(id, '', t.multi ? 'File (boleh lebih dari satu)' : 'File')) + '</div>';
       if (t.spec && t.spec.needsDate) h += '<label class="f" for="date-' + id + '">' + esc(t.spec.dateLabel) + '<input type="date" id="date-' + id + '"></label>';
       if (STEP[id] && ASK[id]) h += '<div id="pre-' + id + '">' + resHtml(RES[id]) + '</div>';
+      if (id === 'JUL' && STEP[id] === 1 && PARSED[id]) h += subHtml(PARSED[id].p);
       h += ASK[id] ? '<div class="ask">' + esc(ASK[id]) + '<div><button type="button" class="no" data-no="' + id + '">Batal</button><button type="button" class="go" data-yes="' + id + '">' + (STEP[id] === 1 ? 'Ya, benar, lanjut' : STEP[id] === 2 ? 'Ya, yakin, simpan' : 'Ya, simpan') + '</button></div></div>'
         : '<button type="button" class="go" data-go="' + id + '"' + (busy || !picked(id) ? ' disabled' : '') + '>' + (busy === 'baca' ? 'Membaca file, tunggu sebentar…' : busy ? 'Menyimpan, jangan tutup halaman…' : esc(t.btn)) + '</button>';
     }
@@ -620,7 +636,7 @@
     BUSY[id] = 'baca'; RES[id] = []; ASK[id] = ''; STEP[id] = 0; paintPanel(id);
     Promise.all([readXlsxBig(j.f).then(parseTrend), call('getJualRingkas')]).then(function (a) {
       var v = periksaJual(a[0], a[1]); PARSED[id] = { f: j.f, p: a[0], fin: v.fin }; RES[id] = v.res; STEP[id] = 1; STEPAT[id] = Date.now();
-      ASK[id] = 'Bulan yang terbaca di atas sudah benar dan datanya lengkap?';
+      ASK[id] = 'Bulan yang terbaca di atas sudah benar dan datanya lengkap? Dan subchannel LMT di atas sudah benar?';
     }, function (e) { RES[id] = [gagal(T[id].n, e)]; }).then(function () { BUSY[id] = false; paintPanel(id); });
   }
   function restoreDate(id) { var d = el('date-' + id); if (d && T[id].date) d.value = T[id].date; }
@@ -644,7 +660,7 @@
     if ((b = q('[data-yes]'))) {
       id = b.dataset.yes;
       if (STEP[id] === 2 && Date.now() - STEPAT[id] < 300) return;
-      if (STEP[id] === 1) { STEP[id] = 2; STEPAT[id] = Date.now(); ASK[id] = PARSED[id].fin; paintPanel(id); return; }
+      if (STEP[id] === 1) { if (id === 'JUL' && PARSED[id]) { var lm = {}; PARSED[id].p.subs.forEach(function (s2, i2) { var cb = document.querySelector('[data-sub="' + i2 + '"]'); lm[s2.sub] = cb ? cb.checked : s2.flag !== 'GT'; }); trendRows(PARSED[id].p, lm); var g = PARSED[id].p.subs.filter(function (s3) { return s3.flag === 'GT'; }).map(function (s3) { return s3.sub; }); PARSED[id].fin = PARSED[id].fin.replace(' Yakin disimpan?', ' Subchannel LMT: ' + (PARSED[id].p.subs.filter(function (s3) { return s3.flag !== 'GT'; }).map(function (s3) { return s3.sub; }).join(', ') || '-') + '. GT: ' + (g.join(', ') || '-') + '. Yakin disimpan?'); } STEP[id] = 2; STEPAT[id] = Date.now(); ASK[id] = PARSED[id].fin; paintPanel(id); return; }
       go(id, jobs(id)); return;
     }
     if ((b = q('[data-no]'))) { if (STEP[b.dataset.no]) RES[b.dataset.no] = []; ASK[b.dataset.no] = ''; STEP[b.dataset.no] = 0; delete PARSED[b.dataset.no]; paintPanel(b.dataset.no); restoreDate(b.dataset.no); return; }
