@@ -126,6 +126,7 @@
   const psStores = () => (DATA.ps && DATA.ps.stores) || [];
   const psMissing = o => PS_PARTS.filter(p => String(o[p[0]]) === '0').map(p => p[1]);
   const isPerfect = o => o.status === 'PS FULL' || o.status === 'PS LITE';
+  const belumAudit = o => o.status === 'BELUM AUDIT';
 
   /* store:start */
   /** Satu toko monitoring + Perfect Store-nya, hanya disusun ulang (tanpa aturan baru, tanpa DOM).
@@ -451,7 +452,7 @@
       const mine = st.filter(o => String(o.dist_kode) === String(t.dist_kode));
       const per = mine.filter(isPerfect).length, tg = (num(t.target_full) || 0) + (num(t.target_lite) || 0), vv = tg ? per / tg : NaN;
       const tone = !isFinite(vv) ? '' : vv >= 1 ? 'okc' : vv >= 0.8 ? 'amb' : 'neg';
-      return `<div class="rk"><div class="rk-h"><span class="si ${tone === 'okc' ? 'ok' : tone === 'amb' ? 'warn' : tone === 'neg' ? 'neg' : 'plus'}">${svg(tone === 'okc' ? 'check' : tone === 'amb' ? 'warn' : 'down')}</span><div class="it-i"><div class="nm">${esc(t.dist_nama)}</div><div class="sk">${mine.length} toko di-audit</div></div><span class="tag ${tone === 'okc' ? 'g' : tone === 'amb' ? 'a' : 'r'}">${tg ? pct(vv) : '-'}</span></div>` +
+      return `<div class="rk"><div class="rk-h"><span class="si ${tone === 'okc' ? 'ok' : tone === 'amb' ? 'warn' : tone === 'neg' ? 'neg' : 'plus'}">${svg(tone === 'okc' ? 'check' : tone === 'amb' ? 'warn' : 'down')}</span><div class="it-i"><div class="nm">${esc(t.dist_nama)}</div><div class="sk">${mine.filter(o => !belumAudit(o)).length} dari ${mine.length} toko diaudit</div></div><span class="tag ${tone === 'okc' ? 'g' : tone === 'amb' ? 'a' : 'r'}">${tg ? pct(vv) : '-'}</span></div>` +
         `<div class="rk-s"><div><small>Full</small><b>${mine.filter(o => o.status === 'PS FULL').length}/${num(t.target_full) || 0}</b></div><div><small>Lite</small><b>${mine.filter(o => o.status === 'PS LITE').length}/${num(t.target_lite) || 0}</b></div><div class="${tone}"><small>Perfect</small><b>${per}/${tg}</b></div></div></div>`;
     }).join('');
     const miss = {};
@@ -470,8 +471,8 @@
       `<div class="card">${ciTitle('store', 'Daftar toko')}` + mountList('ps', {
         more: [['miss', 'Paling banyak kurang', (a, b) => b.miss.length - a.miss.length || String(a.outlet_nama).localeCompare(b.outlet_nama)]],
         rows, defaultF: 'belum', empty: 'Belum ada toko.', listCls: 'lega',
-        chips: [['belum', 'Belum perfect'], ['perfect', 'Perfect'], ...PS_PARTS.map(p => ['k' + p[0], 'Kurang ' + p[1]]), ['semua', 'Semua']],
-        test: (f, o) => f === 'semua' || (f === 'belum' && !isPerfect(o)) || (f === 'perfect' && isPerfect(o)) || (f.startsWith('k') && f !== 'k' && !isPerfect(o) && String(o[f.slice(1)]) === '0'),
+        chips: [['belum', 'Belum perfect'], ['perfect', 'Perfect'], ...PS_PARTS.map(p => ['k' + p[0], 'Kurang ' + p[1]]), ...(st.some(belumAudit) ? [['audit', 'Belum audit']] : []), ['semua', 'Semua']],
+        test: (f, o) => f === 'semua' || (f === 'belum' && !isPerfect(o) && !belumAudit(o)) || (f === 'audit' && belumAudit(o)) || (f === 'perfect' && isPerfect(o)) || (f.startsWith('k') && f !== 'k' && !isPerfect(o) && String(o[f.slice(1)]) === '0'),
         hay: o => (o.outlet_nama + ' ' + o.dist_nama + ' ' + o.channel).toLowerCase(),
         sort: (a, b) => isPerfect(a) - isPerfect(b) || a.miss.length - b.miss.length || String(a.outlet_nama).localeCompare(b.outlet_nama),
         row: o => { const ok = isPerfect(o); return `<div class="rk"><div class="rk-h"><span class="si ${ok ? 'ok' : o.miss.length <= 1 ? 'warn' : 'neg'}">${svg(ok ? 'check' : o.miss.length <= 1 ? 'warn' : 'down')}</span><div class="it-i"><div class="nm">${esc(o.outlet_nama)}</div><div class="sk">${esc(o.dist_nama)} · ${esc(o.channel)}</div></div><span class="tag ${ok ? 'g' : 'a'}">${esc(o.status === 'NOT PERFECT' ? o.total_kpi : o.status)}</span></div><div class="rk-s five">${PS_PARTS.map(p => comp(o, p)).join('')}</div></div>`; },

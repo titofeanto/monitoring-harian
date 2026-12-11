@@ -1207,6 +1207,91 @@ function parsePerfectStores_(sheets) {
   return { stores: stores, periode: periode, warnings: warnings };
 }
 
+// ---- Format baru (2026-12): file rapi dari Power BI lewat Copilot, sheet Outlet PS + Detail SKU + Outlet x Category ----
+// Satu baris per toko target (termasuk yang belum diaudit). Status PS, Achieve 1/0 dan Score tiap komponen dari Power BI apa adanya.
+// SKU tidak tersedia disimpan di PS_SKU dan ringkasan per kategori di PS_KAT, untuk dorongan penjualan ke toko yang belum perfect.
+const PS_SKU_TAB = 'PS_SKU';
+const PS_KAT_TAB = 'PS_KAT';
+const PS_SKU_HEADER = ['tanggal', 'dist_kode', 'outlet_kode', 'kpi', 'category', 'sku_kode', 'sku_nama'];
+const PS_KAT_HEADER = ['tanggal', 'dist_kode', 'outlet_kode', 'kpi', 'category', 'dicek', 'tersedia'];
+const PS2_REQUIRED = ['Kode DT', 'Kode Outlet', 'Status Audit', 'Status PS'];
+const PS2_COMP = [['cotc', 'COTC'], ['npd', 'NPD'], ['sos', 'SOS'], ['sstd', 'SSTD'], ['banded', 'Banded EVB']];
+
+/** Sheet pertama yang punya header format baru (sheet "Outlet PS" diperiksa lebih dulu), atau null. */
+function psV2Rows_(sheets, required, preferred) {
+  const names = Object.keys(sheets);
+  const cands = (sheets[preferred] ? [sheets[preferred]] : []).concat(names.filter(n => n !== preferred).map(n => sheets[n]));
+  for (let i = 0; i < cands.length; i++) { const t = gsTable_(cands[i], required); if (t) return t; }
+  return null;
+}
+function isPsV2_(sheets) { return !!psV2Rows_(sheets, PS2_REQUIRED, 'Outlet PS'); }
+
+/** Pure: sheets -> {stores, periode, tanggal, warnings, sku:[...]|null, kat:[...]|null, audited}. Hanya SKU Hitung=1 (duplikat Power BI dibuang). */
+function parsePerfectStoresV2_(sheets) {
+  const rows = psV2Rows_(sheets, PS2_REQUIRED, 'Outlet PS');
+  if (!rows) return null;
+  const warnings = [], stores = [], seen = {};
+  let tanggal = '', periode = '', audited = 0, dupe = 0;
+  const flagMismatch = [];
+  rows.forEach(o => {
+    const kode = gsStr_(o['Kode Outlet']);
+    if (!kode || normHdr_(o['Nama Outlet']) === 'total') return;
+    if (seen[gsStr_(o['Kode DT']) + '|' + kode]) { dupe++; return; }
+    seen[gsStr_(o['Kode DT']) + '|' + kode] = true;
+    const audit = normHdr_(o['Status Audit']) === 'sudah audit';
+    const st = gsStr_(o['Status PS']).toUpperCase();
+    const status = !audit ? 'BELUM AUDIT' : (st === 'PS FULL' || st === 'PS LITE' ? st : 'NOT PERFECT');
+    if (audit) audited++;
+    const d = normDate_(o['Data s/d']); if (d && d > tanggal) tanggal = d;
+    if (!periode) periode = normPeriode_(o['Periode']);
+    const kpi = gsNum_(o['Total KPI Achieve']);
+    const rec = { periode: periode, dist_kode: gsStr_(o['Kode DT']), dist_nama: gsStr_(o['Nama Distributor']), outlet_kode: kode, outlet_nama: gsStr_(o['Nama Outlet']),
+      channel: gsStr_(o['Scope Channel'] !== undefined ? o['Scope Channel'] : o['Channel']), status: status, total_kpi: audit && kpi !== null ? kpi + 'P' : '' };
+    PS2_COMP.forEach(c => {
+      const a = audit ? gsNum_(o[c[1] + ' Achieve']) : null, sc = audit ? gsNum_(o[c[1] + ' Score']) : null;
+      rec[c[0]] = a === null ? '' : (a >= 1 ? 1 : 0);
+      rec['s_' + c[0]] = sc === null ? '' : sc;
+    });
+    if (audit && (status === 'PS FULL' || status === 'PS LITE') && gsNum_(o['Flag PS (1/0)']) === 0) flagMismatch.push(rec.outlet_nama);
+    stores.push(rec);
+  });
+  if (!stores.length) throw new Error('Tidak ada baris toko yang terbaca dari sheet Outlet PS.');
+  if (dupe) warnings.push(dupe + ' baris toko kembar (DT dan kode sama) dilewati, yang pertama dipakai.');
+  if (flagMismatch.length) warnings.push('Status PS perfect tapi Flag PS 0 di file: ' + flagMismatch.slice(0, 5).join(', ') + (flagMismatch.length > 5 ? ' dan ' + (flagMismatch.length - 5) + ' lain' : '') + '. Status PS dari file dipakai apa adanya.');
+  if (!tanggal) warnings.push('Kolom "Data s/d" kosong, tanggal upload hari ini dipakai sebagai tanggal data.');
+
+  const known = {}; stores.forEach(r => { known[r.dist_kode + '|' + r.outlet_kode] = r; });
+  let sku = null, kat = null;
+  const det = psV2Rows_(sheets, ['Kode DT', 'Kode Outlet', 'KPI', 'Category', 'SKU Code', 'Available (1/0)'], 'Detail SKU');
+  if (det) {
+    sku = []; const dt = {};
+    det.forEach(o => {
+      const kodeO = gsStr_(o['Kode Outlet']); if (!kodeO) return;
+      if (String(o['Hitung (1=unik)']) === '0') return;
+      if (gsNum_(o['Available (1/0)']) !== 0) return;
+      const k = gsStr_(o['Kode DT']) + '|' + kodeO;
+      if (!known[k]) { dt[k] = true; return; }
+      sku.push({ dist_kode: gsStr_(o['Kode DT']), outlet_kode: kodeO, kpi: gsStr_(o['KPI']).toUpperCase(), category: gsStr_(o['Category']), sku_kode: gsStr_(o['SKU Code']), sku_nama: gsStr_(o['SKU Name']) });
+    });
+    const orphan = Object.keys(dt).length;
+    if (orphan) warnings.push(orphan + ' toko di Detail SKU tidak ada di sheet Outlet PS (kode toko beda). Baris SKU toko itu dilewati.');
+  } else warnings.push('Sheet Detail SKU tidak ditemukan, daftar SKU tidak tersedia tidak diubah.');
+  const cat = psV2Rows_(sheets, ['Kode DT', 'Kode Outlet', 'KPI', 'Category', 'SKU Dicek', 'Tersedia'], 'Outlet x Category');
+  if (cat) {
+    kat = [];
+    cat.forEach(o => {
+      const kodeO = gsStr_(o['Kode Outlet']); if (!kodeO || !known[gsStr_(o['Kode DT']) + '|' + kodeO]) return;
+      kat.push({ dist_kode: gsStr_(o['Kode DT']), outlet_kode: kodeO, kpi: gsStr_(o['KPI']).toUpperCase(), category: gsStr_(o['Category']), dicek: gsNum_(o['SKU Dicek']) || 0, tersedia: gsNum_(o['Tersedia']) || 0 });
+    });
+  }
+  if (sku) {
+    const withSku = {}; sku.forEach(r => { withSku[r.dist_kode + '|' + r.outlet_kode] = true; });
+    const auditedNoDetail = stores.filter(r => r.status !== 'BELUM AUDIT' && kat && !kat.some(k => k.dist_kode === r.dist_kode && k.outlet_kode === r.outlet_kode)).length;
+    if (kat && auditedNoDetail) warnings.push(auditedNoDetail + ' toko yang sudah diaudit tidak punya baris di Outlet x Category.');
+  }
+  return { stores: stores, periode: periode, tanggal: tanggal, warnings: warnings, sku: sku, kat: kat, audited: audited };
+}
+
 /** Pure: ringkasan per distributor {dist_kode: {nama, stores, full, lite, perfect}}. */
 function summarizePs_(stores) {
   const by = {};
@@ -1266,11 +1351,14 @@ function processPerfectStores(base64, filename) {
   lock.waitLock(30000);
   try {
     const sheets = xlsxBase64ToSheets_(base64, filename);
-    const ps = parsePerfectStores_(sheets);
+    const v2 = parsePerfectStoresV2_(sheets);
+    const ps = v2 || parsePerfectStores_(sheets);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const today = todayIso_();
+    const realToday = todayIso_();
+    const today = (v2 && v2.tanggal) || realToday;   // format baru: tanggal data dari kolom "Data s/d", bukan tanggal upload
     const warnings = ps.warnings.slice();
-    if (ps.periode && ps.periode !== today.slice(0, 7) + '-01' && ps.periode !== today.slice(0, 7)) {
+    if (today > realToday) warnings.push('Tanggal data di file (' + fmtDateID_(today) + ') lebih baru dari hari ini. Cek file.');
+    if (ps.periode && ps.periode !== realToday.slice(0, 7) + '-01' && ps.periode !== realToday.slice(0, 7)) {
       warnings.push('File berisi periode ' + fmtPeriodeID_(ps.periode) + ', bukan bulan ini.');
     }
     const targets = readPsTargets_(ss);
@@ -1283,6 +1371,10 @@ function processPerfectStores(base64, filename) {
       warnings.push('Distributor baru di file: ' + added.map(k => k + ' ' + sum[k].nama).join(', ') + '. Isi targetnya di kartu Perfect Stores.');
     }
     const prevSh = ss.getSheetByName(PS_TAB);
+    if (v2 && prevSh && prevSh.getLastRow() > 1) {
+      const prevDate = normDate_(prevSh.getRange(2, 1).getValue());
+      if (prevDate && prevDate > today) warnings.push('Data di file (' + fmtDateID_(today) + ') lebih lama dari data yang sudah tersimpan (' + fmtDateID_(prevDate) + '). Data lama ditimpa.');
+    }
     const prevPerfect = prevSh && prevSh.getLastRow() > 1
       ? prevSh.getRange(2, 8, prevSh.getLastRow() - 1, 1).getValues().filter(r => r[0] === 'PS FULL' || r[0] === 'PS LITE').length : null;
     const rows = [PS_HEADER].concat(ps.stores.map(s => PS_HEADER.map(k => k === 'tanggal' ? today : s[k])));
@@ -1295,10 +1387,18 @@ function processPerfectStores(base64, filename) {
     const hist = Object.keys(sum).map(k => [today, k, tmap[k] || 0, sum[k].full, sum[k].lite, sum[k].perfect]);
     writeText_(hsh, [PS_HIST_HEADER].concat(old, hist));
 
+    let skuInfo = null;
+    if (v2 && v2.sku) {
+      writeText_(ss.getSheetByName(PS_SKU_TAB) || ss.insertSheet(PS_SKU_TAB), [PS_SKU_HEADER].concat(v2.sku.map(r => PS_SKU_HEADER.map(k => k === 'tanggal' ? today : r[k]))));
+      if (v2.kat) writeText_(ss.getSheetByName(PS_KAT_TAB) || ss.insertSheet(PS_KAT_TAB), [PS_KAT_HEADER].concat(v2.kat.map(r => PS_KAT_HEADER.map(k => k === 'tanggal' ? today : r[k]))));
+      const tokoSku = {}; v2.sku.forEach(r => { tokoSku[r.dist_kode + '|' + r.outlet_kode] = true; });
+      skuInfo = { sku: v2.sku.length, toko: Object.keys(tokoSku).length };
+    }
+
     const tot = Object.keys(sum).reduce((a, k) => ({ perfect: a.perfect + sum[k].perfect, full: a.full + sum[k].full, lite: a.lite + sum[k].lite, target: a.target + (tmap[k] || 0) }),
       { perfect: 0, full: 0, lite: 0, target: 0 });
     if (prevPerfect !== null && tot.perfect < prevPerfect) warnings.push('Toko perfect TURUN dari ' + prevPerfect + ' ke ' + tot.perfect + ' dibanding upload sebelumnya.');
-    return { ok: true, stores: ps.stores.length, perfect: tot.perfect, full: tot.full, lite: tot.lite, target: tot.target,
+    return { ok: true, stores: ps.stores.length, audited: v2 ? v2.audited : null, tanggal: today, skuInfo: skuInfo, perfect: tot.perfect, full: tot.full, lite: tot.lite, target: tot.target,
       prevPerfect: prevPerfect, perDt: Object.keys(sum).map(k => sum[k]), warnings: warnings };
   } finally {
     lock.releaseLock();

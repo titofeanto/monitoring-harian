@@ -232,6 +232,19 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Perfect Stores: format file Copilot (2026-12)
+
+Kotak "Perfect Store" di tool upload membaca dua format. Format lama: sheet `Perfect Stores` dari Monitoring DAILY KPI GREAT SALES. Format baru: file rapi dari Power BI lewat Copilot, spesifikasi kolom di `docs/format-perfect-stores.md`. Format baru dikenali dari sheet `Outlet PS` (kolom `Kode DT`, `Kode Outlet`, `Status Audit`, `Status PS`).
+
+| Tab (Sheet PUSAT) | Isi | Sumber |
+|---|---|---|
+| `GS_PS` | Satu baris per toko target, termasuk `BELUM AUDIT`. Ganti total tiap upload. `tanggal` = kolom `Data s/d` di file. | Sheet `Outlet PS` |
+| `GS_PS_HIST` | Riwayat perfect per DT per tanggal data. | Dihitung dari `Outlet PS` |
+| `PS_SKU` | SKU COTC/NPD yang tidak tersedia per toko (hanya `Hitung=1`). Ganti total. | Sheet `Detail SKU` |
+| `PS_KAT` | SKU dicek dan tersedia per toko per KPI per kategori. Ganti total. | Sheet `Outlet x Category` |
+
+Tab `PS_SKU` dan `PS_KAT` belum dibaca API JJ; rencananya di `docs/superpowers/plans/2026-12-12-sku-tidak-tersedia.md`.
+
 - Update Apps Script API (`google-apps-script/Code.gs`, endpoint `?view=stok`) lalu deploy ulang di deployment yang sama.
 - Kode DT hanya melihat stok DT-nya. Kode pusat melihat semua DT lewat chip.
 - Harga naik/turun dihitung dari selisih harga baru vs lama per karton. SKU baru yang tidak ada di HARGA LAMA dicocokkan lewat barcode (kemasan sama); kalau tidak ketemu, ditandai BARU.
