@@ -61,3 +61,39 @@ test('akun salesman: pasangan divalidasi terhadap tab DSR, kode otomatis mudah d
   assert.throws(() => gs.kodeSendiriValid_('abcdefgh'), /huruf dan angka/);
   assert.throws(() => gs.kodeSendiriValid_('sagu resta 21'), /spasi/);
 });
+
+test('arsip bulanan: SS per salesman per BU dari extract, kolom dipilih, tanggal jadi teks dd/MM/yyyy', () => {
+  const aoa = [['DistID', 'Salesman', 'SalesmaneNama', 'Sub_division', 'Category', 'GSV', 'Outlet', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate', 'Net'],
+    [1, '01', 'A', 'FOODS', 'X', 1000, 'O1', 'S1', 5, '30/11/2026', 9],
+    [1, '01', 'A', 'HOME CARE', 'X', 500.5, 'O1', 'S2', 1, '01/12/2026', 9],
+    [1, 1, 'A', 'PERSONAL CARE', 'X', -200, 'O2', 'S3', -1, '2026-11-02', 9],
+    [1, '02', 'B', 'BEAUTY & WELLBEING', 'X', 70, 'O3', 'S4', 1, vm.runInContext('new Date(2026, 10, 3)', gs), 9],
+    [1, '', 'Z', 'FOODS', 'X', 99, 'O4', 'S5', 1, '05/11/2026', 9]];
+  assert.equal(gs.bulanExtract_(aoa), '2026-12');
+  const r = plain(gs.ssBulananRows_(aoa, '2026-11', 't'));
+  assert.deepEqual(r, [['2026-11', '1', 0, -200, 0, 1000, 800, 't'], ['2026-11', '2', 70, 0, 0, 0, 70, 't']], 'baris Des dan tanpa kode dilewati; "01" dan 1 sama');
+  const a = plain(gs.arsipKolom_(aoa));
+  assert.deepEqual(a[0], ['Salesman', 'SalesmaneNama', 'Sub_division', 'Category', 'GSV', 'Outlet', 'Outlet Name', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate']);
+  assert.deepEqual(a[1], ['01', 'A', 'FOODS', 'X', 1000, 'O1', '', 'S1', 5, '30/11/2026']);
+  assert.equal(a[3][9], '02/11/2026'); assert.equal(a[4][9], '03/11/2026'); assert.equal(a.length, 6);
+  assert.equal(gs.bulanExtract_([['A'], [1]]), '');
+});
+
+test('simpanArsipBulan_: tab arsip tersembunyi, SS_BULANAN periode sama diganti, periode lain tetap', () => {
+  const tabs = {}, hidden = {};
+  const sheet = name => { const g = (tabs[name] = tabs[name] || []); return {
+    clearContents() { g.length = 0; }, hideSheet() { hidden[name] = true; }, getMaxRows: () => 5000, getMaxColumns: () => 30, insertRowsAfter() {}, insertColumnsAfter() {},
+    getLastRow: () => g.length, getLastColumn: () => g.reduce((m, r) => Math.max(m, r.length), 0),
+    getRange: (r, c, nr = 1, nc = 1) => ({ setNumberFormat() { return this; }, setValues(v) { v.forEach((row, i) => { g[r - 1 + i] = g[r - 1 + i] || []; row.forEach((x, j) => { g[r - 1 + i][c - 1 + j] = x; }); }); }, getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (g[r - 1 + i] || [])[c - 1 + j] ?? '')) }),
+  }; };
+  const ss = { getSheetByName: n => tabs[n] ? sheet(n) : null, insertSheet: n => { tabs[n] = []; return sheet(n); } };
+  vm.runInContext("Utilities.formatDate = () => '2026-12-12T08:00:00'; Session.getScriptTimeZone = () => 'x';", gs);
+  const aoa = n => [['Salesman', 'Sub_division', 'GSV', 'INVDate'], ['01', 'FOODS', n, '10/11/2026']];
+  gs.simpanArsipBulan_(ss, '2026-10', [['Salesman', 'Sub_division', 'GSV', 'INVDate'], ['01', 'HOME CARE', 7, '10/10/2026']]);
+  const r = plain(gs.simpanArsipBulan_(ss, '2026-11', aoa(100)));
+  assert.deepEqual(r, { rows: 1, dsr: 1 });
+  gs.simpanArsipBulan_(ss, '2026-11', aoa(250));
+  assert.ok(hidden['(Arsip) DMS_2026-11'] && hidden['(Arsip) DMS_2026-10']);
+  assert.deepEqual(tabs['(Arsip) DMS_2026-11'][1].slice(0, 5), ['01', '', 'FOODS', '', 250]);
+  assert.deepEqual(tabs['SS_BULANAN'].map(r => r.slice(0, 7)), [gs.SS_BULANAN_HEADER_X || ['periode', 'kode_dsr', 'ss_bw', 'ss_pc', 'ss_hc', 'ss_fo', 'ss_total'], ['2026-10', '1', '0', '0', '7', '0', '7'], ['2026-11', '1', '0', '0', '0', '250', '250']]);
+});

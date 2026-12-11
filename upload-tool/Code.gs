@@ -38,7 +38,7 @@ const SPECS = [
   {
     key: 'DMS_EXTRACT', label: 'Extract DMS (MTD)', group: 'daily', kind: 'dms', mode: 'replace', accept: '.xlsx,.csv',
     desc: 'Extract DMS bulan berjalan. Harus kumulatif dari tanggal 1 sampai hari ini, bukan cuma data hari baru.',
-    replaceWarn: 'Mengganti TOTAL isi DMS_EXTRACT. File yang cuma berisi 1-2 hari akan menghapus tanggal lainnya.',
+    replaceWarn: 'Mengganti TOTAL isi DMS_EXTRACT. File yang cuma berisi 1-2 hari akan menghapus tanggal lainnya. Kalau file berisi bulan yang lebih baru, isi bulan lama diarsipkan otomatis dulu. File bulan yang lebih lama hanya diarsipkan, tab bulan berjalan tidak diubah.',
     required: [['Salesman', 'DSR Code (Hygiene)'], ['GSV'], ['Sub_division', 'Category'], ['Outlet', 'Kode Outlet Bersih'],
       ['SKUCode', 'SKU Code'], ['TotalQuantity(PCS)', 'TotalQuantity (PCS)'], ['INVDate', 'InvDate', 'Tanggal']],
     dateCol: ['INVDate', 'InvDate', 'Tanggal'], sumCol: ['GSV'], configKey: 'tanggal_data', distCol: ['DistID'],
@@ -494,6 +494,22 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     }
     const prev = readFacts_(ss, spec);
     const prevLog = readLogMap_(ss)[spec.key] || null;
+    let arsipLine = '';
+    if (key === 'DMS_EXTRACT' && nw.dataDate && prev.dataDate) {
+      const bBaru = nw.dataDate.slice(0, 7), bLama = prev.dataDate.slice(0, 7);
+      if (bBaru < bLama) {
+        // File bulan lebih lama: hanya diarsipkan, isi tab bulan berjalan tidak diubah.
+        const a = simpanArsipBulan_(ss, bBaru, rows);
+        recordLog_(ss, 'ARSIP_DMS', 'Arsip extract bulan lalu', a.rows, 'Arsip ' + fmtPeriodeID_(bBaru) + ', ' + a.dsr + ' salesman', '');
+        clearWebCache_(r.dt_kode);
+        return { ok: true, key: key, rowsWritten: a.rows, info: 'Disimpan sebagai arsip ' + fmtPeriodeID_(bBaru) + ' (' + a.dsr + ' salesman). Data ' + fmtPeriodeID_(bLama) + ' di tab tidak diubah.', warnings: [], cacheCleared: true, sheetUsed: picked.name, snapshot: null, arsip: bBaru };
+      }
+      if (bBaru > bLama) {
+        // Pindah bulan: salin dulu isi bulan lama sebelum ditimpa.
+        const sh = ss.getSheetByName(spec.key), a = simpanArsipBulan_(ss, bLama, sh.getDataRange().getValues());
+        arsipLine = 'Data ' + fmtPeriodeID_(bLama) + ' diarsipkan otomatis (' + a.rows + ' baris, ' + a.dsr + ' salesman).';
+      }
+    }
     const warnings = uploadWarnings_(spec, nw, prev, ctx, spec.needsDate ? dateStr : '', prevLog);
     catatanNorms.forEach(c => warnings.push(c));
     if (spec.kind === 'report') {
@@ -510,7 +526,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     if (spec.kind === 'dms') compare = nw.dataDate;
     else if (spec.needsDate) compare = dateStr;
     if (spec.configKey && compare) setConfigValue_(ss, spec.configKey, compare);
-    const info = infoLine_(spec, nw, compare);
+    const info = infoLine_(spec, nw, compare) + (arsipLine ? '. ' + arsipLine : '');
     recordLog_(ss, spec.key, spec.label, written, info, compare);
     const cacheCleared = clearWebCache_(r.dt_kode);
     const snapshot = spec.key === 'DMS_EXTRACT' && cacheCleared ? snapshotLines_(snapshotViaApi_(r.dt_kode)) : null;
@@ -746,6 +762,66 @@ function ensureGrid_(sh, rows, cols) {
 
 function padRows_(rows, w) {
   return rows.map(r => { const x = r.slice(); while (x.length < w) x.push(''); return x; });
+}
+
+// ====================== ARSIP BULANAN EXTRACT DMS ======================
+// Extract DMS diganti total tiap upload dan sebulan sekali berpindah bulan. Supaya angka bulan lalu (Jasper, rekap kuartal, SS per
+// BU) tidak hilang: (1) saat file bulan lebih baru masuk, isi tab bulan lama disalin ke tab tersembunyi "(Arsip) DMS_YYYY-MM"
+// dan rekap SS per salesman per BU ditulis ke tab SS_BULANAN; (2) file bulan lebih lama dari isi tab (extract Okt/Nov yang
+// diupload belakangan) hanya diarsipkan, tab bulan berjalan tidak diubah. Arsip tidak pernah dihapus tool ini.
+const ARSIP_PREFIX = '(Arsip) DMS_';
+const SS_BULANAN_TAB = 'SS_BULANAN';
+const SS_BULANAN_HEADER = ['periode', 'kode_dsr', 'ss_bw', 'ss_pc', 'ss_hc', 'ss_fo', 'ss_total', 'disimpan_pada'];
+const ARSIP_KOLOM = [['Salesman', 'DSR Code (Hygiene)'], ['SalesmaneNama'], ['Sub_division'], ['Category'], ['GSV'], ['Outlet', 'Kode Outlet Bersih'], ['Outlet Name', 'OutletName'], ['SKUCode', 'SKU Code'], ['TotalQuantity(PCS)', 'TotalQuantity (PCS)'], ['INVDate', 'InvDate', 'Tanggal']];
+const BU_ARSIP = { 'BEAUTY & WELLBE': 'bw', 'BEAUTY & WELLBEING': 'bw', 'PERSONAL CARE': 'pc', 'HOME CARE': 'hc', 'FOODS': 'fo', BW: 'bw', PC: 'pc', HC: 'hc', FO: 'fo' };
+
+/** Bulan 'YYYY-MM' dari tanggal terbesar di kolom INVDate sebuah array 2D (baris 1 = header). '' bila tidak terbaca. */
+function bulanExtract_(aoa) {
+  if (!aoa || aoa.length < 2) return '';
+  const c = colIdx_(aoa[0], ['INVDate', 'InvDate', 'Tanggal']);
+  return c < 0 ? '' : maxDateOf_(aoa.slice(1).map(r => r[c])).slice(0, 7);
+}
+/** Hanya kolom yang dipakai web, tanggal jadi teks dd/MM/yyyy seperti tab asli. Kolom yang tidak ada diisi kosong. */
+function arsipKolom_(aoa) {
+  const idx = ARSIP_KOLOM.map(g => colIdx_(aoa[0], g)), dI = ARSIP_KOLOM.length - 1;
+  const head = ARSIP_KOLOM.map(g => g[0]);
+  const body = aoa.slice(1).filter(r => r.some(c => c !== '' && c !== null && c !== undefined)).map(r => idx.map((i, k) => {
+    if (i < 0) return '';
+    const v = r[i];
+    if (k === dI) { const d = normDate_(v); return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : (v === null || v === undefined ? '' : String(v)); }
+    return v === null || v === undefined ? '' : v;
+  }));
+  return [head].concat(body);
+}
+/** Rekap SS per kode salesman per BU untuk satu periode dari array 2D extract. Baris di luar periode (bila tanggal terbaca) dilewati. */
+function ssBulananRows_(aoa, periode, waktu) {
+  const h = aoa[0], cS = colIdx_(h, ['Salesman', 'DSR Code (Hygiene)']), cB = colIdx_(h, ['Sub_division', 'Category']), cG = colIdx_(h, ['GSV']), cD = colIdx_(h, ['INVDate', 'InvDate', 'Tanggal']);
+  if (cS < 0 || cG < 0) return [];
+  const per = {};
+  aoa.slice(1).forEach(r => {
+    const k = kodeNumU_(r[cS]); if (!k) return;
+    if (cD >= 0) { const d = normDate_(r[cD]); if (d && d.slice(0, 7) !== periode) return; }
+    const g = typeof r[cG] === 'number' ? r[cG] : Number(String(englishNumber_(r[cG])).replace(/,/g, '')) || 0;
+    const o = per[k] = per[k] || { bw: 0, pc: 0, hc: 0, fo: 0 };
+    const b = cB >= 0 ? BU_ARSIP[String(r[cB] === null || r[cB] === undefined ? '' : r[cB]).trim().toUpperCase()] : '';
+    if (b) o[b] += g;
+  });
+  return Object.keys(per).sort((a, b) => +a - +b).map(k => { const o = per[k]; return [periode, k, o.bw, o.pc, o.hc, o.fo, o.bw + o.pc + o.hc + o.fo, waktu || '']; });
+}
+/** Tulis tab arsip bulan itu dan baris SS_BULANAN (baris periode yang sama diganti, periode lain tetap). Mengembalikan {rows, dsr}. */
+function simpanArsipBulan_(ss, periode, aoa) {
+  const arsip = arsipKolom_(aoa), nama = ARSIP_PREFIX + periode;
+  let sh = ss.getSheetByName(nama);
+  if (!sh) { sh = ss.insertSheet(nama); sh.hideSheet(); }
+  sh.clearContents();
+  ensureGrid_(sh, arsip.length, arsip[0].length);
+  sh.getRange(1, 1, arsip.length, arsip[0].length).setNumberFormat('@');
+  for (let i = 0; i < arsip.length; i += WRITE_CHUNK) { const c = arsip.slice(i, i + WRITE_CHUNK); sh.getRange(i + 1, 1, c.length, arsip[0].length).setValues(c); }
+  const waktu = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
+  const baru = ssBulananRows_(arsip, periode, waktu);
+  const lama = readTextTab_(ss, SS_BULANAN_TAB, SS_BULANAN_HEADER).filter(r => normPeriode_(r[0]) !== periode);
+  writeTextTab_(ss, SS_BULANAN_TAB, SS_BULANAN_HEADER, lama.concat(baru).sort((a, b) => String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : +a[1] - +b[1]));
+  return { rows: arsip.length - 1, dsr: baru.length };
 }
 
 /** Salin isi tab SEBELUM ditimpa ke "(Backup) <tab>" (tersembunyi), plus catatan upload lamanya. */

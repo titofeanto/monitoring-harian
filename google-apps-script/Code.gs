@@ -82,7 +82,8 @@ const HASIL_MAX_ROWS = 500; // batas wajar jumlah DSR per DT dalam satu simpan
 const TABLE_TABS = ['TARGET', 'DMS_EXTRACT', 'NORMS_SKU', 'SKU_FOKUS', 'DSR', 'OUTLET_MASTER', 'KPI', 'MASTER_PRODUK', 'HARI_LIBUR'];
 // Tab tabel yang boleh belum ada di Sheet DT (fitur Kunjungan Toko, Des 2026): tidak ada = kosong, bukan galat.
 // SKU_KPI: jenis | channel | LEVEL-9 | nama | berlaku_sd. TREND_OUTLET: outlet | bulan | sku (kode SKU dipisah koma), diisi tool upload.
-const OPTIONAL_TABS = ['SKU_KPI', 'TREND_OUTLET'];
+// SS_BULANAN: periode | kode_dsr | ss_bw | ss_pc | ss_hc | ss_fo | ss_total, ditulis tool upload saat extract DMS pindah bulan (arsip).
+const OPTIONAL_TABS = ['SKU_KPI', 'TREND_OUTLET', 'SS_BULANAN'];
 // Tab yang ditempel apa adanya dari report; halaman mencari baris header sendiri.
 const RAW_TABS = ['NGDMS_ASRT'];
 
@@ -203,7 +204,7 @@ function salesView_(payload, me) {
   dms.slice(1).forEach(r => { if (eO >= 0 && String(r[eO]).trim()) own[String(r[eO]).trim()] = true; });
   const toko = Object.assign(Object.create(null), own, pasang);
   const tK = col(t.TARGET, ['kode_dsr']), hK = col(t.HASIL_PERHITUNGAN, ['kode_dsr']);
-  const nO = col(t.NORMS_SKU, ['OutletCode']), trO = col(t.TREND_OUTLET, ['outlet']);
+  const nO = col(t.NORMS_SKU, ['OutletCode']), trO = col(t.TREND_OUTLET, ['outlet']), sbK = col(t.SS_BULANAN, ['kode_dsr']);
   const tabs = Object.assign({}, t, {
     // Baris DSR pasangan ikut dengan channel '-' (nonaktif): halaman butuh namanya untuk aturan toko bersama, tanpa kartu atau angka.
     DSR: keep(t.DSR, r => kodeNum_(r[dK]) === kode || mitra.indexOf(namaKey_(r[dN])) >= 0).map((r, i) => i === 0 || kodeNum_(r[dK]) === kode ? r : r.map((c, j) => j === col(t.DSR, ['channel']) ? '-' : c)),
@@ -213,6 +214,7 @@ function salesView_(payload, me) {
     OUTLET_MASTER: oS < 0 ? keep(t.OUTLET_MASTER, () => false) : keep(t.OUTLET_MASTER, r => { const n = namaKey_(r[oS]); return n === nama || mitra.indexOf(n) >= 0; }),
     NORMS_SKU: nO < 0 ? keep(t.NORMS_SKU, () => false) : keep(t.NORMS_SKU, r => toko[String(r[nO]).trim().replace(/^B/i, '')]),
     TREND_OUTLET: trO < 0 ? keep(t.TREND_OUTLET, () => false) : keep(t.TREND_OUTLET, r => toko[String(r[trO]).trim()]),
+    SS_BULANAN: sbK < 0 ? keep(t.SS_BULANAN, () => false) : keep(t.SS_BULANAN, r => kodeNum_(r[sbK]) === kode),
     NGDMS_ASRT: ngdmsSales_(t.NGDMS_ASRT, kode, nama),
   });
   const configOut = Object.assign({}, cfg); delete configOut.kode_akses;

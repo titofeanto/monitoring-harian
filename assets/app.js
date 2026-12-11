@@ -152,6 +152,15 @@ function buildModel(payload, now) {
     };
   });
 
+  /* SS_BULANAN: rekap SS per salesman per BU bulan lalu, ditulis tool upload saat extract pindah bulan atau extract lama diarsipkan.
+     Dari data mentah dan kode salesman, jadi lebih pasti daripada HASIL_PERHITUNGAN (hanya ada kalau tombol simpan diketuk). */
+  const tSb = table(T.SS_BULANAN), sbC = n => tSb.col(n);
+  tSb.rows.forEach(r => {
+    const per = perKey(at(r, sbC('periode'))), k = kodeOf(at(r, sbC('kode_dsr'))); if (!per || !k) return;
+    const x = { bw: num(at(r, sbC('ss_bw'))), pc: num(at(r, sbC('ss_pc'))), hc: num(at(r, sbC('ss_hc'))), fo: num(at(r, sbC('ss_fo'))) };
+    (histByPeriode[per] = histByPeriode[per] || {})[k] = Object.assign(x, { total: x.bw + x.pc + x.hc + x.fo, disimpanPada: str(at(r, sbC('disimpan_pada'))) });
+  });
+
   /* MASTER_PRODUK */
   const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack');
   const sku2base = {}, base2bu = {}, base2name = {};
@@ -164,12 +173,15 @@ function buildModel(payload, now) {
   if (!tP.rows.length) warn.push('Tab MASTER_PRODUK kosong: norms SKU dan SKU Fokus tidak bisa dihitung.');
 
   /* OUTLET_MASTER -> pjp[kodeToko] = daftar pemilik (bisa >1 salesman, dual coverage per BU) */
-  const tO = table(T.OUTLET_MASTER), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oP = tO.col('PJP Day'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
+  const tO = table(T.OUTLET_MASTER), oE = tO.col('Emp Code'), oC = tO.col('Outlet Code'), oN = tO.col('Outlet Name'), oS = tO.col('Salesman'), oP = tO.col('PJP Day'), oT = tO.col('Outlet Type Desc'), oU = tO.col('Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc');
   const pjp = {};
   tO.rows.forEach(r => {
     const full = str(at(r, oC)); if (!full) return;
     const suffix = dtKode && full.startsWith(dtKode) && full.length > dtKode.length ? full.slice(dtKode.length) : full;
-    const rec = { kode: suffix, nama: str(at(r, oN)), sm: str(at(r, oS)), pjp: DAY_ID[str(at(r, oP))] || str(at(r, oP)) || 'Uncovered', ch: str(at(r, oT)), sub: str(at(r, oU)) };
+    /* Master DMS mentah punya kolom Emp Code = kode salesman: itu kunci yang dipakai, nama hanya cadangan. Baris salesman yang
+       kodenya tidak ada di tab DSR (salesman GT) dibiarkan apa adanya dan tidak masuk hitungan siapa pun. */
+    const emp = oE >= 0 ? dsrByKode(kodeOf(at(r, oE))) : null;
+    const rec = { kode: suffix, nama: str(at(r, oN)), sm: emp ? emp.nama : str(at(r, oS)), pjp: DAY_ID[str(at(r, oP))] || str(at(r, oP)) || 'Uncovered', ch: str(at(r, oT)), sub: str(at(r, oU)) };
     pjp[suffix] = pjp[suffix] || [];
     if (!pjp[suffix].some(x => x.sm === rec.sm)) pjp[suffix].push(rec);
   });

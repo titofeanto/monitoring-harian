@@ -68,3 +68,25 @@ test('kunjungan akun salesman: pasangan dikirim nonaktif, toko bersama tetap mun
   assert.equal(m.sales, '22');
   assert.deepEqual(m.dsrList[0].kunj.map(x => [x.kode, x.pjp, x.mingguIni]), [['A1', 'Kamis', true], ['A2', 'Selasa', false]]);
 });
+
+test('penyetaraan: bulan lalu dari SS_BULANAN (kode salesman), bulan tanpa data tetap "belum disimpan"', () => {
+  const m = M.buildModel({ config: { dt_kode: 'D01', periode: '2026-12' }, tabs: tabs({
+    TARGET: [['periode', 'kode_dsr', 'target_ss_pc', 'target_ss_fo'], ['2026-10', '21', 100, 0], ['2026-11', '21', 200, 0], ['2026-12', '21', 300, 0]],
+    SS_BULANAN: [['periode', 'kode_dsr', 'ss_bw', 'ss_pc', 'ss_hc', 'ss_fo', 'ss_total'], ['2026-11', '021', 0, 150, 0, 0, 150]],
+    HASIL_PERHITUNGAN: [['periode', 'kode_dsr', 'ss_bw_aktual', 'ss_pc_aktual', 'ss_hc_aktual', 'ss_fo_aktual', 'ss_aktual'], ['2026-10', '21', 0, 90, 0, 0, 90], ['2026-11', '21', 0, 1, 0, 0, 1]],
+  }) }, new Date('2026-12-11T09:00:00'));
+  const k = m.dsrList.find(d => d.kode === '21').kuartal;
+  assert.deepEqual(k.bulan.map(b => [b.periode, b.target, b.aktual, b.sumber]), [['2026-10', 100, 90, 'tersimpan'], ['2026-11', 200, 150, 'tersimpan'], ['2026-12', 300, 14000, 'live']], 'SS_BULANAN menang atas HASIL untuk bulan yang sama');
+  assert.equal(k.lengkap, true); assert.equal(k.totalAktual, 14240);
+});
+
+test('Outlet Master mentah: Emp Code = kode salesman jadi kunci, nama hanya cadangan, salesman GT diabaikan', () => {
+  const m = M.buildModel({ config: { dt_kode: 'D01', periode: '2026-12' }, tabs: tabs({
+    OUTLET_MASTER: [['Outlet Code', 'Outlet Name', 'Emp Code', 'Salesman', 'PJP Day', 'Outlet Type Desc', 'Outlet sub-Type Description'],
+      ['D01A1', 'Toko A1', '21', 'NAMA LAIN DI DMS', 'Senin', 'LOCAL MINIS', 'LOCAL MINIS BIG'],
+      ['D01A2', 'Toko A2', '6', 'SALESMAN GT', 'Selasa', 'LOCAL MINIS', 'LOCAL MINIS BIG'],
+      ['D01A3', 'Toko A3', '', 'SALES B', 'Rabu', 'LOCAL MINIS', 'LOCAL MINIS SMALL']],
+  }) }, new Date('2026-12-11T09:00:00'));
+  assert.deepEqual(m.dsrList.find(d => d.kode === '21').kunj.map(x => [x.kode, x.pjp]), [['A1', 'Senin']]);
+  assert.deepEqual(m.dsrList.find(d => d.kode === '22').kunj.map(x => [x.kode, x.pjp]), [['A3', 'Rabu']], 'tanpa Emp Code jatuh ke nama');
+});
