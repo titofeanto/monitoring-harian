@@ -59,7 +59,7 @@ test('parsePH: header di baris 4, kolom SKU CODE, BRAND, CATEGORY, DIVISION; SKU
   const rows = [['ULI Product Hierarchy'], ['Last updated'], [], hdr, ...data, ['TOTAL', '', ''], [' ', 'x']];
   const f = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v));
   const p = f({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
-  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2);
+  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM', 'L0', 'bp', 'FOODS']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2);
   assert.throws(() => new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['A'], ['B']] } }, v => String(v))({ Sheets: {}, SheetNames: ['x'] }), /bukan file ULI/);
 });
 
@@ -133,4 +133,13 @@ test('data kategori dari trend: SKU dipetakan lewat Product Hierarchy, bulan ber
   const g = plain(gs.katGabung_(lama, a.rows, a.bulanDt));
   assert.equal(g.length, 2 + 5, 'baris D1 bulan 11 lama diganti; D3 dan bulan 09 tetap');
   assert.ok(g.some(r => r[1] === 'D3') && g.some(r => r[0] === '2026-09') && !g.some(r => r[2] === 'OLD'));
+});
+
+test('Product Hierarchy: satu file jadi GS_KAT_PRODUK dan MASTER_PRODUK (BU = SUB DIVISION2), SKU dobel dibuang', () => {
+  const h = gs.produkHierBaris_([['100', 'ROYCO', 'COOKING AIDS', 'FOODS & ICE CREAM', 'L1', 'ROYCO BOUILLON 6X9G', 'FOODS'], ['100', 'X', 'X', 'X', 'LX', 'X', 'X'], ['200', 'SUNLIGHT', 'HOME & HYGIENE', 'HOME CARE', '', 'TANPA L9', 'HOME CARE'], ['', 'A', 'B', 'C', 'L', 'p', 's'],
+    [300, 'POND', 'SKIN CARE', 'BEAUTY & WELLBEING', 'L3', "POND'S", 'BEAUTY & WELLBEING']]);
+  assert.deepEqual(plain(h.kat), [['100', 'COOKING AIDS', 'ROYCO', 'FOODS & ICE CREAM'], ['200', 'HOME & HYGIENE', 'SUNLIGHT', 'HOME CARE'], ['300', 'SKIN CARE', 'POND', 'BEAUTY & WELLBEING']]);
+  assert.deepEqual(plain(h.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G'], ['300', 'L3', 'BEAUTY & WELLBEING', "POND'S"]], 'urutan kolom MASTER_PRODUK: SKUCode, LEVEL-9, BU, nama_basepack');
+  const SPECS = vm.runInContext('SPECS', gs);
+  assert.ok(!SPECS.some(x => x.key === 'MASTER_PRODUK'), 'kotak Master Produk terpisah sudah dihapus');
 });

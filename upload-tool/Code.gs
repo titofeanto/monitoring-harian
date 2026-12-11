@@ -99,11 +99,6 @@ const SPECS = [
     required: [['id'], ['nama'], ['tipe'], ['bobot']],
   },
   {
-    key: 'MASTER_PRODUK', label: 'Master Produk', group: 'ref', kind: 'ref', mode: 'replace', accept: '.xlsx,.csv',
-    desc: 'Product Hierarchy (SKUCode, LEVEL-9, BU, nama_basepack).', replaceWarn: 'Mengganti total isi MASTER_PRODUK.',
-    required: [['SKUCode'], ['LEVEL-9'], ['BU'], ['nama_basepack']], textCols: [['SKUCode'], ['LEVEL-9']],
-  },
-  {
     key: 'HARI_LIBUR', label: 'Hari Libur', group: 'ref', kind: 'libur', mode: 'replace', accept: '.xlsx,.csv',
     desc: 'Libur nasional + cuti bersama setahun (tanggal, keterangan, jenis). Isi ulang tiap awal tahun.',
     replaceWarn: 'Mengganti total isi HARI_LIBUR.',
@@ -1682,21 +1677,52 @@ function adaptSkuKpi_(rows) {
 // dijumlah per toko x brand x bulan ke GS_KAT_BULAN. Hanya bulan yang sudah tutup; bulan berjalan belum lengkap jadi dilewati.
 const KAT_PRODUK_TAB = 'GS_KAT_PRODUK', KAT_PRODUK_HEADER = ['sku', 'category', 'brand', 'division'];
 const KAT_BULAN_TAB = 'GS_KAT_BULAN', KAT_BULAN_HEADER = ['periode', 'dist_kode', 'outlet_kode', 'division', 'category', 'brand', 'gsv', 'outlet_nama', 'channel'];
-/** rows = [[sku, brand, category, division]] dari halaman upload. Mengganti seluruh GS_KAT_PRODUK. */
+const MASTER_PRODUK_HEADER = ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack'];
+/**
+ * Pure. rows = [[sku, brand, category, division, level9, basepack, subdivision]] dari halaman upload (file ULI Product Hierarchy).
+ * Hasil: baris GS_KAT_PRODUK (sku, category, brand, division) dan baris MASTER_PRODUK (SKUCode, LEVEL-9, BU = SUB DIVISION2, nama_basepack).
+ * SKU dobel dan SKU tanpa kode dibuang; MASTER_PRODUK hanya untuk baris yang punya LEVEL-9.
+ */
+function produkHierBaris_(rows) {
+  const kat = [], master = [], seen = {};
+  rows.forEach(r => {
+    const t = i => String(r[i] === null || r[i] === undefined ? '' : r[i]).trim(), sku = t(0);
+    if (!sku || seen[sku]) return; seen[sku] = 1;
+    kat.push([sku, t(2), t(1), t(3)]);
+    if (t(4)) master.push([sku, t(4), t(6), t(5)]);
+  });
+  return { kat: kat, master: master };
+}
+/** rows dari halaman upload. Mengganti seluruh GS_KAT_PRODUK (Sheet pusat) dan MASTER_PRODUK di Sheet tiap DT: satu file untuk dua keperluan. */
 function saveProdukHier(rows) {
   if (!Array.isArray(rows) || rows.length < 1000) throw new Error('Product Hierarchy terlalu sedikit (' + (rows ? rows.length : 0) + ' SKU). Upload dibatalkan.');
-  const out = [], seen = {};
-  rows.forEach(r => { const sku = String(r[0] === null || r[0] === undefined ? '' : r[0]).trim(); if (!sku || seen[sku]) return; seen[sku] = 1; out.push([sku, String(r[2] || '').trim(), String(r[1] || '').trim(), String(r[3] || '').trim()]); });
+  const h = produkHierBaris_(rows);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    writeTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER, out);
-    return { ok: true, rows: out.length };
+    writeTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER, h.kat);
+    const dts = {}, gagal = {};
+    readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => {
+      try {
+        const ss = SpreadsheetApp.openById(x.sheet_id), lama = ss.getSheetByName('MASTER_PRODUK');
+        if (lama && lama.getLastRow() > 1000 && h.master.length < (lama.getLastRow() - 1) * 0.5) throw new Error('Hasil ' + h.master.length + ' SKU, Master Produk lama ' + (lama.getLastRow() - 1) + ' SKU. Tidak diganti.');
+        backupTab_(ss, 'MASTER_PRODUK', null);
+        writeTextTab_(ss, 'MASTER_PRODUK', MASTER_PRODUK_HEADER, h.master);
+        clearWebCache_(x.dt_kode);
+        dts[x.nama_dt || x.dt_kode] = h.master.length;
+      } catch (e) { gagal[x.nama_dt || x.dt_kode] = String(e && e.message || e); }
+    });
+    return { ok: true, rows: h.kat.length, master: h.master.length, dts: dts, gagal: gagal };
   } finally { lock.releaseLock(); }
 }
 function getProdukHierStatus() {
   const n = readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER).length;
-  return n >= 1000 ? { level: 'green', text: n + ' SKU terpetakan ke divisi, kategori, dan brand' } : { level: 'red', text: 'Belum diupload. Dashboard Performa butuh ini.' };
+  if (n < 1000) return { level: 'red', text: 'Belum diupload. Dashboard Performa dan Master Produk butuh ini.' };
+  const kurang = [];
+  readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => {
+    try { const sh = SpreadsheetApp.openById(x.sheet_id).getSheetByName('MASTER_PRODUK'); if (!sh || sh.getLastRow() < 1000) kurang.push(x.nama_dt || x.dt_kode); } catch (e) { kurang.push(x.nama_dt || x.dt_kode); }
+  });
+  return kurang.length ? { level: 'amber', text: n + ' SKU terpetakan, Master Produk belum terisi: ' + kurang.join(', ') + '. Upload ulang file ini.' } : { level: 'green', text: n + ' SKU, dipakai Dashboard Performa dan Master Produk semua DT' };
 }
 /**
  * Pure. rows = [[dt, outlet, 'YYYY-MM', sku, gsv, nama, subchannel]], produk = {sku: [division, category, brand]}, bulanMaks = bulan terakhir yang
