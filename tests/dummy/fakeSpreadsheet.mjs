@@ -25,7 +25,7 @@ export function makeSpreadsheet(tabs, tz = 'Asia/Jayapura') {
   const sheets = {};
   Object.keys(tabs).forEach(n => { sheets[n] = makeSheet(tabs[n]); });
   return {
-    getSheetByName: n => sheets[n] || null, getSpreadsheetTimeZone: () => tz,
+    getSheetByName: n => sheets[n] || null, getSheets: () => Object.keys(sheets).map(n => ({ getName: () => n })), getSpreadsheetTimeZone: () => tz,
     insertSheet: n => { tabs[n] = []; sheets[n] = makeSheet(tabs[n]); return sheets[n]; },
   };
 }

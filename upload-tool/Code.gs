@@ -510,6 +510,22 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
         arsipLine = 'Data ' + fmtPeriodeID_(bLama) + ' diarsipkan otomatis (' + a.rows + ' baris, ' + a.dsr + ' salesman).';
       }
     }
+    if (key === 'NGDMS_ASRT') {
+      // Report NGDMS punya periode di baris judul. Periode lebih baru: isi lama diarsipkan dulu. Periode lebih lama: hanya diarsipkan.
+      const rpBaru = reportPeriod_(rows, picked.header.rowIdx), old = ss.getSheetByName(key) && ss.getSheetByName(key).getLastRow() >= 2 ? ss.getSheetByName(key).getDataRange().getValues() : [];
+      const hOld = old.length ? findHeader_(old, spec) : null, rpLama = hOld && hOld.ok ? reportPeriod_(old, hOld.rowIdx) : '';
+      if (rpBaru && rpLama && rpBaru < rpLama) {
+        const n = tulisArsipRows_(ss, ARSIP_NGDMS_ + rpBaru, rows);
+        clearWebCache_(r.dt_kode);
+        return { ok: true, key: key, rowsWritten: n, info: 'Disimpan sebagai arsip ' + fmtPeriodeID_(rpBaru) + '. Report ' + fmtPeriodeID_(rpLama) + ' di tab tidak diubah.', warnings: [], cacheCleared: true, sheetUsed: picked.name, snapshot: null, arsip: rpBaru };
+      }
+      if (rpBaru && rpLama && rpBaru > rpLama) { salinTabKeArsip_(ss, key, ARSIP_NGDMS_ + rpLama); arsipLine = 'Report ' + fmtPeriodeID_(rpLama) + ' diarsipkan otomatis.'; }
+    }
+    if (key === 'NORMS_SKU' && ctx.periode) {
+      // Norms tidak punya tanggal: bulannya dicatat di CONFIG norms_bulan (dari CONFIG periode saat diupload).
+      const tag = String(config.norms_bulan || '').trim(), sh = ss.getSheetByName(key);
+      if (tag && tag < ctx.periode && sh && sh.getLastRow() >= 2) { salinTabKeArsip_(ss, key, ARSIP_NORMS_ + tag); arsipLine = 'Norms ' + fmtPeriodeID_(tag) + ' diarsipkan otomatis.'; }
+    }
     const warnings = uploadWarnings_(spec, nw, prev, ctx, spec.needsDate ? dateStr : '', prevLog);
     catatanNorms.forEach(c => warnings.push(c));
     if (spec.kind === 'report') {
@@ -526,6 +542,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     if (spec.kind === 'dms') compare = nw.dataDate;
     else if (spec.needsDate) compare = dateStr;
     if (spec.configKey && compare) setConfigValue_(ss, spec.configKey, compare);
+    if (key === 'NORMS_SKU' && ctx.periode) setConfigValue_(ss, 'norms_bulan', ctx.periode);
     const info = infoLine_(spec, nw, compare) + (arsipLine ? '. ' + arsipLine : '');
     recordLog_(ss, spec.key, spec.label, written, info, compare);
     const cacheCleared = clearWebCache_(r.dt_kode);
@@ -769,12 +786,34 @@ function padRows_(rows, w) {
 // BU) tidak hilang: (1) saat file bulan lebih baru masuk, isi tab bulan lama disalin ke tab tersembunyi "(Arsip) DMS_YYYY-MM"
 // dan rekap SS per salesman per BU ditulis ke tab SS_BULANAN; (2) file bulan lebih lama dari isi tab (extract Okt/Nov yang
 // diupload belakangan) hanya diarsipkan, tab bulan berjalan tidak diubah. Arsip tidak pernah dihapus tool ini.
-const ARSIP_PREFIX = '(Arsip) DMS_';
+const ARSIP_PREFIX = '(Arsip) DMS_', ARSIP_NORMS_ = '(Arsip) NORMS_', ARSIP_NGDMS_ = '(Arsip) NGDMS_';
 const SS_BULANAN_TAB = 'SS_BULANAN';
 const SS_BULANAN_HEADER = ['periode', 'kode_dsr', 'ss_bw', 'ss_pc', 'ss_hc', 'ss_fo', 'ss_total', 'disimpan_pada'];
 const ARSIP_KOLOM = [['Salesman', 'DSR Code (Hygiene)'], ['SalesmaneNama'], ['Sub_division'], ['Category'], ['GSV'], ['Outlet', 'Kode Outlet Bersih'], ['Outlet Name', 'OutletName'], ['SKUCode', 'SKU Code'], ['TotalQuantity(PCS)', 'TotalQuantity (PCS)'], ['INVDate', 'InvDate', 'Tanggal']];
 const BU_ARSIP = { 'BEAUTY & WELLBE': 'bw', 'BEAUTY & WELLBEING': 'bw', 'PERSONAL CARE': 'pc', 'HOME CARE': 'hc', 'FOODS': 'fo', BW: 'bw', PC: 'pc', HC: 'hc', FO: 'fo' };
 
+/** Salin isi sebuah tab apa adanya (nilai dan format) ke tab arsip tersembunyi. */
+function salinTabKeArsip_(ss, srcName, arsipName) {
+  const src = ss.getSheetByName(srcName), lastRow = src ? src.getLastRow() : 0, lastCol = src ? src.getLastColumn() : 0;
+  if (lastRow < 1 || lastCol < 1) return 0;
+  let a = ss.getSheetByName(arsipName);
+  if (!a) { a = ss.insertSheet(arsipName); a.hideSheet(); }
+  a.clearContents();
+  ensureGrid_(a, lastRow, lastCol);
+  src.getRange(1, 1, lastRow, lastCol).copyTo(a.getRange(1, 1));
+  return lastRow - 1;
+}
+/** Isi sebuah array 2D (file bulan lama) sebagai tab arsip tersembunyi, semua kolom teks supaya kode panjang tidak berubah. */
+function tulisArsipRows_(ss, arsipName, rows) {
+  const w = rows.reduce((m, r) => Math.max(m, r.length), 1), all = padRows_(rows, w);
+  let a = ss.getSheetByName(arsipName);
+  if (!a) { a = ss.insertSheet(arsipName); a.hideSheet(); }
+  a.clearContents();
+  ensureGrid_(a, all.length, w);
+  a.getRange(1, 1, all.length, w).setNumberFormat('@');
+  for (let i = 0; i < all.length; i += WRITE_CHUNK) { const c = all.slice(i, i + WRITE_CHUNK); a.getRange(i + 1, 1, c.length, w).setValues(c); }
+  return all.length - 1;
+}
 /** Bulan 'YYYY-MM' dari tanggal terbesar di kolom INVDate sebuah array 2D (baris 1 = header). '' bila tidak terbaca. */
 function bulanExtract_(aoa) {
   if (!aoa || aoa.length < 2) return '';
@@ -815,7 +854,8 @@ function simpanArsipBulan_(ss, periode, aoa) {
   if (!sh) { sh = ss.insertSheet(nama); sh.hideSheet(); }
   sh.clearContents();
   ensureGrid_(sh, arsip.length, arsip[0].length);
-  sh.getRange(1, 1, arsip.length, arsip[0].length).setNumberFormat('@');
+  sh.getRange(1, 1, arsip.length, arsip[0].length).setNumberFormat('General');
+  [0, 5, 7, 9].forEach(ci => sh.getRange(1, ci + 1, arsip.length, 1).setNumberFormat('@'));   // kode salesman, outlet, SKU, tanggal tetap teks; GSV dan qty angka
   for (let i = 0; i < arsip.length; i += WRITE_CHUNK) { const c = arsip.slice(i, i + WRITE_CHUNK); sh.getRange(i + 1, 1, c.length, arsip[0].length).setValues(c); }
   const waktu = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
   const baru = ssBulananRows_(arsip, periode, waktu);

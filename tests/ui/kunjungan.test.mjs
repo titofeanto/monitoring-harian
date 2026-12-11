@@ -67,3 +67,23 @@ test('akun salesman: hanya menu Monitoring Harian, tanpa tombol simpan ke Sheet'
     noScroll(h);
   } finally { srv.close(); }
 });
+
+test('pilihan bulan: chip arsip tampil, pilih arsip menampilkan banner dan menyembunyikan tombol simpan, kembali ke bulan ini', { skip }, async () => {
+  const srv = await startServer(8874, 'light');
+  try {
+    const h = await dom(8874, '');
+    assert.match(h, /id="blnSec"(?![^>]*hidden)/);
+    assert.match(h, /data-bln="" aria-pressed="true">Bulan ini</);
+    assert.match(h, /data-bln="2026-11" aria-pressed="false">Nov 2026</);
+    assert.match(h, /id="blnBanner"[^>]*hidden/);
+    const a = await dom(8874, click('[data-bln="2026-11"]'));
+    assert.match(a, /data-bln="2026-11" aria-pressed="true">Nov 2026</);
+    assert.doesNotMatch(a, /id="blnBanner"[^>]*hidden/);
+    assert.match(a, /Menampilkan arsip Nov 2026/);
+    assert.match(a, /id="saveHasilBtn"[^>]*hidden/);
+    noScroll(a);
+    const b = await dom(8874, click('[data-bln="2026-11"]|#blnBannerBtn'));
+    assert.match(b, /data-bln="" aria-pressed="true">Bulan ini</);
+    assert.match(b, /id="blnBanner"[^>]*hidden/);
+  } finally { srv.close(); }
+});

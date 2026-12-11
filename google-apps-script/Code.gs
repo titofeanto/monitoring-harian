@@ -94,7 +94,7 @@ const DMS_COLUMNS = ['Salesman', 'DSR Code (Hygiene)', 'Sub_division', 'Category
 
 // Cache mengurangi beban baca Sheet saat beberapa orang buka bersamaan.
 const CACHE_TTL_SEC = 300;
-const CACHE_KEY = 'raw_v4';
+const CACHE_KEY = 'raw_v5';
 const CHUNK = 90000; // batas satu item CacheService 100 KB
 
 function doGet(e) {
@@ -131,7 +131,7 @@ function doGet(e) {
 
     const reg = readRegistry_();
     const sales = findSales_(reg, code);
-    if (sales) return p.view ? jsonOut({ error: 'forbidden', message: 'Akun salesman hanya membuka Monitoring Harian.' }) : jsonMe_(sales, respondSales_(sales));
+    if (sales) return p.view ? jsonOut({ error: 'forbidden', message: 'Akun salesman hanya membuka Monitoring Harian.' }) : jsonMe_(sales, respondSales_(sales, String(p.periode || '').trim()));
     const me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut({ error: 'invalid_code' }); }
     if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
@@ -182,9 +182,9 @@ const namaKey_ = v => String(v === null || v === undefined ? '' : v).trim().toUp
  * (ditambah toko pasangan dari CONFIG dsr_berbagi_toko, supaya halaman bisa menerapkan aturan toko bersama); NORMS_SKU dan
  * TREND_OUTLET hanya toko itu; NGDMS_ASRT baris judul + baris Salesman sendiri. Tab referensi (produk, SKU, KPI, libur) utuh.
  */
-function respondSales_(me) {
+function respondSales_(me, periode) {
   if (!me.sheet_id || !kodeNum_(me.kode_dsr)) return { error: 'server_error', message: 'Baris salesman di DAFTAR_DT belum lengkap (kode_dsr, dt_kode, sheet_id).' };
-  return salesView_(getPayload_(me.sheet_id), me);
+  return salesView_(getPayloadFor_(me.sheet_id, periode), me);
 }
 function salesView_(payload, me) {
   const kode = kodeNum_(me.kode_dsr), t = payload.tabs, cfg = payload.config || {};
@@ -218,7 +218,7 @@ function salesView_(payload, me) {
     NGDMS_ASRT: ngdmsSales_(t.NGDMS_ASRT, kode, nama),
   });
   const configOut = Object.assign({}, cfg); delete configOut.kode_akses;
-  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 } };
+  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
 }
 /** Report NGDMS apa adanya: baris di atas header (tahun, bulan, distributor) tetap, baris salesman lain dibuang. */
 function ngdmsSales_(aoa, kode, nama) {
@@ -251,7 +251,7 @@ function readRegistry_() {
 }
 
 function respond_(r, p) {
-  const payload = getPayload_(r.sheet_id);
+  const payload = getPayloadFor_(r.sheet_id, String(p.periode || '').trim());
   // ?cek=1: ringkasan jumlah baris saja, untuk mengecek Sheet tanpa mengunduh semua data.
   if (p.cek) {
     const rows = Object.create(null);
@@ -260,7 +260,7 @@ function respond_(r, p) {
   }
   const configOut = Object.assign({}, payload.config);
   delete configOut.kode_akses;
-  return { mode: 'dt', dt: { kode: r.dt_kode, nama: r.nama_dt }, builtAt: payload.builtAt, config: configOut, tabs: payload.tabs, catatan: payload.catatan || { tanggalRusak: 0 } };
+  return { mode: 'dt', dt: { kode: r.dt_kode, nama: r.nama_dt }, builtAt: payload.builtAt, config: configOut, tabs: payload.tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
 }
 
 /** String aman: null/undefined (kolom hilang atau header berganti nama) jadi '' bukan teks "undefined". */
@@ -343,9 +343,37 @@ function getPayload_(sheetId) {
   tabs.MASTER_PRODUK = trimProduk_(tabs.MASTER_PRODUK, [tabs.NORMS_SKU, tabs.SKU_FOKUS, tabs.SKU_KPI], skuDipakai_(tabs.DMS_EXTRACT, tabs.TREND_OUTLET));
   tabs.HASIL_PERHITUNGAN = readHasilTab_(ss);
 
-  const payload = { config: readConfig_(ss, tz), tabs: tabs, builtAt: new Date().toISOString(), ms: Date.now() - t0, catatan: { tanggalRusak: tanggalRusak } };
+  const payload = { config: readConfig_(ss, tz), tabs: tabs, builtAt: new Date().toISOString(), ms: Date.now() - t0, catatan: { tanggalRusak: tanggalRusak }, arsip: arsipList_(ss) };
   cachePut_(key, payload);
   return payload;
+}
+
+// ====================== ARSIP BULAN LALU (feedback Jasper tanggal 22) ======================
+// Tool upload menyalin extract DMS, Norms SKU, dan report NGDMS bulan lama ke tab tersembunyi "(Arsip) DMS_YYYY-MM", "(Arsip) NORMS_YYYY-MM",
+// "(Arsip) NGDMS_YYYY-MM" saat bulan berganti. &periode=YYYY-MM membuat halaman memakai arsip itu: semua hitungan sama, hanya tab bulanan diganti.
+const ARSIP_DMS_ = '(Arsip) DMS_', ARSIP_NORMS_ = '(Arsip) NORMS_', ARSIP_NGDMS_ = '(Arsip) NGDMS_';
+/** Bulan yang punya arsip extract, terbaru dulu. */
+function arsipList_(ss) {
+  try { return ss.getSheets().map(sh => sh.getName()).filter(n => n.indexOf(ARSIP_DMS_) === 0).map(n => n.slice(ARSIP_DMS_.length)).filter(validMonth_).sort().reverse(); } catch (e) { return []; }   // daftar arsip hanya tambahan, jangan menggagalkan data utama
+}
+/** Payload bulan berjalan (cache) atau, bila periode diminta dan arsipnya ada, payload bulan itu. Periode tak berarsip = galat jelas. */
+function getPayloadFor_(sheetId, periode) {
+  const live = getPayload_(sheetId);
+  if (!periode) return live;
+  if (!validMonth_(periode)) throw new Error('periode tidak sah');
+  if ((live.arsip || []).indexOf(periode) < 0) throw new Error('Arsip ' + periode + ' tidak ada. Upload extract DMS bulan itu lewat tool upload.');
+  const key = CACHE_KEY + '_arsip_' + sheetId + '_' + periode, hit = cacheGet_(key);
+  if (hit) return hit;
+  const ss = SpreadsheetApp.openById(sheetId), tz = ss.getSpreadsheetTimeZone(), opt = n => ss.getSheetByName(n) ? readTab_(ss, n, tz) : [];
+  const f = dropBadDmsDates_(readTab_(ss, ARSIP_DMS_ + periode, tz));
+  const tabs = Object.assign({}, live.tabs, { DMS_EXTRACT: f.aoa, NORMS_SKU: opt(ARSIP_NORMS_ + periode), NGDMS_ASRT: opt(ARSIP_NGDMS_ + periode) });
+  // MASTER_PRODUK live sudah dipangkas untuk norms bulan berjalan: untuk arsip dibaca penuh lalu dipangkas ulang.
+  tabs.MASTER_PRODUK = trimProduk_(readTab_(ss, 'MASTER_PRODUK', tz), [tabs.NORMS_SKU, tabs.SKU_FOKUS, tabs.SKU_KPI], skuDipakai_(tabs.DMS_EXTRACT, tabs.TREND_OUTLET));
+  let tgl = ''; { const h = tabs.DMS_EXTRACT[0] || [], c = h.indexOf('INVDate'); tabs.DMS_EXTRACT.slice(1).forEach(r => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(r[c])); const d = m ? m[3] + '-' + m[2] + '-' + m[1] : ''; if (d > tgl) tgl = d; }); }
+  const config = Object.assign({}, live.config, { periode: periode, tanggal_data: tgl, ngdms_tanggal_data: tabs.NGDMS_ASRT.length ? tgl : '' });
+  const out = Object.assign({}, live, { config: config, tabs: tabs, catatan: { tanggalRusak: f.rusak }, periodeLihat: periode });
+  cachePut_(key, out);
+  return out;
 }
 
 /** Isi tab sebagai array 2D. Tanggal jadi teks yyyy-MM-dd, baris kosong dibuang. */

@@ -465,6 +465,7 @@ function buildModel(payload, now) {
     dt: { nama: str(cfg.dt_nama), kode: dtKode, ket: str(cfg.dt_ket) },
     periode, bulan: bulanOf(periode), tanggalData: str(cfg.tanggal_data), ngdmsTanggal: str(cfg.ngdms_tanggal_data),
     sales: payload.sales ? str(payload.sales.kode) : '',
+    arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
     counts: { extract: tE.rows.length, norms: tN.rows.length, fokus: tF.rows.length, outlet: tO.rows.length, produk: tP.rows.length },
@@ -582,11 +583,12 @@ if (typeof module !== 'undefined') {
   let PUSAT = null; // mode pusat: [{kode, nama, model, err}], VIEW 'all' atau indeks DT
   let VIEW = 'all';
   let SIM = []; // satu zeroSim() per DSR, indeks sinkron dengan MODEL.dsrList
+  let PERIODE = ''; // '' = bulan berjalan; 'YYYY-MM' = arsip bulan lalu (feedback Jasper, rekap kuartal)
   let AUTH_CODE = ''; // kode akses yang dipakai login, dipakai lagi untuk tombol "Simpan hasil ke Sheet"
 
   function apiUrl(code, dt) {
     const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
-    return base + (base.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(code) + (dt ? '&dt=' + encodeURIComponent(dt) : '');
+    return base + (base.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(code) + (dt ? '&dt=' + encodeURIComponent(dt) : '') + (PERIODE ? '&periode=' + encodeURIComponent(PERIODE) : '');
   }
 
   /* Apps Script kadang membalas 404 sesaat walau skripnya jalan normal. Coba ulang sampai 4 kali. */
@@ -618,10 +620,10 @@ if (typeof module !== 'undefined') {
   }
 
   /* Ambil semua respons mentah: {data} (satu DT) atau {data, dts:[{kode, nama, x, err}]} (pusat). */
-  async function fetchAll(code, silent) {
+  async function fetchAll(code, silent, quiet) {
     const data = window.MHUtil.needObj(await fetchApi(code));
     if (data.error || data.mode !== 'pusat') return { data };
-    if (silent) window.MHBoot.stage(`Memuat ${data.dts.length} DT…`); else $('loginBtn').textContent = `Memuat ${data.dts.length} DT…`;
+    if (quiet) { /* ganti bulan: tanpa layar boot */ } else if (silent) window.MHBoot.stage(`Memuat ${data.dts.length} DT…`); else $('loginBtn').textContent = `Memuat ${data.dts.length} DT…`;
     // Tiap DT diambil terpisah supaya respons kecil dan cache per DT tetap terpakai.
     const dts = await Promise.all(data.dts.map(async d => {
       try {
@@ -710,7 +712,7 @@ if (typeof module !== 'undefined') {
       AUTH_CODE = code;
       try { localStorage.setItem(LS_CODE, code); } catch {}
       const complete = !raw.dts || raw.dts.every(d => d.x);
-      if (complete) window.MHBoot.cacheSet(CACHE_KEY, { code: code, at: Date.now(), raw: raw });
+      if (complete && !PERIODE) window.MHBoot.cacheSet(CACHE_KEY, { code: code, at: Date.now(), raw: raw });
       if (!shown) {
         if (!$('appScreen').hidden) { if (touched) { pendingRaw = raw; refreshNote('Data baru tersedia. Layar belum diganti supaya isian Anda tidak hilang.', true, true); } else swapIn(raw); } else { applyRaw(raw); showApp(); }
         refreshNote('Data diperbarui pukul ' + jam(Date.now()), true); return true;
@@ -763,6 +765,7 @@ if (typeof module !== 'undefined') {
     pilihDariRanking();
     if (PUSAT) renderDtChips();
     renderView();
+    renderBulan();
   }
 
   /* Halaman Ranking menitipkan salesman yang dibuka (mh_dsr): pilih DT dan salesman itu sekali, lalu hapus titipannya. */
@@ -773,11 +776,39 @@ if (typeof module !== 'undefined') {
     const k = MODEL ? MODEL.dsrList.findIndex(d => String(d.kode) === String(p.kode)) : -1; if (k >= 0) CUR = k;
   }
 
+  /* Pilihan bulan: bulan berjalan atau arsip bulan lalu yang tersimpan tool upload (extract DMS, Norms, NGDMS). Untuk feedback Jasper
+     sekitar tanggal 22 dan rekap kuartal. Gagal memuat tidak mengubah tampilan sekarang. */
+  const BLN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const blnLabel = p => BLN_ID[+p.slice(5, 7) - 1].slice(0, 3) + ' ' + p.slice(0, 4);
+  function arsipSemua() {
+    const ms = PUSAT ? PUSAT.map(d => d.model).filter(Boolean) : (MODEL ? [MODEL] : []);
+    return [...new Set(ms.flatMap(m => m.arsip || []).concat(PERIODE ? [PERIODE] : []))].sort().reverse();
+  }
+  function renderBulan() {
+    const list = arsipSemua(), sec = $('blnSec');
+    sec.hidden = !list.length;
+    $('blnChips').innerHTML = [['', 'Bulan ini']].concat(list.map(p => [p, blnLabel(p)])).map(([v, l]) => `<button type="button" class="chip" data-bln="${v}" aria-pressed="${v === PERIODE}">${M.esc(l)}</button>`).join('');
+    $('blnBanner').hidden = !PERIODE;
+    $('blnBannerTxt').textContent = PERIODE ? `Menampilkan arsip ${blnLabel(PERIODE)}: angka akhir bulan itu, dipakai untuk feedback Jasper dan rekap kuartal. Tidak bisa disimpan dari sini.` : '';
+  }
+  async function muatPeriode(p) {
+    if (p === PERIODE || !AUTH_CODE) return;
+    const prev = PERIODE; PERIODE = p; toast(p ? 'Memuat arsip ' + blnLabel(p) + '…' : 'Memuat bulan ini…');
+    try {
+      const raw = await fetchAll(AUTH_CODE, true, true);
+      if (raw.data.error) throw new Error(raw.data.message || raw.data.error);
+      if (raw.dts && !raw.dts.some(d => d.x)) throw new Error((raw.dts[0] && raw.dts[0].err) || 'arsip tidak ada');
+      swapIn(raw); SIM = MODEL ? MODEL.dsrList.map(() => M.zeroSim()) : SIM;
+    } catch (err) { PERIODE = prev; toast('Gagal memuat: ' + err.message); renderBulan(); }
+  }
+  $('blnChips').addEventListener('click', e => { const b = e.target.closest('[data-bln]'); if (b) muatPeriode(b.dataset.bln); });
+  $('blnBannerBtn').addEventListener('click', () => muatPeriode(''));
+
   /* Tampilan satu DT atau gabungan semua DT (mode pusat). */
   function renderView() {
     const all = PUSAT && VIEW === 'all';
     $('dsrSec').hidden = all;
-    $('saveHasilBtn').hidden = all || !!(MODEL && MODEL.sales);   // akun salesman tidak menulis ke Sheet (server juga menolak)
+    $('saveHasilBtn').hidden = all || !!PERIODE || !!(MODEL && (MODEL.sales || MODEL.periodeLihat));   // akun salesman tidak menulis ke Sheet (server juga menolak)
     $('saveHasilMsg').hidden = true; $('saveHasilMsg').textContent = '';
     $('ovTitleTxt').textContent = all ? 'Per DT' : 'Semua DSR';
     if (all) {
@@ -999,7 +1030,7 @@ if (typeof module !== 'undefined') {
     const tgl = MODEL.lastUploadDate || MODEL.tanggalData;
     const upd = tgl ? ('Data extract per ' + tgl) : '';
     $('dtUpdated').textContent = [upd, MODEL.hkRun + '/' + MODEL.hkTotal + ' HK'].filter(Boolean).join(' · ');
-    window.MHFresh.set({ info: window.MHFresh.status(tgl, { label: 'Extract DMS', libur: MODEL.libur }) });
+    window.MHFresh.set({ info: MODEL.periodeLihat ? { lvl: 'ok', short: 'Arsip ' + MODEL.bulan, long: 'Menampilkan arsip ' + MODEL.bulan + ', angka akhir bulan itu.' } : window.MHFresh.status(tgl, { label: 'Extract DMS', libur: MODEL.libur }) });
   }
   function initialsOf(name) {
     const words = String(name || '').replace(/^(PT|CV)\.?\s+/i, '').trim().split(/\s+/).filter(Boolean);
