@@ -22,6 +22,7 @@
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     out: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
     up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    doc: '<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>',
   };
   /* [kunci, label, ikon, halaman (untuk tombol tab) atau berkas tujuan] */
   const GROUPS = [
@@ -74,8 +75,15 @@
   upl.className = 'side-i'; upl.id = 'navUpload'; upl.href = UPLOAD_URL; upl.target = '_blank'; upl.rel = 'noopener'; upl.hidden = true;
   upl.innerHTML = `${ico('up')}<span class="side-l">Upload data</span>`;
   if (alat) alat.appendChild(upl);
+  /* Trading Term toko (tt.html): data negosiasi, hanya Pusat dan Supervisor (aturan sama dengan Upload data). */
+  const ttl = document.createElement('a');
+  ttl.className = 'side-i'; ttl.id = 'navTT'; ttl.href = 'tt.html'; ttl.hidden = true;
+  if (page === 'tt') ttl.setAttribute('aria-current', 'page');
+  ttl.innerHTML = `${ico('doc')}<span class="side-l">Trading Term</span>`;
+  if (alat) alat.insertBefore(ttl, upl);
   const whoPaint = m => {
     upl.hidden = !bolehUpload(m);
+    ttl.hidden = !bolehUpload(m) && page !== 'tt';
     const el = document.getElementById('sideWho'), t = whoText(m);
     if (!el) return;
     el.hidden = !t;

@@ -21,6 +21,7 @@
  *   POST {action:'unggahFoto', code, dt?, toko, jenis, salesman, foto:'data:image/jpeg;base64,...'}
  *   POST {action:'nilaiFoto', code, dt?, toko, jenis, file_id, hasil:'lolos'|'ulang', alasan?}   (spv / pusat saja)
  *   Penilaian 6P, tugas, laporan: lihat P6.gs.
+ *   Trading Term toko (view tt, ttbukti, tttoko; simpanFakturTT, simpanKlaimTT, simpanBayarTT, linkTT): lihat TT.gs.
  *
  * Jalankan SEKALI dari editor setelah push: izinkan() untuk menyetujui izin Drive, lalu cekPengaturan().
  */
@@ -36,6 +37,9 @@ function doGet(e) {
     const p = (e && e.parameter) || {}, code = String(p.code || '').trim();
     if (p.view === 'tugas') return jsonOut_(respondTugas_(p.t));   // link tugas: tanpa kode akses, hanya token
     if (p.view === 'tugasimg') return jsonOut_(respondTugasImg_(p.t, String(p.jenis || '')));
+    if (p.view === 'tttoko') return jsonOut_(respondTTToko_(p.t));   // link toko Trading Term: tanpa kode akses, hanya token
+    if (p.view === 'tt') return jsonOut_(respondTT_(code));
+    if (p.view === 'ttbukti') return jsonOut_(respondTTBukti_(code, p.id));
     if (!code) return jsonOut_({ error: 'missing_code' });
     const reg = readReg_(), me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut_({ error: 'invalid_code' }); }
@@ -60,6 +64,10 @@ function doPost(e) {
     if (body.action === 'buatTugas') return jsonOut_(buatTugas_(body));
     if (body.action === 'unggahTugas') return jsonOut_(unggahTugas_(body));
     if (body.action === 'kirimLaporan') return jsonOut_(kirimLaporan_(body));
+    if (body.action === 'simpanFakturTT') return jsonOut_(simpanFakturTT_(body));
+    if (body.action === 'simpanKlaimTT') return jsonOut_(simpanKlaimTT_(body));
+    if (body.action === 'simpanBayarTT') return jsonOut_(simpanBayarTT_(body));
+    if (body.action === 'linkTT') return jsonOut_(linkTT_(body));
     return jsonOut_({ error: 'unknown_action' });
   } catch (err) { return jsonOut_({ error: 'server_error', message: String(err) }); }
 }

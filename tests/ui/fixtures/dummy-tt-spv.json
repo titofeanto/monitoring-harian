@@ -1,0 +1,302 @@
+{
+ "mode": "tt",
+ "boleh_bayar": false,
+ "grup": [
+  {
+   "grup_id": "G1",
+   "nama": "Grup Uji Timika",
+   "dt_kode": "D01",
+   "tahun": 2026,
+   "outlet": [
+    {
+     "kode": "940000000000000001",
+     "nama": "TOKO UJI A1"
+    },
+    {
+     "kode": "940000000000000002",
+     "nama": "TOKO UJI A2"
+    }
+   ]
+  }
+ ],
+ "data": {
+  "G1": {
+   "plan": [
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "1.1",
+     "komponen": "Rebate target sell in",
+     "induk": "1",
+     "fy": "400000",
+     "q1": "100000",
+     "q2": "100000",
+     "q3": "100000",
+     "q4": "100000",
+     "mekanisme": "Klaim tiap kuartal bila capai 100%",
+     "catatan_internal": "Margin untuk kegiatan internal toko",
+     "tampil_toko": "Y",
+     "cara_bayar": "klaim"
+    },
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "2.1a",
+     "komponen": "Consumer promo: voucher/diskon",
+     "induk": "2",
+     "fy": "12000000",
+     "q1": "3000000",
+     "q2": "3000000",
+     "q3": "3000000",
+     "q4": "3000000",
+     "mekanisme": "Minimal promo konsumen di faktur",
+     "catatan_internal": "",
+     "tampil_toko": "Y",
+     "cara_bayar": "faktur"
+    },
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "2.2b",
+     "komponen": "Visibility Home Care",
+     "induk": "2",
+     "fy": "6000000",
+     "q1": "1500000",
+     "q2": "1500000",
+     "q3": "1500000",
+     "q4": "1500000",
+     "mekanisme": "1 end gondola dan 1 floor display",
+     "catatan_internal": "",
+     "tampil_toko": "Y",
+     "cara_bayar": "klaim"
+    },
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "3.1",
+     "komponen": "EOTTS (volume diskon)",
+     "induk": "3",
+     "fy": "1000000",
+     "q1": "250000",
+     "q2": "250000",
+     "q3": "250000",
+     "q4": "250000",
+     "mekanisme": "Langsung di faktur",
+     "catatan_internal": "",
+     "tampil_toko": "N",
+     "cara_bayar": "faktur"
+    },
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "3.2",
+     "komponen": "Ullage",
+     "induk": "3",
+     "fy": "250000",
+     "q1": "62500",
+     "q2": "62500",
+     "q3": "62500",
+     "q4": "62500",
+     "mekanisme": "Langsung di faktur",
+     "catatan_internal": "",
+     "tampil_toko": "N",
+     "cara_bayar": "faktur"
+    },
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "kode": "4.1",
+     "komponen": "SBA dan BA",
+     "induk": "4",
+     "fy": "3000000",
+     "q1": "750000",
+     "q2": "750000",
+     "q3": "750000",
+     "q4": "750000",
+     "mekanisme": "Tenaga SBA",
+     "catatan_internal": "",
+     "tampil_toko": "Y",
+     "cara_bayar": "tenaga"
+    }
+   ],
+   "target": [
+    {
+     "grup_id": "G1",
+     "tahun": "2026",
+     "bu": "TOTAL",
+     "fy_lalu": "90000000",
+     "fy": "100000000",
+     "q1": "25000000",
+     "q2": "25000000",
+     "q3": "25000000",
+     "q4": "25000000"
+    }
+   ],
+   "faktur": [
+    {
+     "dt_kode": "",
+     "bulan": "2026-09",
+     "tgl": "2026-09-11",
+     "no_faktur": "UJI-09-1",
+     "outlet_kode": "940000000000000001",
+     "billing_type": "Cashmemo Normal",
+     "gross": "8000000",
+     "promosi_barang": "0",
+     "promosi_uang": "300000",
+     "discount": "100000",
+     "ppn": "0",
+     "nilai_faktur": "0",
+     "no_faktur_pajak": ""
+    },
+    {
+     "dt_kode": "",
+     "bulan": "2026-09",
+     "tgl": "2026-09-12",
+     "no_faktur": "UJI-09-2",
+     "outlet_kode": "940000000000000002",
+     "billing_type": "Cashmemo Normal",
+     "gross": "2000000",
+     "promosi_barang": "0",
+     "promosi_uang": "100000",
+     "discount": "25000",
+     "ppn": "0",
+     "nilai_faktur": "0",
+     "no_faktur_pajak": ""
+    },
+    {
+     "dt_kode": "",
+     "bulan": "2026-10",
+     "tgl": "2026-10-11",
+     "no_faktur": "UJI-10-1",
+     "outlet_kode": "940000000000000001",
+     "billing_type": "Cashmemo Normal",
+     "gross": "9000000",
+     "promosi_barang": "0",
+     "promosi_uang": "400000",
+     "discount": "112500",
+     "ppn": "0",
+     "nilai_faktur": "0",
+     "no_faktur_pajak": ""
+    },
+    {
+     "dt_kode": "",
+     "bulan": "2026-11",
+     "tgl": "2026-11-11",
+     "no_faktur": "UJI-11-1",
+     "outlet_kode": "940000000000000001",
+     "billing_type": "Cashmemo Normal",
+     "gross": "9500000",
+     "promosi_barang": "0",
+     "promosi_uang": "450000",
+     "discount": "118750",
+     "ppn": "0",
+     "nilai_faktur": "0",
+     "no_faktur_pajak": ""
+    }
+   ],
+   "klaim": [
+    {
+     "batch_id": "940000000000000001|Best Deal|2026-10-26|2026-11-15",
+     "grup_id": "G1",
+     "outlet_kode": "940000000000000001",
+     "program": "Best Deal",
+     "periode_awal": "2026-10-26",
+     "periode_akhir": "2026-11-15",
+     "bulan_pakai": "2026-10",
+     "barcode": "8990000000011",
+     "nama_barang": "SABUN UJI 400ML",
+     "qty_promo": "120",
+     "nilai_promo": "3000",
+     "total_promo": "360000",
+     "dicek": "",
+     "diunggah_pada": ""
+    },
+    {
+     "batch_id": "940000000000000001|Best Deal|2026-10-26|2026-11-15",
+     "grup_id": "G1",
+     "outlet_kode": "940000000000000001",
+     "program": "Best Deal",
+     "periode_awal": "2026-10-26",
+     "periode_akhir": "2026-11-15",
+     "bulan_pakai": "2026-10",
+     "barcode": "8990000000012",
+     "nama_barang": "ODOL UJI 190G",
+     "qty_promo": "80",
+     "nilai_promo": "2300",
+     "total_promo": "180000",
+     "dicek": "Y",
+     "diunggah_pada": ""
+    },
+    {
+     "batch_id": "940000000000000002|NED|2026-11-01|2026-12-05",
+     "grup_id": "G1",
+     "outlet_kode": "940000000000000002",
+     "program": "NED",
+     "periode_awal": "2026-11-01",
+     "periode_akhir": "2026-12-05",
+     "bulan_pakai": "2026-11",
+     "barcode": "8990000000013",
+     "nama_barang": "KECAP UJI 520ML",
+     "qty_promo": "60",
+     "nilai_promo": "2200",
+     "total_promo": "132000",
+     "dicek": "",
+     "diunggah_pada": ""
+    }
+   ],
+   "bayar": [
+    {
+     "id": "b01",
+     "grup_id": "G1",
+     "kode": "2.2b",
+     "kuartal": "3",
+     "brief": "Sewa gondola HC Q3",
+     "mekanisme": "Potong tagihan terdekat",
+     "nominal": "1635000",
+     "tgl_tanda_terima": "2026-10-31",
+     "status": "diajukan",
+     "tgl_potong": "",
+     "bukti_file_id": "FUJI1",
+     "dibuat_pada": "",
+     "dibuat_oleh": "pusat"
+    },
+    {
+     "id": "b02",
+     "grup_id": "G1",
+     "kode": "1.1",
+     "kuartal": "2",
+     "brief": "Rebate Q2",
+     "mekanisme": "",
+     "nominal": "95000",
+     "tgl_tanda_terima": "2026-08-01",
+     "status": "sudah dipotong",
+     "tgl_potong": "2026-08-15",
+     "bukti_file_id": "",
+     "dibuat_pada": "",
+     "dibuat_oleh": "pusat"
+    },
+    {
+     "id": "b03",
+     "grup_id": "G1",
+     "kode": "ADD",
+     "kuartal": "4",
+     "brief": "Raffle akhir tahun",
+     "mekanisme": "Hadiah konsumen",
+     "nominal": "700000",
+     "tgl_tanda_terima": "2026-11-16",
+     "status": "sudah dipotong",
+     "tgl_potong": "2026-11-17",
+     "bukti_file_id": "",
+     "dibuat_pada": "",
+     "dibuat_oleh": "pusat"
+    }
+   ]
+  }
+ },
+ "masuk": {
+  "peran": "dt",
+  "jabatan": "Supervisor",
+  "dt_kode": "D01",
+  "nama_dt": "DT Uji A"
+ }
+}

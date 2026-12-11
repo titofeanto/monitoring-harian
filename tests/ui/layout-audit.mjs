@@ -36,6 +36,12 @@ export const PAGES = [
   { id: 'idm-stok', url: '/idm-stok.html?fx=dummy-poidm-it' },
   { id: 'idm-barkos', url: '/idm-barkos.html?fx=dummy-poidm-it' },
   { id: 'admin', url: '/admin-status.html?fx=dummy-mh' },
+  { id: 'tt', url: '/tt.html?fx=dummy-tt' },
+  { id: 'tt-ringkas', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]') },
+  { id: 'tt-promo', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]|[data-tab="promo"]') },
+  { id: 'tt-bayar', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]|[data-tab="bayar"]|#ttAddBayar') },
+  { id: 'tt-upload', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]|[data-tab="upload"]|[data-up="klaim"]') },
+  { id: 'tt-toko', url: '/tt-toko.html?fx=dummy-tt-toko&t=' + 'a'.repeat(64) },
 ];
 
 export async function auditOne(port, page, w, h, theme) {

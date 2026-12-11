@@ -2155,3 +2155,39 @@ label.btn:has(input.sr-only:focus-visible),label.btn:has(+ input.sr-only:focus-v
 .bnd-j{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .bnd .sku-list small{color:var(--ink-3)}
 .bnd .sbox>input#bdQ,.bnd .sbox>input#bdQ:focus{border:0;background:none;box-shadow:none;padding:0;margin:0}
+
+/* ===== Trading Term (tt.html, tt-toko.html) ===== */
+.tt-grup{display:grid;gap:12px}
+.tt-grup[hidden]{display:none}
+.tt-gh{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tt-gh h2{margin:0;font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.tt-gh p{margin:2px 0 0;font-size:13px;color:var(--ink-2)}
+.st-seg.tt-tabs{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+.tt-panel{display:grid;gap:12px}
+.tt-panel .st-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tt-gi{grid-template-columns:minmax(0,1fr)}
+.tt-gm{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tt-neg{color:var(--minus);font-weight:600}
+.tt-warn{color:var(--warn-ink)}
+.tt-sm{display:block;font-size:12px;color:var(--ink-2);font-weight:400;margin-top:2px}
+.tt-int{color:var(--warn-ink)}
+.tt-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 16px;margin:0 0 12px}
+.tt-kv div{min-width:0}
+.tt-kv dt{font-size:12px;color:var(--ink-2)}
+.tt-kv dd{margin:2px 0 0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tt-f{display:grid;gap:12px}
+.tt-f .f{display:grid;gap:4px;min-width:0}
+.tt-f label:not(.btn){font-size:13px;font-weight:500;color:var(--ink-2)}
+.tt-f select,.tt-f input[type=date]{background:var(--surface-2);border:1.5px solid var(--line);border-radius:var(--r-s);padding:8px 12px;width:100%;min-height:44px;font:inherit;font-size:16px;color:var(--ink)}
+.tt-f input[type=date]{min-width:0;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none}
+.tt-2>.f{min-width:0;overflow:hidden}
+.tt-f .f[hidden]{display:none}
+.tt-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.st-seg.tt-up{margin:0 0 12px}
+.tt-q{margin:12px 0 4px;font-size:14px;font-weight:600}
+.tt-lnk{border:0;background:none;padding:0 4px;color:var(--brand-deep);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;min-height:44px;min-width:44px;text-align:left}
+td>.tt-lnk{margin:-12px 0}
+.tt-cek td{background:var(--warn-bg)}
+.tt-del{color:var(--minus)}
+.tt-bukti{display:block;width:100%;max-height:70dvh;object-fit:contain;border-radius:var(--r-s)}
+.tt-toko main{max-width:900px}
