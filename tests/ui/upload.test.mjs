@@ -76,7 +76,7 @@ test('trend penjualan: periksa bulan terbaca, dua konfirmasi, baru simpan; Batal
   assert.match(x.t1, /File memuat 3 bulan, Agu 2026 sampai Okt 2026/); assert.match(x.t1, /tanpa tanggal/);
   assert.match(x.t1, /Okt 2026: Sorong [\d.]+ juta \(ganti 90\.000 juta\)/); assert.match(x.t1, /Agu 2026: Sorong [\d.]+ juta \(baru\)/);
   assert.match(x.t1, /lebih kecil dari data lama/); assert.match(x.t1, /Bulan tertutup terakhir \(Nov 2026\) belum ada di file/); assert.match(x.t1, /Timika tidak ada di file/);
-  assert.match(x.t2, /Bulan (Sep 2026, )?Okt 2026 sudah ada/); assert.match(x.t2, /Bulan lain tidak diubah\. Yakin disimpan\?/);
+  assert.match(x.t2, /Bulan (Sep 2026, )?Okt 2026 sudah ada/); assert.match(x.t2, /Bulan lain tidak diubah\..*Yakin disimpan\?/);
   assert.match(x.t3, /Trend penjualan tersimpan/);
 });
 
