@@ -1,0 +1,69 @@
+// Halaman Kunjungan Toko (index.html#kunj) dengan fixture sintetis dummy-kunj (dummy-mh + SKU_KPI, TREND_OUTLET, pasangan 101-102).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { startServer } from './serve.mjs';
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const skip = !fs.existsSync(CHROME) && 'Chrome tidak ada';
+async function dom(port, q, width = 390, theme = '') {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  try {
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${width},1400`, '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}/index.html?probe=1&fx=dummy-kunj${q}`], { timeout: 90000, maxBuffer: 30e6 })).stdout;
+  } finally { fs.rmSync(prof, { recursive: true, force: true }); }
+}
+const click = s => '&click=' + encodeURIComponent(s);
+const noScroll = h => { const sw = /data-sw="(\d+)\/(\d+)"/.exec(h); assert.ok(sw && +sw[1] <= +sw[2], 'gulir mendatar: ' + (sw && sw[0])); };
+const panel = h => (/<section class="tab" id="p-kunj"[\s\S]*?<!-- AKUN/.exec(h) || [''])[0];
+
+test('Kunjungan Toko: menu, ringkasan, daftar belum order minggu ini, rincian SKU KPI', { skip }, async () => {
+  const srv = await startServer(8871, 'light');
+  try {
+    const h = await dom(8871, click('#tab-kunj'));
+    assert.match(h, /id="tab-kunj"[^>]*aria-current="page"/);
+    const p = panel(h);
+    assert.doesNotMatch(p, /id="p-kunj"[^>]*hidden/);
+    assert.match(p, /Order minggu ini/);
+    assert.match(p, /Hubungi atau kunjungi ulang/);
+    assert.match(p, /data-kf="minggu" aria-pressed="true"/);
+    assert.match(p, /class="rk"/);
+    assert.match(p, /SKU KPI yang belum masuk/);
+    assert.match(p, /NPD Sabun Dummy &lt;b&gt;x&lt;\/b&gt;/, 'nama SKU dari Sheet di-escape');
+    assert.doesNotMatch(p, /Perbandingan assortment dengan 3 bulan terakhir/, 'trend ada');
+    assert.match(p, /<em>3 bln: [0-9]/);
+    noScroll(h);
+    const s = panel(await dom(8871, click('#tab-kunj|[data-kf="semua"]')));
+    assert.match(s, /data-kf="semua" aria-pressed="true"/);
+    assert.match(s, /toko bersama/, 'pasangan 101-102 dari CONFIG');
+    const c = panel(await dom(8871, click('#dsrChips .chip[data-i="1"]|#tab-kunj')));
+    assert.match(c, /Salesman Timika 2/);
+  } finally { srv.close(); }
+});
+
+test('Kunjungan Toko: tema gelap dan lebar desktop tanpa gulir mendatar', { skip }, async () => {
+  const srv = await startServer(8872, 'dark');
+  try {
+    noScroll(await dom(8872, click('#tab-kunj|[data-kf="semua"]')));
+    noScroll(await dom(8872, click('#tab-kunj'), 1280));
+  } finally { srv.close(); }
+});
+
+test('akun salesman: hanya menu Monitoring Harian, tanpa tombol simpan ke Sheet', { skip }, async () => {
+  const srv = await startServer(8873, 'light');
+  try {
+    const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+    let h;
+    try { h = (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8873/index.html?probe=1&fx=dummy-kunj-sales' + click('#tab-kunj')], { timeout: 90000, maxBuffer: 30e6 })).stdout; }
+    finally { fs.rmSync(prof, { recursive: true, force: true }); }
+    const groups = [...h.matchAll(/<div class="side-g[^"]*"( hidden="")?><button type="button" class="side-gt"[^>]*><span>([^<]*)<\/span>/g)].map(m => [m[2], !!m[1]]);
+    assert.deepEqual(groups.filter(g => !g[1]).map(g => g[0]), ['Monitoring Harian']);
+    assert.match(h, /id="saveHasilBtn"[^>]*hidden/);
+    assert.match(h, /<b>Salesman<\/b>/);
+    assert.match(panel(h), /Salesman Timika 1/);
+    noScroll(h);
+  } finally { srv.close(); }
+});

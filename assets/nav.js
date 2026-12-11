@@ -28,7 +28,7 @@
   const GROUPS = [
     { t: 'Umum', items: [['rank', 'Ranking', 'trophy', 'ranking.html'], ['kategori', 'Dashboard Performa', 'grid', 'kategori.html']] },   // terlihat di semua halaman, terbuka untuk akun mana pun
     { t: 'Great Sales', p: 'gs', file: 'great-sales.html', items: [['skor', 'Skor', 'gauge'], ['fop', 'Weekly FOP', 'cal'], ['banded', 'Banded', 'box'], ['asrt', 'Assortment', 'layers'], ['ps', 'Perfect Store', 'store'], ['toko', 'Toko', 'pin']] },
-    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['lap', 'Laporan', 'list'], ['sim', 'Simulator', 'sim'], ['fruit', 'Low Hanging Fruit', 'target']] },
+    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['lap', 'Laporan', 'list'], ['sim', 'Simulator', 'sim'], ['fruit', 'Low Hanging Fruit', 'target'], ['kunj', 'Kunjungan Toko', 'pin']] },
     { t: 'IDM', items: [['poidm', 'PO Monitoring', 'box', 'po-idm.html'], ['idmstok', 'Stock SKU Aktif', 'layers', 'idm-stok.html'], ['idmbk', 'Barkos', 'target', 'idm-barkos.html']] },   // terlihat untuk semua akun; halaman menolak DT yang belum berhak
     { t: 'Alat', items: [['stok', 'Cek Stok', 'box', 'cek-stok.html'], ['hadir', 'Kehadiran', 'user', 'kehadiran.html'], ['foto', 'Foto Toko', 'store', 'foto.html'], ['p6', 'Penilaian 6P', 'target', 'penilaian.html']] },
   ];
@@ -65,6 +65,7 @@
   const whoText = m => {
     if (!m || !m.peran) return null;
     if (m.peran === 'pusat') return { a: m.jabatan || 'Pusat', b: 'Semua DT' };
+    if (m.peran === 'sales') return { a: m.jabatan || 'Salesman', b: m.nama_dt || m.dt_kode || '' };
     return { a: m.jabatan || 'Akun DT', b: m.nama_dt || m.dt_kode || '' };
   };
   /* Tautan ke tool upload (Apps Script terpisah, akses pemilik). Tampil hanya untuk Pusat dan Supervisor. */
@@ -82,6 +83,9 @@
   ttl.innerHTML = `${ico('doc')}<span class="side-l">Trading Term</span>`;
   if (alat) alat.insertBefore(ttl, upl);
   const whoPaint = m => {
+    /* Akun salesman hanya dilayani Monitoring Harian (server menolak halaman lain), jadi kelompok menu lain disembunyikan. */
+    const sales = !!m && m.peran === 'sales';
+    nav.querySelectorAll('.side-g').forEach((el, gi) => { el.hidden = sales && GROUPS[gi].p !== 'mon'; });
     upl.hidden = !bolehUpload(m);
     ttl.hidden = !bolehUpload(m) && page !== 'tt';
     const el = document.getElementById('sideWho'), t = whoText(m);

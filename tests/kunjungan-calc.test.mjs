@@ -1,0 +1,112 @@
+// Hitungan Kunjungan Toko (assets/kunjungan-calc.js). Kalender Des 2026: 1 Des = Selasa.
+// Minggu ISO 49 (1-6 Des), 50 (7-13), 51 (14-20), 52 (21-27), 53 (28-31).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const win = {};
+new Function('window', fs.readFileSync(new URL('../assets/kunjungan-calc.js', import.meta.url), 'utf8'))(win);
+const C = win.MHKunjCalc;
+const plain = v => JSON.parse(JSON.stringify(v));
+
+test('minggu ISO dan minggu dalam bulan', () => {
+  assert.equal(C.isoWeek('2026-12-01'), 49);
+  assert.equal(C.isoWeek('2026-12-11'), 50);
+  assert.equal(C.isoWeek('2026-12-31'), 53);
+  assert.equal(C.isoWeek('2027-01-01'), 53);
+  assert.deepEqual(C.weeksOfMonth('2026-12').map(w => [w.w, w.kerja]), [[49, 5], [50, 6], [51, 6], [52, 6], [53, 4]]);
+  assert.equal(C.geserBulan('2026-01', -1), '2025-12');
+  assert.equal(C.geserBulan('2026-12', -12), '2025-12');
+});
+
+test('jenis dari teks bebas', () => {
+  assert.equal(C.jenisOf('Market Maker'), 'MM');
+  assert.equal(C.jenisOf(' sku fokus '), 'FOKUS');
+  assert.equal(C.jenisOf('banded'), 'BANDED');
+  assert.equal(C.jenisOf('cotc'), 'COTC');
+  assert.equal(C.jenisOf('lain'), '');
+});
+
+test('pasangan salesman: Senin dengan Kamis, dua arah', () => {
+  assert.deepEqual(C.pasanganOf('21-22, 31:32; x-1, 5-5'), [['21', '22'], ['31', '32']]);
+  assert.equal(C.geserHari('Senin', 3), 'Kamis');
+  assert.equal(C.geserHari('Kamis', 3), 'Senin');
+  assert.equal(C.geserHari('Sabtu', 3), 'Rabu');
+  assert.equal(C.geserHari('Uncovered', 3), 'Uncovered');
+  const nama = { 21: 'SALES A', 22: 'SALES B' };
+  const pjp = {
+    T1: [{ sm: 'SALES A', pjp: 'Senin', nama: 'Toko 1' }],
+    T2: [{ sm: 'Sales B', pjp: 'Selasa', nama: 'Toko 2' }],
+    T3: [{ sm: 'SALES A', pjp: 'Rabu' }, { sm: 'SALES B', pjp: 'Sabtu' }],
+    T4: [{ sm: 'LAIN', pjp: 'Senin' }],
+  };
+  assert.equal(C.terapkanPasangan(pjp, [['21', '22']], k => nama[k] || ''), 2);
+  assert.deepEqual(pjp.T1.map(x => [x.sm, x.pjp, !!x.bersama]), [['SALES A', 'Senin', true], ['SALES B', 'Kamis', true]]);
+  assert.deepEqual(pjp.T2.map(x => [x.sm, x.pjp]), [['Sales B', 'Selasa'], ['SALES A', 'Jumat']]);
+  assert.equal(pjp.T3.length, 2, 'toko yang sudah punya keduanya tidak digandakan');
+  assert.ok(pjp.T3.every(x => x.bersama));
+  assert.equal(pjp.T4.length, 1);
+  assert.equal(C.terapkanPasangan(pjp, [['21', '99']], k => nama[k] || ''), 0, 'kode tanpa nama dilewati');
+});
+
+test('daftar SKU KPI: sub-type menang per jenis, type berlaku untuk semua sub-type', () => {
+  const rows = [
+    { jenis: 'COTC', ch: 'COSMETIC', bp: 'A' }, { jenis: 'COTC', ch: 'COSMETIC EXPERT', bp: 'B' },
+    { jenis: 'NPD', ch: 'COSMETIC', bp: 'C' }, { jenis: 'NPD', ch: 'cosmetic', bp: 'C' },
+    { jenis: 'BANDED', ch: 'COSMETIC', bp: 'D', sd: '2026-11-30' },
+  ];
+  const ex = C.daftarUntuk(rows, { ch: 'Cosmetic', sub: 'Cosmetic Expert' }, '2026-12-11');
+  assert.deepEqual(ex.COTC.map(x => x.bp), ['B'], 'baris sub-type saja');
+  assert.deepEqual(ex.NPD.map(x => x.bp), ['C'], 'tanpa sub-type: type, tanpa ganda');
+  assert.deepEqual(ex.BANDED, [], 'sudah lewat berlaku_sd');
+  const sd = C.daftarUntuk(rows, { ch: 'COSMETIC', sub: 'COSMETIC SD' }, '2026-12-11');
+  assert.deepEqual(sd.COTC.map(x => x.bp), ['A']);
+  assert.deepEqual(C.daftarUntuk(rows, { ch: 'COSMETIC', sub: '' }, '2026-11-01').BANDED.map(x => x.bp), ['D']);
+});
+
+const tx = (o, iso, g, sku = 'S1', bp = 'B1', q = 1) => ({ o, iso, g, sku, bp, q });
+
+test('minggu belanja, status target 3, belum belanja minggu ini', () => {
+  const toko = [{ kode: 'A', nama: 'Toko A', pjp: 'Senin' }, { kode: 'B', nama: 'Toko B' }, { kode: 'C', nama: 'Toko C' }, { kode: 'D', nama: 'Toko D' }];
+  const rows = [
+    tx('A', '2026-12-02', 100), tx('A', '2026-12-08', 50), tx('A', '2026-12-10', 10),
+    tx('B', '2026-12-03', 100), tx('B', '2026-12-04', -100),          // retur penuh: minggu 49 nol, tidak dihitung
+    tx('C', '2026-12-01', 100), tx('C', '2026-11-30', 100),            // bulan lain dilewati
+    tx('X', '2026-12-01', 100),
+  ];
+  const r = C.hitung({ toko, tx: rows, tanggal: '2026-12-11' });
+  const by = Object.fromEntries(r.map(x => [x.kode, x]));
+  assert.equal(by.A.minggu, 2); assert.equal(by.A.mingguIni, true); assert.equal(by.A.terakhir, '2026-12-10');
+  assert.equal(by.A.sisa, 3, 'minggu 51, 52, 53'); assert.equal(by.A.status, 'kejar');
+  assert.equal(by.B.minggu, 0); assert.equal(by.B.terakhir, '2026-12-03', 'tanggal belanja terakhir dari faktur positif');
+  assert.equal(by.B.sisa, 4); assert.equal(by.B.status, 'kejar');
+  assert.equal(by.C.minggu, 1); assert.equal(by.D.minggu, 0); assert.equal(by.D.terakhir, '');
+  // akhir bulan: 28 Des, minggu 53 tersisa satu
+  const akhir = C.hitung({ toko: [{ kode: 'A' }, { kode: 'B' }, { kode: 'C' }], tanggal: '2026-12-28', tx: [
+    tx('A', '2026-12-02', 1), tx('A', '2026-12-08', 1), tx('B', '2026-12-02', 1), tx('C', '2026-12-02', 1), tx('C', '2026-12-08', 1), tx('C', '2026-12-28', 1), tx('A', '2026-12-15', 1)] });
+  assert.deepEqual(akhir.map(x => [x.kode, x.minggu, x.sisa, x.status]), [['A', 3, 1, 'aman'], ['B', 1, 1, 'gagal'], ['C', 3, 0, 'aman']]);
+  const k = C.hitung({ toko: [{ kode: 'A' }], tanggal: '2026-12-28', tx: [tx('A', '2026-12-02', 1), tx('A', '2026-12-08', 1)] })[0];
+  assert.equal(k.status, 'kritis', 'kurang 1, sisa 1');
+  const p = C.perluDihubungi(r).map(x => x.kode);
+  assert.deepEqual(p, ['D', 'C', 'B'], 'A sudah belanja minggu ini; terlama tidak belanja dulu');
+  assert.deepEqual(plain(C.ringkas(r)), { toko: 4, mingguIni: 1, aman: 0, kritis: 0, gagal: 0, kejar: 4, belumBulanIni: 2 });
+});
+
+test('assortment toko: bulan ini vs rata-rata 3 bulan dan tahun lalu, kategori salesman saja', () => {
+  const rows = [tx('A', '2026-12-02', 1, 'S1'), tx('A', '2026-12-03', 1, 'S2'), tx('A', '2026-12-03', 1, 'S3', 'B3', 2), tx('A', '2026-12-04', -1, 'S3', 'B3', -2), tx('A', '2026-12-05', 1, 'S4')];
+  const trend = { A: { '2026-11': ['S1', 'S2', 'F1'], '2026-10': ['S1'], '2026-09': ['S1', 'S2', 'S5', 'S6'], '2025-12': ['S1', 'S2', 'S3', 'S4'] } };
+  const skuOk = s => s[0] === 'S';
+  const a = C.hitung({ toko: [{ kode: 'A' }], tx: rows, trend, skuOk, tanggal: '2026-12-11' })[0].asrt;
+  assert.equal(a.now, 3, 'S3 retur penuh tidak dihitung');
+  assert.equal(a.n3, 3); assert.equal(a.avg3, (2 + 1 + 4) / 3, 'F1 milik salesman lain tidak dihitung');
+  assert.equal(a.naik3, true); assert.equal(a.ly, 4); assert.equal(a.naikLy, false);
+  const kosong = C.hitung({ toko: [{ kode: 'Z' }], tx: [], tanggal: '2026-12-11' })[0].asrt;
+  assert.deepEqual(plain(kosong), { now: 0, avg3: null, n3: 0, ly: null, naik3: null, naikLy: null });
+});
+
+test('SKU KPI per toko: sudah masuk bulan ini, kategori salesman saja', () => {
+  const kpi = [{ jenis: 'COTC', ch: 'LOCAL MINIS', bp: 'B1' }, { jenis: 'COTC', ch: 'LOCAL MINIS', bp: 'B2' }, { jenis: 'COTC', ch: 'LOCAL MINIS', bp: 'Z9' }, { jenis: 'NPD', ch: 'LOCAL MINIS BIG', bp: 'B3' }];
+  const r = C.hitung({ toko: [{ kode: 'A', ch: 'LOCAL MINIS', sub: 'LOCAL MINIS BIG' }], tx: [tx('A', '2026-12-02', 1, 'S1', 'B1'), tx('A', '2026-12-02', 1, 'S3', 'B3', 0)], kpi, bpOk: b => b[0] === 'B', tanggal: '2026-12-11' })[0];
+  assert.equal(r.kpi.COTC.total, 2); assert.deepEqual(r.kpi.COTC.ada.map(x => x.bp), ['B1']); assert.deepEqual(r.kpi.COTC.kurang.map(x => x.bp), ['B2']);
+  assert.deepEqual(r.kpi.NPD.kurang.map(x => x.bp), ['B3'], 'qty 0 belum masuk');
+  assert.equal(r.kpi.BANDED.total, 0);
+});

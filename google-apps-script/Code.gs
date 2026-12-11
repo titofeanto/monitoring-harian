@@ -5,6 +5,9 @@
  * satu baris per kode akses:
  *   kode_akses | peran (dt / spv / pusat) | dt_kode | nama_dt | sheet_id | aktif | jabatan (opsional)
  *   jabatan hanya label yang tampil di halaman; hak akses tetap ditentukan peran.
+ *   peran sales = satu salesman (kolom kode_dsr wajib, dt_kode dan sheet_id disalin dari baris DT): hanya
+ *   halaman Monitoring Harian, dan server hanya mengirim baris miliknya (lihat respondSales_). Semua endpoint lain
+ *   (view=gs/stok/rank/..., POST, foto-server) menolak kode ini karena findMe_ tidak mengenalinya.
  *   peran spv = Supervisor DT: melihat data yang sama dengan DT-nya, tetapi barisnya bukan DT tersendiri
  *   (jangan pakai peran dt untuk baris supervisor). dt_kode, nama_dt, sheet_id disalin dari baris DT.
  * Tiap DT punya Sheet data mentah sendiri (sheet_id), diisi admin DT itu.
@@ -77,6 +80,9 @@ const HASIL_MAX_ROWS = 500; // batas wajar jumlah DSR per DT dalam satu simpan
 
 // Tab tabel biasa: header di baris 1. Dikirim sebagai array 2D (baris 1 = header).
 const TABLE_TABS = ['TARGET', 'DMS_EXTRACT', 'NORMS_SKU', 'SKU_FOKUS', 'DSR', 'OUTLET_MASTER', 'KPI', 'MASTER_PRODUK', 'HARI_LIBUR'];
+// Tab tabel yang boleh belum ada di Sheet DT (fitur Kunjungan Toko, Des 2026): tidak ada = kosong, bukan galat.
+// SKU_KPI: jenis | channel | LEVEL-9 | nama | berlaku_sd. TREND_OUTLET: outlet | bulan | sku (kode SKU dipisah koma), diisi tool upload.
+const OPTIONAL_TABS = ['SKU_KPI', 'TREND_OUTLET'];
 // Tab yang ditempel apa adanya dari report; halaman mencari baris header sendiri.
 const RAW_TABS = ['NGDMS_ASRT'];
 
@@ -87,7 +93,7 @@ const DMS_COLUMNS = ['Salesman', 'DSR Code (Hygiene)', 'Sub_division', 'Category
 
 // Cache mengurangi beban baca Sheet saat beberapa orang buka bersamaan.
 const CACHE_TTL_SEC = 300;
-const CACHE_KEY = 'raw_v3';
+const CACHE_KEY = 'raw_v4';
 const CHUNK = 90000; // batas satu item CacheService 100 KB
 
 function doGet(e) {
@@ -123,6 +129,8 @@ function doGet(e) {
     if (!code) return jsonOut({ error: 'missing_code' });
 
     const reg = readRegistry_();
+    const sales = findSales_(reg, code);
+    if (sales) return p.view ? jsonOut({ error: 'forbidden', message: 'Akun salesman hanya membuka Monitoring Harian.' }) : jsonMe_(sales, respondSales_(sales));
     const me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut({ error: 'invalid_code' }); }
     if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
@@ -150,9 +158,74 @@ function doGet(e) {
 /** Pemilik kode akses. Selain pusat selalu dibatasi ke DT-nya (peran dt), jadi peran yang salah ketik tidak membuka semua DT. */
 function findMe_(reg, code) {
   const r = reg.find(x => x.kode_akses === code);
+  if (r && isSalesPeran_(r.peran)) return null;   // akun salesman hanya lewat findSales_ (Monitoring Harian, data terbatas)
   if (!r || r.peran === 'pusat') return r;
   const spv = r.peran === 'spv';
   return Object.assign({}, r, { peran: 'dt', spv: spv, jabatan: r.jabatan || (spv ? 'Supervisor' : '') });
+}
+
+const isSalesPeran_ = v => v === 'sales' || v === 'salesman';
+/** Akun salesman: baris peran sales dengan kode_dsr, dt_kode, dan sheet_id terisi. Selain itu null. */
+function findSales_(reg, code) {
+  const r = reg.find(x => x.kode_akses === code);
+  if (!r || !isSalesPeran_(r.peran)) return null;
+  return Object.assign({}, r, { peran: 'sales', jabatan: r.jabatan || 'Salesman' });
+}
+
+const kodeNum_ = v => { const n = parseInt(String(v === null || v === undefined ? '' : v).trim(), 10); return isFinite(n) ? String(n) : ''; };
+const namaKey_ = v => String(v === null || v === undefined ? '' : v).trim().toUpperCase().replace(/\s+/g, ' ');
+
+/**
+ * Data mentah untuk satu salesman. Pure (selain getPayload_): payload dari cache DT yang sama, lalu disaring:
+ * DSR/TARGET/HASIL_PERHITUNGAN baris kode_dsr sendiri; DMS_EXTRACT baris Salesman sendiri; OUTLET_MASTER toko atas namanya
+ * (ditambah toko pasangan dari CONFIG dsr_berbagi_toko, supaya halaman bisa menerapkan aturan toko bersama); NORMS_SKU dan
+ * TREND_OUTLET hanya toko itu; NGDMS_ASRT baris judul + baris Salesman sendiri. Tab referensi (produk, SKU, KPI, libur) utuh.
+ */
+function respondSales_(me) {
+  if (!me.sheet_id || !kodeNum_(me.kode_dsr)) return { error: 'server_error', message: 'Baris salesman di DAFTAR_DT belum lengkap (kode_dsr, dt_kode, sheet_id).' };
+  return salesView_(getPayload_(me.sheet_id), me);
+}
+function salesView_(payload, me) {
+  const kode = kodeNum_(me.kode_dsr), t = payload.tabs, cfg = payload.config || {};
+  const col = (aoa, names) => { if (!aoa || !aoa.length) return -1; const h = aoa[0].map(x => String(x).replace(/\s+/g, ' ').trim().toLowerCase()); for (let i = 0; i < names.length; i++) { const k = h.indexOf(names[i].toLowerCase()); if (k >= 0) return k; } return -1; };
+  const keep = (aoa, test) => !aoa || !aoa.length ? [] : [aoa[0]].concat(aoa.slice(1).filter(test));
+  const dK = col(t.DSR, ['kode_dsr']), dN = col(t.DSR, ['nama_dsr']);
+  const namaOf = k => { const r = (t.DSR || []).slice(1).find(x => kodeNum_(x[dK]) === k); return r ? namaKey_(r[dN]) : ''; };
+  const nama = namaOf(kode);
+  if (!nama) return { error: 'server_error', message: 'Kode salesman ' + kode + ' tidak ada di tab DSR DT ini.' };
+  const mitra = String(cfg.dsr_berbagi_toko || '').split(/[,;]/).map(x => x.split(/[-:/]/).map(kodeNum_)).filter(x => x.length === 2 && x.indexOf(kode) >= 0).map(x => x[0] === kode ? x[1] : x[0]).map(namaOf).filter(Boolean);
+  const dtk = String(me.dt_kode || ''), suffix = v => { const f = String(v === null || v === undefined ? '' : v).trim(); return dtk && f.indexOf(dtk) === 0 && f.length > dtk.length ? f.slice(dtk.length) : f; };
+  const oC = col(t.OUTLET_MASTER, ['Outlet Code']), oS = col(t.OUTLET_MASTER, ['Salesman']);
+  const own = Object.create(null), pasang = Object.create(null);
+  (t.OUTLET_MASTER || []).slice(1).forEach(r => { const n = namaKey_(r[oS]); if (n === nama) own[suffix(r[oC])] = true; else if (mitra.indexOf(n) >= 0) pasang[suffix(r[oC])] = true; });
+  const eK = col(t.DMS_EXTRACT, ['Salesman', 'DSR Code (Hygiene)']), eO = col(t.DMS_EXTRACT, ['Outlet', 'Kode Outlet Bersih']);
+  const dms = eK < 0 ? keep(t.DMS_EXTRACT, () => false) : keep(t.DMS_EXTRACT, r => kodeNum_(r[eK]) === kode);
+  dms.slice(1).forEach(r => { if (eO >= 0 && String(r[eO]).trim()) own[String(r[eO]).trim()] = true; });
+  const toko = Object.assign(Object.create(null), own, pasang);
+  const tK = col(t.TARGET, ['kode_dsr']), hK = col(t.HASIL_PERHITUNGAN, ['kode_dsr']);
+  const nO = col(t.NORMS_SKU, ['OutletCode']), trO = col(t.TREND_OUTLET, ['outlet']);
+  const tabs = Object.assign({}, t, {
+    // Baris DSR pasangan ikut dengan channel '-' (nonaktif): halaman butuh namanya untuk aturan toko bersama, tanpa kartu atau angka.
+    DSR: keep(t.DSR, r => kodeNum_(r[dK]) === kode || mitra.indexOf(namaKey_(r[dN])) >= 0).map((r, i) => i === 0 || kodeNum_(r[dK]) === kode ? r : r.map((c, j) => j === col(t.DSR, ['channel']) ? '-' : c)),
+    TARGET: tK < 0 ? keep(t.TARGET, () => false) : keep(t.TARGET, r => kodeNum_(r[tK]) === kode),
+    HASIL_PERHITUNGAN: hK < 0 ? keep(t.HASIL_PERHITUNGAN, () => false) : keep(t.HASIL_PERHITUNGAN, r => kodeNum_(r[hK]) === kode),
+    DMS_EXTRACT: dms,
+    OUTLET_MASTER: oS < 0 ? keep(t.OUTLET_MASTER, () => false) : keep(t.OUTLET_MASTER, r => { const n = namaKey_(r[oS]); return n === nama || mitra.indexOf(n) >= 0; }),
+    NORMS_SKU: nO < 0 ? keep(t.NORMS_SKU, () => false) : keep(t.NORMS_SKU, r => toko[String(r[nO]).trim().replace(/^B/i, '')]),
+    TREND_OUTLET: trO < 0 ? keep(t.TREND_OUTLET, () => false) : keep(t.TREND_OUTLET, r => toko[String(r[trO]).trim()]),
+    NGDMS_ASRT: ngdmsSales_(t.NGDMS_ASRT, kode, nama),
+  });
+  const configOut = Object.assign({}, cfg); delete configOut.kode_akses;
+  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 } };
+}
+/** Report NGDMS apa adanya: baris di atas header (tahun, bulan, distributor) tetap, baris salesman lain dibuang. */
+function ngdmsSales_(aoa, kode, nama) {
+  if (!aoa || !aoa.length) return [];
+  const norm = x => String(x === null || x === undefined ? '' : x).replace(/\s+/g, ' ').trim().toLowerCase();
+  const h = aoa.findIndex(r => r.some(c => norm(c) === 'salesman') && r.some(c => norm(c) === 'e2e target'));
+  if (h < 0) return aoa.slice(0, 1).map(r => r.map(() => ''));
+  const sK = aoa[h].findIndex(c => norm(c) === 'salesman'), sN = aoa[h].findIndex(c => norm(c) === 'salesman name');
+  return aoa.slice(0, h + 1).concat(aoa.slice(h + 1).filter(r => kodeNum_(r[sK]) === kode || (sN >= 0 && namaKey_(r[sN]) === nama)));
 }
 
 /** Baris aktif tab DAFTAR_DT di Sheet pusat. */
@@ -169,6 +242,7 @@ function readRegistry_() {
     sheet_id: String(r[col('sheet_id')] || '').trim(),
     aktif: String(r[col('aktif')]).toUpperCase() !== 'FALSE',
     jabatan: col('jabatan') < 0 ? '' : String(r[col('jabatan')] || '').trim().slice(0, 40),
+    kode_dsr: col('kode_dsr') < 0 ? '' : String(r[col('kode_dsr')] || '').trim(),
   })).filter(r => r.kode_akses && r.aktif)
     // Baris supervisor yang telanjur diisi peran dt tidak boleh menggandakan DT-nya.
     .map(r => r.peran === 'dt' && /^(supervisor|spv)\b/i.test(r.jabatan) ? Object.assign(r, { peran: 'spv' }) : r);
@@ -206,7 +280,9 @@ function validMonth_(t) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(t)); }
 
 /** Siapa yang masuk, untuk keterangan "Masuk sebagai" di halaman. Tidak pernah berisi kode akses atau sheet_id. */
 function masukOf_(me) {
-  return { peran: me.peran, jabatan: me.jabatan || '', dt_kode: me.dt_kode || '', nama_dt: me.nama_dt || '' };
+  const m = { peran: me.peran, jabatan: me.jabatan || '', dt_kode: me.dt_kode || '', nama_dt: me.nama_dt || '' };
+  if (me.peran === 'sales') m.kode_dsr = kodeNum_(me.kode_dsr);
+  return m;
 }
 /** jsonOut untuk balasan setelah kode dikenali: menambah bidang masuk. Balasan bukan objek biasa dibiarkan. */
 function jsonMe_(me, obj) {
@@ -260,8 +336,9 @@ function getPayload_(sheetId) {
     if (name === 'DMS_EXTRACT') { aoa = pickColumns_(aoa, DMS_COLUMNS); const f = dropBadDmsDates_(aoa); aoa = f.aoa; tanggalRusak = f.rusak; }
     tabs[name] = aoa;
   });
+  OPTIONAL_TABS.forEach(name => { tabs[name] = ss.getSheetByName(name) ? readTab_(ss, name, tz) : []; });
   RAW_TABS.forEach(name => { tabs[name] = readTab_(ss, name, tz); });
-  tabs.MASTER_PRODUK = trimProduk_(tabs.MASTER_PRODUK, [tabs.NORMS_SKU, tabs.SKU_FOKUS]);
+  tabs.MASTER_PRODUK = trimProduk_(tabs.MASTER_PRODUK, [tabs.NORMS_SKU, tabs.SKU_FOKUS, tabs.SKU_KPI], skuDipakai_(tabs.DMS_EXTRACT, tabs.TREND_OUTLET));
   tabs.HASIL_PERHITUNGAN = readHasilTab_(ss);
 
   const payload = { config: readConfig_(ss, tz), tabs: tabs, builtAt: new Date().toISOString(), ms: Date.now() - t0, catatan: { tanggalRusak: tanggalRusak } };
@@ -310,7 +387,21 @@ function pickColumns_(aoa, wanted) {
  * MASTER_PRODUK berisi puluhan ribu SKU. Halaman hanya butuh basepack yang
  * dipakai di NORMS_SKU dan SKU_FOKUS, jadi baris lain tidak dikirim.
  */
-function trimProduk_(produk, users) {
+/** Kode SKU di extract (kolom SKUCode) dan di trend per outlet (kolom sku, dipisah koma): BU-nya dibutuhkan halaman Kunjungan. */
+function skuDipakai_(dms, trend) {
+  const used = Object.create(null);
+  const ambil = (t, names, split) => {
+    if (!t || !t.length) return;
+    const h = t[0].map(x => String(x).trim()), i = names.map(n => h.indexOf(n)).find(k => k >= 0);
+    if (i === undefined || i < 0) return;
+    t.slice(1).forEach(r => { String(r[i]).split(split ? ',' : '\u0000').forEach(k => { k = k.trim(); if (k) used[k] = true; }); });
+  };
+  ambil(dms, ['SKUCode', 'SKU Code'], false);
+  ambil(trend, ['sku'], true);
+  return used;
+}
+
+function trimProduk_(produk, users, skuUsed) {
   if (produk.length < 2) return produk;
   const used = Object.create(null);
   users.forEach(t => {
@@ -318,9 +409,9 @@ function trimProduk_(produk, users) {
     const i = t[0].map(h => String(h).trim()).indexOf('LEVEL-9');
     if (i >= 0) t.slice(1).forEach(r => { used[String(r[i]).trim()] = true; });
   });
-  const j = produk[0].map(h => String(h).trim()).indexOf('LEVEL-9');
+  const j = produk[0].map(h => String(h).trim()).indexOf('LEVEL-9'), k = produk[0].map(h => String(h).trim()).indexOf('SKUCode');
   if (j < 0) return produk;
-  return [produk[0]].concat(produk.slice(1).filter(r => used[String(r[j]).trim()]));
+  return [produk[0]].concat(produk.slice(1).filter(r => used[String(r[j]).trim()] || (skuUsed && k >= 0 && skuUsed[String(r[k]).trim()])));
 }
 
 /** Tab CONFIG: kolom key dan value, header di baris 1. */

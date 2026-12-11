@@ -54,6 +54,15 @@ function table(aoa) {
 }
 const at = (r, i) => i < 0 ? '' : r[i];
 
+/** Tanggal invoice -> 'YYYY-MM-DD': '16/09/2026' (dd/MM/yyyy, format DMS), '2026-09-16', atau Date. Tidak dikenal = ''. */
+function isoOf(v) {
+  if (v instanceof Date) return isNaN(v) ? '' : v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  const s = str(v); let m;
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) return m[1] + '-' + m[2] + '-' + m[3];
+  return '';
+}
+
 /** Hari dari tanggal invoice: '16/09/2026', '2026-09-16', atau Date. */
 function dayOf(v) {
   const s = str(v); if (!s) return null;
@@ -165,12 +174,16 @@ function buildModel(payload, now) {
     if (!pjp[suffix].some(x => x.sm === rec.sm)) pjp[suffix].push(rec);
   });
 
+  /* Salinan toko dari Outlet Master saja (sebelum toko dari extract ditambahkan): acuan halaman Kunjungan. */
+  const pjpMaster = {}; Object.keys(pjp).forEach(k => { pjpMaster[k] = pjp[k].map(x => Object.assign({}, x)); });
+
   /* DMS_EXTRACT */
   const tE = table(T.DMS_EXTRACT);
   const cK = tE.col('Salesman', 'DSR Code (Hygiene)'), cBu = tE.col('Sub_division', 'Category'), cG = tE.col('GSV'), cO = tE.col('Outlet', 'Kode Outlet Bersih'), cON = tE.col('Outlet Name', 'OutletName'), cCh = tE.col('SubChannel', 'Sub Channel'), cSku = tE.col('SKUCode', 'SKU Code'), cQty = tE.col('TotalQuantity(PCS)', 'TotalQuantity (PCS)'), cDate = tE.col('INVDate', 'InvDate', 'Tanggal');
   if (tE.rows.length && (cK < 0 || cG < 0)) warn.push('Tab DMS_EXTRACT: kolom Salesman/GSV tidak ditemukan. Header: ' + tE.hdr.slice(0, 12).join(', '));
   const ssAct = {}, ssMid = {}, ssByDay = {}, outlets = {}, ownerByBu = {}, qtyBy = {}, weekMap = {}, unknown = new Set();
   let numericOutlet = 0, lastDay = null;
+  const txAll = [];      // baris faktur per salesman untuk halaman Kunjungan
   const hariBaris = [];   // baris faktur per tanggal, dipakai laporan sore (hanya tanggal data terakhir yang diambil)
   const zero = () => ({ bw: 0, pc: 0, hc: 0, fo: 0 });
   if (cK >= 0 && cG >= 0) tE.rows.forEach(r => {
@@ -191,6 +204,8 @@ function buildModel(payload, now) {
       if (day !== null) hariBaris.push({ day, kode, o: ok, nama: str(at(r, cON)), g, bp: cSku >= 0 ? sku2base[str(r[cSku])] : '', q: cQty >= 0 ? num(r[cQty]) : 0 });
       if (b) { o.bu[b] = (o.bu[b] || 0) + g; (ownerByBu[ok] = ownerByBu[ok] || {})[b] = kode; }
       if (day !== null) (weekMap[ok] = weekMap[ok] || new Set()).add(Math.min(5, Math.ceil(day / 7)));
+      const iso = cDate >= 0 ? isoOf(r[cDate]) : '';
+      if (iso) txAll.push({ dk: kode, o: ok, iso, sku: cSku >= 0 ? str(r[cSku]) : '', bp: cSku >= 0 ? sku2base[str(r[cSku])] || '' : '', g, q: cQty >= 0 ? num(r[cQty]) : 0 });
     }
     if (cSku >= 0 && cQty >= 0 && ok) {
       const bp = sku2base[str(r[cSku])];
@@ -366,6 +381,38 @@ function buildModel(payload, now) {
     return { bulan: bulanList, totalTarget, totalAktual, lengkap };
   }
 
+  /* KUNJUNGAN TOKO (lihat assets/kunjungan-calc.js). Daftar SKU KPI dari tab SKU_KPI; jenis FOKUS tanpa baris di SKU_KPI
+     memakai tab SKU_FOKUS. Trend per outlet dari tab TREND_OUTLET (diisi tool upload). Pasangan salesman berbagi toko dari
+     CONFIG dsr_berbagi_toko, hanya untuk halaman ini: ECO dan insentif tetap memakai Outlet Master apa adanya. */
+  const KC = typeof window !== 'undefined' ? window.MHKunjCalc : null;
+  const kpiRows = [];
+  const tKp = table(T.SKU_KPI), kpJ = tKp.col('jenis'), kpC = tKp.col('channel'), kpB = tKp.col('LEVEL-9', 'basepack'), kpN = tKp.col('nama', 'nama_basepack'), kpS = tKp.col('berlaku_sd', 'berlaku s/d');
+  if (KC) {
+    let kpSalah = 0;
+    tKp.rows.forEach(r => {
+      const j = KC.jenisOf(at(r, kpJ)), ch = str(at(r, kpC)), bp = str(at(r, kpB)); if (!ch && !bp) return;
+      if (!j || !ch || !bp) { kpSalah++; return; }
+      kpiRows.push({ jenis: j, ch, bp, nama: str(at(r, kpN)) || base2name[bp] || bp, sd: isoOf(at(r, kpS)) });
+    });
+    if (kpSalah) warn.push(`${idn.format(kpSalah)} baris SKU_KPI dilewati: jenis, channel, atau LEVEL-9 kosong atau jenis tidak dikenal.`);
+    if (!kpiRows.some(x => x.jenis === 'FOKUS')) tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) kpiRows.push({ jenis: 'FOKUS', ch, bp, nama: base2name[bp] || bp, sd: '' }); });
+  }
+  const trendOut = {}, tTr = table(T.TREND_OUTLET), trO = tTr.col('outlet'), trB = tTr.col('bulan'), trS = tTr.col('sku');
+  tTr.rows.forEach(r => { const o = str(at(r, trO)), b = perKey(at(r, trB)); if (!o || !/^\d{4}-\d{2}$/.test(b)) return; (trendOut[o] = trendOut[o] || {})[b] = str(at(r, trS)).split(',').map(x => x.trim()).filter(Boolean); });
+  const pasangan = KC ? KC.pasanganOf(cfg.dsr_berbagi_toko) : [];
+  // dsrAll, bukan hanya DSR aktif: di akun salesman baris pasangan dikirim server sebagai nonaktif (channel '-').
+  if (KC && pasangan.length) KC.terapkanPasangan(pjpMaster, pasangan, k => { const d = dsrAll.find(x => x.kode === String(k)); return d ? d.nama : ''; });
+  let kunjTanggal = '';
+  txAll.forEach(x => { if (x.iso > kunjTanggal) kunjTanggal = x.iso; });
+  function kunjFor(d) {
+    if (!KC || !kunjTanggal) return null;
+    const cov = buCoverage(d.kode), okBp = bp => !cov.length || !bp || !base2bu[bp] || cov.includes(base2bu[bp]);
+    const toko = [];
+    Object.values(pjpMaster).forEach(list => list.forEach(x => { if (normName(x.sm) === normName(d.nama)) toko.push(x); }));
+    return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
+      skuOk: sku => okBp(sku2base[sku]), bpOk: okBp });
+  }
+
   /* Model per DSR */
   const dsrList = active.map(d => {
     const k = d.kode, t = tgtSs(k), a = ssAct[k] || zero(), m = ssMid[k] || zero(), q = iq[k], as = asrt[k];
@@ -392,6 +439,7 @@ function buildModel(payload, now) {
       lines,
       hari: hariFor(k),
       belum: mine.filter(o => o.omset <= 0).map(o => ({ toko_nama: o.nama, pjp_hari: o.pjp, ch: o.ch })),
+      kunj: kunjFor(d),
       toko: mine,
     };
   });
@@ -404,7 +452,8 @@ function buildModel(payload, now) {
     rules, hkTotal, hkRun, hkLeft: Math.max(0, hkTotal - hkRun),
     dt: { nama: str(cfg.dt_nama), kode: dtKode, ket: str(cfg.dt_ket) },
     periode, bulan: bulanOf(periode), tanggalData: str(cfg.tanggal_data), ngdmsTanggal: str(cfg.ngdms_tanggal_data),
-    lastDay, lastUploadDate, libur: Array.from(libur),
+    sales: payload.sales ? str(payload.sales.kode) : '',
+    lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
     counts: { extract: tE.rows.length, norms: tN.rows.length, fokus: tF.rows.length, outlet: tO.rows.length, produk: tP.rows.length },
     warn, note, dsrList,
@@ -716,7 +765,7 @@ if (typeof module !== 'undefined') {
   function renderView() {
     const all = PUSAT && VIEW === 'all';
     $('dsrSec').hidden = all;
-    $('saveHasilBtn').hidden = all;
+    $('saveHasilBtn').hidden = all || !!(MODEL && MODEL.sales);   // akun salesman tidak menulis ke Sheet (server juga menolak)
     $('saveHasilMsg').hidden = true; $('saveHasilMsg').textContent = '';
     $('ovTitleTxt').textContent = all ? 'Per DT' : 'Semua DSR';
     if (all) {
@@ -969,13 +1018,17 @@ if (typeof module !== 'undefined') {
       document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
     $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
-    renderJasper(); renderLap();
+    renderJasper(); renderLap(); renderKunj();
   }
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
   /* #sim / #fruit dari halaman lain membuka bagian itu */
   { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }
 
-  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); }
+  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); }
+  function renderKunj() {
+    if (!CURTAB || CURTAB.id !== 'tab-kunj' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHKunj) return;
+    window.MHKunj.render($('p-kunj'), { M, model: MODEL, d: () => MODEL.dsrList[CUR] });
+  }
   function renderLap() {
     if (!CURTAB || CURTAB.id !== 'tab-lap' || !MODEL || (PUSAT && VIEW === 'all')) return;
     let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }

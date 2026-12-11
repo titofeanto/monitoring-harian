@@ -14,7 +14,8 @@ const STORES = [
 ];
 const REG = [['kode_akses', 'peran', 'dt_kode', 'nama_dt', 'sheet_id', 'aktif', 'jabatan'],
   ['kP', 'pusat', '', '', '', true, ''], ['kT', 'dt', '15241000', 'ADITAMA', 'sA', true, ''], ['kTS', 'spv', '15241000', 'ADITAMA', 'sA', true, 'Supervisor'],
-  ['kS', 'dt', '77700000', 'SWIKIE', 'sB', true, ''], ['kSS', 'dt', '77700000', 'SWIKIE', 'sB', true, 'Supervisor']];
+  ['kS', 'dt', '77700000', 'SWIKIE', 'sB', true, ''], ['kSS', 'dt', '77700000', 'SWIKIE', 'sB', true, 'Supervisor'],
+  ['kSal', 'sales', '15241000', 'ADITAMA', 'sA', true, '']];
 
 function setup({ storeCode = 200, now = '2026-12-02T09:00:00' } = {}) {
   const tabs = { DAFTAR_DT: REG.map(r => [...r]) };
@@ -58,6 +59,7 @@ test('toko hanya dari daftar SBA yang cocok dengan DT akun', () => {
 test('kode salah dan DT lain ditolak', () => {
   const c = setup();
   assert.equal(get(c, { view: 'foto', code: 'nope' }).error, 'invalid_code');
+  assert.equal(get(c, { view: 'foto', code: 'kSal' }).error, 'invalid_code', 'akun salesman tidak membuka Foto Toko');
   assert.equal(get(c, { view: 'foto', code: 'kT', dt: '77700000' }).error, 'forbidden');
   assert.equal(up(c, { toko: 'S1' }).error, 'bad_toko');
   assert.equal(up(c, { toko: 'X1' }).error, 'bad_toko');

@@ -73,13 +73,20 @@ const SPECS = [
     key: 'OUTLET_MASTER', label: 'Outlet Master', group: 'ref', kind: 'ref', mode: 'replace', accept: '.xlsx,.csv',
     desc: 'Export Outlet Master DMS.',
     replaceWarn: 'Mengganti total isi OUTLET_MASTER.',
-    required: [['Outlet Code'], ['Outlet Name'], ['Salesman'], ['PJP Day'], ['Outlet Type Desc']],
+    required: [['Outlet Code'], ['Outlet Name'], ['Salesman'], ['PJP Day'], ['Outlet Type Desc'], ['Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc', 'Outlet sub-Type Desc']],
     textCols: [['Outlet Code']], longCodeCols: [['Outlet Code']],
   },
   {
     key: 'SKU_FOKUS', label: 'SKU Fokus', group: 'ref', kind: 'ref', mode: 'replace', accept: '.xlsx,.csv',
     desc: 'SKU Fokus per channel.', replaceWarn: 'Mengganti total isi SKU_FOKUS.',
     required: [['channel'], ['LEVEL-9']], textCols: [['LEVEL-9']],
+  },
+  {
+    // Halaman Kunjungan Toko. Jenis ditulis seragam (COTC, NPD, MM, BANDED, FOKUS) lewat adaptSkuKpi_, jadi upsert per jenis:
+    // file yang hanya berisi SKU Fokus tidak menghapus COTC, NPD, Market Maker, dan Banded.
+    key: 'SKU_KPI', label: 'Daftar SKU KPI', group: 'ref', kind: 'ref', mode: 'upsert', accept: '.xlsx,.csv',
+    desc: 'COTC, NPD, Market Maker, Banded, dan SKU Fokus per channel (Outlet Type) atau sub-type toko. Kolom jenis, channel, LEVEL-9; nama dan berlaku_sd boleh kosong. Hanya jenis yang ada di file yang diganti, jenis lain tetap. Baris sub-type mengalahkan baris type untuk jenis yang sama.',
+    required: [['jenis'], ['channel'], ['LEVEL-9', 'Basepack']], upsertCol: ['jenis'], textCols: [['LEVEL-9', 'Basepack']],
   },
   {
     key: 'DSR', label: 'Daftar DSR', group: 'ref', kind: 'ref', mode: 'replace', accept: '.xlsx,.csv',
@@ -472,6 +479,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     rows = rows.filter(row => row.some(c => c !== '' && c !== null && c !== undefined));
     let catatanNorms = [];
     if (key === 'NORMS_SKU') { rows = adaptNorms_(rows, r.dt_kode); catatanNorms = rows.catatan || []; }
+    if (key === 'SKU_KPI') rows = adaptSkuKpi_(rows);
     if (spec.mode !== 'raw') {
       const mism = distMismatch_(rows, spec, r.dt_kode);
       if (mism) throw new Error(mism);
@@ -1525,6 +1533,67 @@ function readTextTab_(ss, name, header) {
   const sh = ss.getSheetByName(name);
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, header.length).getValues().filter(r => r.some(c => c !== ''));
+}
+
+/** Jenis SKU KPI ke bentuk baku. Sama dengan jenisOf di assets/kunjungan-calc.js. Tidak dikenal = ''. */
+function jenisKpi_(v) {
+  const t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase().replace(/^SKU\s+/, '');
+  if (t === 'COTC' || t === 'NPD') return t;
+  if (t === 'MM' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
+  if (t === 'BANDED' || t === 'BANDED PACK') return 'BANDED';
+  if (t === 'FOKUS' || t === 'FOCUS') return 'FOKUS';
+  return '';
+}
+/** rows = header + data (header di baris 1). Jenis dibakukan; baris tanpa jenis, channel, atau LEVEL-9 dibuang; jenis tak dikenal menggagalkan upload. */
+function adaptSkuKpi_(rows) {
+  const h = rows[0].map(c => String(c).trim()), j = colIdx_(h, ['jenis']), c = colIdx_(h, ['channel']), b = colIdx_(h, ['LEVEL-9', 'Basepack']);
+  const salah = {}, out = [rows[0]];
+  rows.slice(1).forEach(r => {
+    const ch = String(r[c] === null || r[c] === undefined ? '' : r[c]).trim(), bp = String(r[b] === null || r[b] === undefined ? '' : r[b]).trim();
+    if (!ch || !bp) return;
+    const k = jenisKpi_(r[j]);
+    if (!k) { salah[String(r[j] || '(kosong)').trim() || '(kosong)'] = 1; return; }
+    const x = r.slice(); x[j] = k; x[c] = ch; x[b] = bp; out.push(x);
+  });
+  const s = Object.keys(salah);
+  if (s.length) throw new Error('Kolom jenis tidak dikenal: ' + s.slice(0, 5).join(', ') + '. Pakai COTC, NPD, Market Maker, Banded, atau SKU Fokus. Upload dibatalkan, data tidak diubah.');
+  return out;
+}
+
+// ====================== TREND PER OUTLET (halaman Kunjungan Toko) ======================
+// Dari file Trend Sales yang sama dengan JUAL_SKU, ditulis ke tab TREND_OUTLET di Sheet tiap DT: outlet | bulan | sku
+// (kode SKU dengan nilai bersih > 0, dipisah koma). Bulan di file mengganti bulan yang sama; disimpan 13 bulan terakhir
+// (cukup untuk bulan yang sama tahun lalu).
+const TREND_OUTLET_TAB = 'TREND_OUTLET', TREND_OUTLET_HEADER = ['outlet', 'bulan', 'sku'], TREND_OUTLET_BULAN = 13;
+/** Pure. lama/baru = [[outlet, 'YYYY-MM', 'sku,sku']]. Bulan yang ada di baru mengganti bulan itu di lama; hasil urut bulan lalu outlet, maksimal 13 bulan terakhir. */
+function trendOutletGabung_(lama, baru) {
+  const ym = v => v instanceof Date ? v.getFullYear() + '-' + pad2_(v.getMonth() + 1) : String(v).trim().slice(0, 7);
+  const ganti = {}; baru.forEach(r => { ganti[ym(r[1])] = true; });
+  const all = lama.filter(r => !ganti[ym(r[1])]).map(r => [String(r[0]).trim(), ym(r[1]), String(r[2])]).concat(baru.map(r => [String(r[0]).trim(), ym(r[1]), String(r[2])]))
+    .filter(r => r[0] && /^\d{4}-\d{2}$/.test(r[1]) && r[2]);
+  const bulan = Object.keys(all.reduce((o, r) => { o[r[1]] = 1; return o; }, {})).sort();
+  const simpan = {}; bulan.slice(-TREND_OUTLET_BULAN).forEach(b => { simpan[b] = true; });
+  return all.filter(r => simpan[r[1]]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+}
+/** rows = [[dt_kode, outlet, 'YYYY-MM', 'sku,sku']] dari halaman upload (file Trend Sales). Ditulis per DT terdaftar. */
+function saveJualOutlet(rows) {
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Tidak ada baris trend per outlet.');
+  const reg = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const hasil = {};
+    reg.forEach(x => {
+      const mine = rows.filter(r => String(r[0]) === String(x.dt_kode)).map(r => [r[1], r[2], r[3]]);
+      if (!mine.length) return;
+      const ss = SpreadsheetApp.openById(x.sheet_id);
+      const gab = trendOutletGabung_(readTextTab_(ss, TREND_OUTLET_TAB, TREND_OUTLET_HEADER), mine);
+      writeTextTab_(ss, TREND_OUTLET_TAB, TREND_OUTLET_HEADER, gab);
+      clearWebCache_(x.dt_kode);
+      hasil[x.nama_dt || x.dt_kode] = mine.length;
+    });
+    return { ok: true, dts: hasil };
+  } finally { lock.releaseLock(); }
 }
 
 /** rows: [{sku, barcode, brand, nama, kemasan, isi, mulai, h_new, h_old, s_new, s_old}] */

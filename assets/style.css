@@ -2196,3 +2196,10 @@ td>.tt-lnk{margin:-12px 0}
 .tt-del{color:var(--minus)}
 .tt-bukti{display:block;width:100%;max-height:70dvh;object-fit:contain;border-radius:var(--r-s)}
 .tt-toko main{max-width:900px}
+
+/* Kunjungan Toko (assets/kunjungan.js): kalimat tindakan di bawah nama toko, rincian SKU KPI yang belum masuk. */
+.kj-act{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.kj-d{margin-top:10px}
+.kj-j{margin:10px 0 4px;font-size:13px}
+.kj-j b{font-weight:600;margin-right:4px}
+.kj-l{margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--ink-2)}

@@ -90,6 +90,7 @@ function readReg_() {
 /** Sama dengan server utama: selain pusat selalu dibatasi ke DT-nya; spv ditandai spv. */
 function findMe_(reg, code) {
   const r = reg.find(x => x.kode_akses === code);
+  if (r && (r.peran === 'sales' || r.peran === 'salesman')) return null;   // akun salesman hanya untuk Monitoring Harian (server utama)
   if (!r || r.peran === 'pusat') return r;
   const spv = r.peran === 'spv';
   return Object.assign({}, r, { peran: 'dt', spv: spv, jabatan: r.jabatan || (spv ? 'Supervisor' : '') });

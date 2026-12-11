@@ -1,0 +1,149 @@
+/* Hitungan Kunjungan Toko. Murni, tanpa DOM: dipakai assets/app.js (halaman Kunjungan) dan tests/kunjungan-calc.test.mjs.
+   Aturan (disepakati pemilik 11 Des 2026):
+   - Belanja dihitung per minggu ISO, sama dengan Weekly FOP: satu minggu terhitung bila nilai bersih minggu itu > 0. Target 3 minggu sebulan.
+   - "Belum belanja minggu ini" = minggu ISO tanggal data terakhir belum ada belanja dari salesman ini.
+   - Assortment toko = jumlah SKU berbeda dengan qty bersih > 0 di bulan itu. Bulan ini dari extract, bulan lalu dari trend per outlet.
+   - Daftar SKU KPI per jenis: baris yang channel-nya sama dengan sub-type toko dipakai; kalau tidak ada baris sub-type
+     untuk jenis itu, baris yang channel-nya sama dengan type toko berlaku untuk semua sub-type.
+   - Dua salesman yang berbagi toko (CONFIG dsr_berbagi_toko, mis. "21-22"): toko salah satunya juga milik yang lain,
+     hari kunjungannya digeser 3 hari (Senin dengan Kamis). */
+(function () {
+  const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const JENIS = [['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
+  const JENIS_LBL = Object.fromEntries(JENIS);
+  const up = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
+
+  /** Jenis dari teks bebas file: "Market Maker", "MM", "sku fokus", "Banded" ... ; tidak dikenal = ''. */
+  function jenisOf(v) {
+    const t = up(v).replace(/^SKU\s+/, '');
+    if (t === 'COTC') return 'COTC';
+    if (t === 'NPD') return 'NPD';
+    if (t === 'MM' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
+    if (t === 'BANDED' || t === 'BANDED PACK') return 'BANDED';
+    if (t === 'FOKUS' || t === 'FOCUS') return 'FOKUS';
+    return '';
+  }
+
+  /** Minggu ISO dari 'YYYY-MM-DD'. */
+  function isoWeek(iso) {
+    const [y, m, d] = iso.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, d)), dow = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - dow);
+    const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return Math.ceil(((t - y0) / 864e5 + 1) / 7);
+  }
+  /** Minggu ISO yang menyentuh bulan 'YYYY-MM', berurutan, dengan jumlah hari kerja (bukan Minggu) di dalam bulan. */
+  function weeksOfMonth(ym) {
+    const y = +ym.slice(0, 4), m = +ym.slice(5, 7), last = new Date(Date.UTC(y, m, 0)).getUTCDate(), res = [], idx = {};
+    for (let d = 1; d <= last; d++) {
+      const iso = ym + '-' + String(d).padStart(2, '0'), w = isoWeek(iso);
+      if (!(w in idx)) { idx[w] = res.length; res.push({ w, from: iso, to: iso, kerja: 0 }); }
+      const e = res[idx[w]]; e.to = iso; if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== 0) e.kerja++;
+    }
+    return res;
+  }
+  /** 'YYYY-MM' digeser n bulan. */
+  function geserBulan(ym, n) { const i = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + n; return Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'); }
+  /** Hari kunjungan digeser n hari kerja (Senin-Sabtu). Bukan nama hari = apa adanya. */
+  function geserHari(h, n) { const i = HARI.indexOf(String(h || '').trim()); return i < 0 ? h : HARI[(i + n + 6 * 4) % 6]; }
+
+  /** "21-22", "21:22, 31-32" -> [['21','22'], ...]. */
+  function pasanganOf(v) {
+    return String(v || '').split(/[,;]/).map(s => s.split(/[-:/]/).map(x => { const n = parseInt(x, 10); return isFinite(n) ? String(n) : ''; }))
+      .filter(p => p.length === 2 && p[0] && p[1] && p[0] !== p[1]);
+  }
+
+  /**
+   * Tambah toko bersama. pjp = { kodeToko: [{sm, pjp, ...}] }, pasangan = [['21','22']], namaOf = kode -> nama salesman.
+   * Toko milik A tanpa B mendapat B dengan hari +3, dan sebaliknya. Mengubah pjp di tempat; balikan jumlah yang ditambah.
+   */
+  function terapkanPasangan(pjp, pasangan, namaOf) {
+    let n = 0;
+    pasangan.forEach(([a, b]) => {
+      const na = up(namaOf(a)), nb = up(namaOf(b)); if (!na || !nb) return;
+      Object.keys(pjp).forEach(k => {
+        const own = pjp[k], ra = own.find(x => up(x.sm) === na), rb = own.find(x => up(x.sm) === nb);
+        if (ra && !rb) { ra.bersama = true; own.push(Object.assign({}, ra, { sm: namaOf(b), pjp: geserHari(ra.pjp, 3) })); n++; }
+        else if (rb && !ra) { rb.bersama = true; own.push(Object.assign({}, rb, { sm: namaOf(a), pjp: geserHari(rb.pjp, 3) })); n++; }
+        else if (ra && rb) { ra.bersama = true; rb.bersama = true; }
+      });
+    });
+    return n;
+  }
+
+  /**
+   * Daftar SKU KPI yang berlaku untuk satu toko. rows = [{jenis, ch, bp, nama, sd}] (sd = 'YYYY-MM-DD' atau '').
+   * Baris dengan sd lebih awal dari tanggal dilewati. Hasil { JENIS: [{bp, nama}] }.
+   */
+  function daftarUntuk(rows, toko, tanggal) {
+    const t = up(toko.ch), s = up(toko.sub), out = {};
+    JENIS.forEach(([j]) => {
+      const aktif = rows.filter(r => r.jenis === j && (!r.sd || !tanggal || r.sd >= tanggal));
+      const sub = s ? aktif.filter(r => up(r.ch) === s) : [];
+      const pakai = sub.length ? sub : aktif.filter(r => up(r.ch) === t);
+      const seen = {};
+      out[j] = pakai.filter(r => !seen[r.bp] && (seen[r.bp] = true)).map(r => ({ bp: r.bp, nama: r.nama || r.bp }));
+    });
+    return out;
+  }
+
+  /**
+   * Hitung per toko untuk satu salesman.
+   * o.toko   = [{kode, nama, pjp, ch, sub, bersama}]  toko kewajiban salesman ini
+   * o.tx     = [{o, iso, sku, bp, g, q}]               baris extract salesman ini (bulan data)
+   * o.kpi    = [{jenis, ch, bp, nama, sd}]
+   * o.trend  = { kodeToko: { 'YYYY-MM': ['sku', ...] } }  bulan-bulan tertutup
+   * o.skuOk  = sku -> bool (kategori milik salesman ini; dipakai untuk trend toko bersama)
+   * o.bpOk   = bp -> bool
+   * o.tanggal = 'YYYY-MM-DD' tanggal data terakhir; o.target = minggu belanja per bulan (bawaan 3)
+   */
+  function hitung(o) {
+    const tanggal = o.tanggal, ym = tanggal.slice(0, 7), target = o.target || 3;
+    const weeks = weeksOfMonth(ym), wNow = isoWeek(tanggal), pos = weeks.findIndex(x => x.w === wNow);
+    const skuOk = o.skuOk || (() => true), bpOk = o.bpOk || (() => true);
+    const per = {};
+    (o.tx || []).forEach(x => {
+      if (!x.o || !x.iso || x.iso.slice(0, 7) !== ym) return;
+      const p = per[x.o] = per[x.o] || { wk: {}, sku: {}, bp: {}, last: '' };
+      const w = isoWeek(x.iso); p.wk[w] = (p.wk[w] || 0) + (+x.g || 0);
+      if (x.sku) p.sku[x.sku] = (p.sku[x.sku] || 0) + (+x.q || 0);
+      if (x.bp) p.bp[x.bp] = (p.bp[x.bp] || 0) + (+x.q || 0);
+      if ((+x.g || 0) > 0 && x.iso > p.last) p.last = x.iso;
+    });
+    const bln3 = [geserBulan(ym, -1), geserBulan(ym, -2), geserBulan(ym, -3)], ly = geserBulan(ym, -12);
+    const hitTrend = (kode, b) => { const l = ((o.trend || {})[kode] || {})[b]; return l ? l.filter(skuOk).length : null; };
+    return (o.toko || []).map(t => {
+      const p = per[t.kode] || { wk: {}, sku: {}, bp: {}, last: '' };
+      const beli = weeks.filter(x => p.wk[x.w] > 0).map(x => x.w);
+      let sisa = 0; for (let i = Math.max(pos, 0); i < weeks.length; i++) if (weeks[i].kerja && !(weeks[i].w in p.wk && p.wk[weeks[i].w] > 0)) sisa++;
+      const n = beli.length, kurang = Math.max(0, target - n);
+      const status = n >= target ? 'aman' : sisa < kurang ? 'gagal' : sisa === kurang ? 'kritis' : 'kejar';
+      const asNow = Object.keys(p.sku).filter(k => p.sku[k] > 0).length;
+      const h3 = bln3.map(b => hitTrend(t.kode, b)).filter(v => v !== null);
+      const avg3 = h3.length ? h3.reduce((s, v) => s + v, 0) / h3.length : null, asLy = hitTrend(t.kode, ly);
+      const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {};
+      JENIS.forEach(([j]) => {
+        const l = daftar[j].filter(x => bpOk(x.bp));
+        kpi[j] = { total: l.length, ada: l.filter(x => (p.bp[x.bp] || 0) > 0), kurang: l.filter(x => !((p.bp[x.bp] || 0) > 0)) };
+      });
+      return {
+        kode: t.kode, nama: t.nama || t.kode, pjp: t.pjp || '', ch: t.ch || '', sub: t.sub || '', bersama: !!t.bersama,
+        minggu: n, target, mingguIni: beli.indexOf(wNow) >= 0, sisa, status, terakhir: p.last,
+        asrt: { now: asNow, avg3, n3: h3.length, ly: asLy, naik3: avg3 === null ? null : asNow > avg3, naikLy: asLy === null ? null : asNow > asLy },
+        kpi,
+      };
+    });
+  }
+
+  const URUT = { gagal: 0, kritis: 1, kejar: 2, aman: 3 };
+  /** Toko yang perlu dihubungi minggu ini: belum belanja minggu ini, paling berisiko gagal target dulu, lalu yang paling lama tidak belanja. */
+  function perluDihubungi(list) {
+    return list.filter(x => !x.mingguIni).sort((a, b) => URUT[a.status] - URUT[b.status] || (a.terakhir || '').localeCompare(b.terakhir || '') || a.nama.localeCompare(b.nama));
+  }
+  function ringkas(list) {
+    const r = { toko: list.length, mingguIni: 0, aman: 0, kritis: 0, gagal: 0, kejar: 0, belumBulanIni: 0 };
+    list.forEach(x => { if (x.mingguIni) r.mingguIni++; r[x.status]++; if (!x.minggu) r.belumBulanIni++; });
+    return r;
+  }
+
+  window.MHKunjCalc = { HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas };
+})();
