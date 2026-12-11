@@ -47,3 +47,12 @@ test('adaptNorms_: DT Key dengan spasi dikenali; DT Key kosong semua tidak memfi
   const tanpa = baru.slice(1).map((r, i) => i === 1 ? r.slice(0, 3).concat(['TANPA KODE'], r.slice(4)) : r);
   const a = ctx.adaptNorms_(tanpa, '111'); assert.match(a.catatan[0], /1 baris Basepack tanpa tanda/);
 });
+
+test('writeTab_: validasi data lama di tab dihapus supaya kolom yang bergeser tidak ditolak Sheets', () => {
+  const calls = [];
+  const rng = () => ({ setNumberFormat() { return this; }, setValues() { return this; }, clearDataValidations() { calls.push('validasi'); return this; } });
+  const sh = { clearContents() { calls.push('isi'); }, getMaxRows: () => 1000, getMaxColumns: () => 20, getLastRow: () => 1000, getLastColumn: () => 20, insertRowsAfter() {}, insertColumnsAfter() {}, getRange: rng };
+  const ss = { getSheetByName: () => sh, insertSheet: () => sh };
+  ctx.writeTab_(ss, spec, [['DT Key', 'OutletCode', 'Outlet Name', 'LEVEL-9', 'Category', 'SUB DIVISION2', 'PACKTYPE', 'Target SOQ (in pcs)'], ['1-X', 'B1', 'TOKO', 'AB12', 'H', 'B', 'Everbilled', 5]], false);
+  assert.ok(calls.includes('validasi'), calls.join(','));
+});

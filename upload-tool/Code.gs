@@ -771,6 +771,9 @@ function writeTab_(ss, spec, rows, isCsv) {
   const h = findHeader_(all, spec);
   const hdrIdx = h.ok ? h.rowIdx : 0;
   sh.clearContents();
+  /* Aturan validasi lama (misalnya daftar pilihan di kolom C dari susunan kolom lama) tetap menempel setelah clearContents
+     dan membuat Sheets menolak isi baru ("violates the data validation rules"). Tab ini hanya data mentah, jadi dibersihkan. */
+  try { sh.getRange(1, 1, Math.max(sh.getMaxRows(), all.length), Math.max(sh.getMaxColumns(), w)).clearDataValidations(); } catch (e) { /* tanpa validasi tidak ada yang perlu dibersihkan */ }
   ensureGrid_(sh, all.length, w);
   sh.getRange(1, 1, all.length, w).setNumberFormat('General');
   textColIndexes_(spec, all[hdrIdx], isCsv).forEach(ci => sh.getRange(1, ci + 1, all.length, 1).setNumberFormat('@'));
