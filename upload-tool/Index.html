@@ -260,22 +260,25 @@
     var ws = wb.Sheets['Sheet1'] || wb.Sheets[wb.SheetNames[0]];
     var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
     var h = -1;
-    for (var i = 0; i < Math.min(rows.length, 10); i++) if (xstr(rows[i][0]).toUpperCase() === 'DT CODE NAME') { h = i; break; }
-    if (h < 0) throw new Error('Header "DT CODE NAME" tidak ditemukan. Ini bukan file Trend Sales.');
-    var hd = rows[h].map(function (v) { return xstr(v).toUpperCase(); });
-    var cDt = hd.indexOf('DT CODE NAME'), cBan = hd.indexOf('STORE BANNER'), cOut = hd.indexOf('OUTLET CODE & NAME'), cSub = hd.indexOf('SUBCHANNEL MAPP'),
+    /* Nama kolom DT berubah-ubah antar tarikan ('DT Code Name', 'DT Code&Name Mapping v2'); baris header bisa di bawah baris filter. */
+    var isDt = function (v) { return /^DT CODE\s*&?\s*NAME/.test(xstr(v).toUpperCase().trim()); };
+    for (var i = 0; i < Math.min(rows.length, 10); i++) if (isDt(rows[i][0])) { h = i; break; }
+    if (h < 0) throw new Error('Header kolom DT (DT Code Name) tidak ditemukan di 10 baris pertama. Ini bukan file Trend Sales.');
+    var hd = rows[h].map(function (v) { return xstr(v).toUpperCase().trim(); });
+    var cDt = 0, cBan = hd.indexOf('STORE BANNER'), cOut = hd.indexOf('OUTLET CODE & NAME'), cSub = hd.indexOf('SUBCHANNEL MAPP'),
         cSku = hd.indexOf('PARENT SKU CODE & NAME'), cY = hd.indexOf('YEAR'), cM = hd.indexOf('MONTH'), cV = hd.indexOf('SUM OF GSV');
     if ([cDt, cOut, cSub, cSku, cY, cM, cV].some(function (x) { return x < 0; })) throw new Error('Kolom compile berubah (DT CODE NAME, Outlet, Subchannel, Parent SKU, Year, Month, Sum of GSV).');
     var map = {};
     if (wb.Sheets['Sheet2']) aoa(wb, 'Sheet2').slice(1).forEach(function (r) { if (r[0] && r[2]) map[xstr(r[2]).toUpperCase()] = xstr(r[0]).toUpperCase(); });
-    if (!Object.keys(map).length) throw new Error('Sheet2 (flagging GT/LMT per subchannel) tidak ada atau kosong.');
+    /* Tarikan baru tanpa Sheet2: Local SPM/Minis/Minimarket/Supermarket = LMT, sisanya GT. */
+    var petaBawaan = !Object.keys(map).length;
     var minI = 1e9, maxI = -1, agg = {}, unk = {};
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], dt = xstr(r[cDt]).split(' - ')[0].trim(), y = xnum(r[cY]), m = xnum(r[cM]), v = xnum(r[cV]);
       if (!dt || !y || !m || !v) continue;
       var sku = xstr(r[cSku]).split(' - ')[0].trim(); if (!/^\d+$/.test(sku)) continue;
       var ban = cBan >= 0 ? xstr(r[cBan]).toUpperCase() : '', out = xstr(r[cOut]).toUpperCase(), sub = xstr(r[cSub]).toUpperCase();
-      var b = ban === 'ALFAMART' ? 'SAT' : (out.indexOf('DC IDM') >= 0 || ban === 'INDOMARET') ? 'IDM' : (map[sub] || 'LAIN');
+      var b = ban === 'ALFAMART' ? 'SAT' : (out.indexOf('DC IDM') >= 0 || ban === 'INDOMARET') ? 'IDM' : (map[sub] || (petaBawaan ? (/SPM|MINIS|MINIMARKET|SUPERMARKET|HYPER/.test(sub) ? 'LMT' : 'GT') : 'LAIN'));
       if (b === 'LAIN') unk[sub] = 1;
       var idx = y * 12 + m - 1; if (idx < minI) minI = idx; if (idx > maxI) maxI = idx;
       var k = dt + '|' + sku + '|' + b; (agg[k] = agg[k] || {})[idx] = (agg[k][idx] || 0) + v;
@@ -287,7 +290,7 @@
       for (var q = 0; q < n; q++) vals.push(Math.round((a[minI + q] || 0) / 1000));
       return [p[0], p[1], p[2], mulai, vals.join(',')];
     });
-    return { rows: out2, mulai: mulai, bulan: n, lain: Object.keys(unk), ring: ringkasJual(out2) };
+    return { rows: out2, mulai: mulai, bulan: n, lain: Object.keys(unk), petaBawaan: petaBawaan, ring: ringkasJual(out2) };
   }
   /* {kode DT: {'YYYY-MM': total ribuan}} dari baris [dt, sku, bkt, mulai, 'v1,v2,..'] */
   function ringkasJual(rows) {
@@ -310,6 +313,7 @@
     var yms = Object.keys(all).sort();
     if (!yms.length) throw new Error('Tidak ada DT di file yang terdaftar di Monitoring Daily.');
     var ganti = [], baru = [];
+    if (p.petaBawaan) cek.push('File tidak punya Sheet2 (tanda GT/LMT). Subchannel Local SPM dan Minis dihitung LMT, sisanya GT.');
     baris.push('File memuat ' + yms.length + ' bulan, ' + blnId(yms[0]) + ' sampai ' + blnId(yms[yms.length - 1]) + '. File compile hanya berisi bulan, tanpa tanggal.');
     yms.forEach(function (ym) {
       var seg = [], adaLama = false;
