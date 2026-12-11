@@ -38,6 +38,8 @@ function doGet(e) {
     if (p.view === 'tugas') return jsonOut_(respondTugas_(p.t));   // link tugas: tanpa kode akses, hanya token
     if (p.view === 'tugasimg') return jsonOut_(respondTugasImg_(p.t, String(p.jenis || '')));
     if (p.view === 'tttoko') return jsonOut_(respondTTToko_(p.t));   // link toko Trading Term: tanpa kode akses, hanya token
+    if (p.view === 'potoko') return jsonOut_(respondPoToko_(p.t));   // link pembeli PO toko modern: tanpa kode akses, hanya token
+    if (p.view === 'potm') return jsonOut_(respondPoTm_(code, p.dt));
     if (p.view === 'tt') return jsonOut_(respondTT_(code));
     if (p.view === 'ttbukti') return jsonOut_(respondTTBukti_(code, p.id));
     if (!code) return jsonOut_({ error: 'missing_code' });
@@ -68,6 +70,14 @@ function doPost(e) {
     if (body.action === 'simpanKlaimTT') return jsonOut_(simpanKlaimTT_(body));
     if (body.action === 'simpanBayarTT') return jsonOut_(simpanBayarTT_(body));
     if (body.action === 'linkTT') return jsonOut_(linkTT_(body));
+    if (body.action === 'potokoUnggah') return jsonOut_(poTokoUnggah_(body));
+    if (body.action === 'potokoPilih') return jsonOut_(poTokoPilih_(body));
+    if (body.action === 'potokoBatal') return jsonOut_(poTokoBatal_(body));
+    if (body.action === 'potmKonfirmasi') return jsonOut_(potmKonfirmasi_(body));
+    if (body.action === 'potmKirim') return jsonOut_(potmKirim_(body));
+    if (body.action === 'potmBatal') return jsonOut_(potmBatal_(body));
+    if (body.action === 'potmPembeli') return jsonOut_(potmPembeli_(body));
+    if (body.action === 'potmLink') return jsonOut_(potmLink_(body));
     return jsonOut_({ error: 'unknown_action' });
   } catch (err) { return jsonOut_({ error: 'server_error', message: String(err) }); }
 }

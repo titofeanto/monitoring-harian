@@ -30,7 +30,7 @@
     { t: 'Great Sales', p: 'gs', file: 'great-sales.html', items: [['skor', 'Skor', 'gauge'], ['fop', 'Weekly FOP', 'cal'], ['banded', 'Banded', 'box'], ['asrt', 'Assortment', 'layers'], ['ps', 'Perfect Store', 'store'], ['toko', 'Toko', 'pin']] },
     { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['lap', 'Laporan', 'list'], ['sim', 'Simulator', 'sim'], ['fruit', 'Low Hanging Fruit', 'target'], ['kunj', 'Kunjungan Toko', 'pin']] },
     { t: 'IDM', items: [['poidm', 'PO Monitoring', 'box', 'po-idm.html'], ['idmstok', 'Stock SKU Aktif', 'layers', 'idm-stok.html'], ['idmbk', 'Barkos', 'target', 'idm-barkos.html']] },   // terlihat untuk semua akun; halaman menolak DT yang belum berhak
-    { t: 'Alat', items: [['stok', 'Cek Stok', 'box', 'cek-stok.html'], ['hadir', 'Kehadiran', 'user', 'kehadiran.html'], ['foto', 'Foto Toko', 'store', 'foto.html'], ['p6', 'Penilaian 6P', 'target', 'penilaian.html']] },
+    { t: 'Alat', items: [['stok', 'Cek Stok', 'box', 'cek-stok.html'], ['hadir', 'Kehadiran', 'user', 'kehadiran.html'], ['potm', 'PO Toko Modern', 'box', 'po-tm.html'], ['foto', 'Foto Toko', 'store', 'foto.html'], ['p6', 'Penilaian 6P', 'target', 'penilaian.html']] },
   ];
   const ico = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const item = (g, it) => {

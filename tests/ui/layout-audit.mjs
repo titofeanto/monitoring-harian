@@ -45,6 +45,10 @@ export const PAGES = [
   { id: 'tt-bayar', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]|[data-tab="bayar"]|#ttAddBayar') },
   { id: 'tt-upload', url: '/tt.html?fx=dummy-tt&click=' + encodeURIComponent('[data-g="G1"]|[data-tab="upload"]|[data-up="klaim"]') },
   { id: 'tt-toko', url: '/tt-toko.html?fx=dummy-tt-toko&t=' + 'a'.repeat(64) },
+  { id: 'po-toko', url: '/po-toko.html?fx=dummy-potoko&t=' + 'a'.repeat(64) },
+  { id: 'po-toko-po', url: '/po-toko.html?fx=dummy-potoko&t=' + 'a'.repeat(64) + '&click=' + encodeURIComponent('[data-tab="po"]') },
+  { id: 'po-tm', url: '/po-tm.html?fx=dummy-potm' },
+  { id: 'po-tm-semua', url: '/po-tm.html?fx=dummy-potm&click=' + encodeURIComponent('#pmSeg [data-f="semua"]') },
 ];
 
 export async function auditOne(port, page, w, h, theme) {
