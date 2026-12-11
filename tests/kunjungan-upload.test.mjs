@@ -43,6 +43,20 @@ test('parseTrend (Index.html): trend per outlet memakai kode outlet utuh, SKU de
   const p = f({ Sheets: { Sheet1: {} }, SheetNames: ['Sheet1'] });
   assert.deepEqual(plain(p.outRows).sort(), [['90000001', '2001', '2025-12', '62678441'], ['90000001', '900000000000000001', '2026-09', '62678441']]);
   assert.deepEqual(plain(p.subs.map(s => s.sub)), ['LOCAL MINIS BIG']);
+  assert.deepEqual(plain(p.katRows).sort(), [['90000001', '2001', '2025-12', '62678441', 1000, 'ALFA X', 'MINIMARKET'], ['90000001', '900000000000000001', '2026-09', '62678441', 60000, 'TOKO CONTOH', 'LOCAL MINIS BIG']],
+    'GSV rupiah per toko x SKU x bulan; SKU yang nettonya nol dibuang; nama dan subchannel ikut');
+});
+
+test('parsePH: header di baris 4, kolom SKU CODE, BRAND, CATEGORY, DIVISION; SKU non-angka dilewati', () => {
+  const h = fs.readFileSync(new URL('../upload-tool/Index.html', import.meta.url), 'utf8');
+  const src = h.slice(h.indexOf('function parsePH'), h.indexOf('function parseTrend'));
+  const hdr = ['SKU CODE', 'SKU Description', 'LEVEL-9', 'BASEPACK', 'SUB BRAND', 'BRAND', 'MARKET', 'CATEGORY', 'SUB DIVISION2', 'DIVISION'];
+  const data = Array.from({ length: 1200 }, (_, i) => [String(20000000 + i), 'x', 'L' + i, 'bp', 'sb', i % 2 ? 'ROYCO' : 'BANGO', 'm', i % 3 ? 'COOKING AIDS' : 'SKIN CARE', 'FOODS', 'FOODS & ICE CREAM']);
+  const rows = [['ULI Product Hierarchy'], ['Last updated'], [], hdr, ...data, ['TOTAL', '', ''], [' ', 'x']];
+  const f = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v));
+  const p = f({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
+  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2);
+  assert.throws(() => new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['A'], ['B']] } }, v => String(v))({ Sheets: {}, SheetNames: ['x'] }), /bukan file ULI/);
 });
 
 test('akun salesman: pasangan divalidasi terhadap tab DSR, kode otomatis mudah diingat, kode sendiri divalidasi', () => {
@@ -96,4 +110,23 @@ test('simpanArsipBulan_: tab arsip tersembunyi, SS_BULANAN periode sama diganti,
   assert.ok(hidden['(Arsip) DMS_2026-11'] && hidden['(Arsip) DMS_2026-10']);
   assert.deepEqual(tabs['(Arsip) DMS_2026-11'][1].slice(0, 5), ['01', '', 'FOODS', '', 250]);
   assert.deepEqual(tabs['SS_BULANAN'].map(r => r.slice(0, 7)), [gs.SS_BULANAN_HEADER_X || ['periode', 'kode_dsr', 'ss_bw', 'ss_pc', 'ss_hc', 'ss_fo', 'ss_total'], ['2026-10', '1', '0', '0', '7', '0', '7'], ['2026-11', '1', '0', '0', '0', '250', '250']]);
+});
+
+test('data kategori dari trend: SKU dipetakan lewat Product Hierarchy, bulan berjalan dilewati, bulan DT yang sama diganti', () => {
+  const produk = { S1: ['PERSONAL CARE', 'ORAL CARE', 'PEPSODENT'], S2: ['FOODS & ICE CREAM', 'COOKING AIDS', 'BANGO'] };
+  const rows = [['D1', 'O1', '2026-11', 'S1', 1000.4, 'TOKO A', 'LOCAL MINIS BIG'], ['D1', 'O1', '2026-11', 'S1', 500, 'TOKO A', 'LOCAL MINIS BIG'], ['D1', 'O1', '2026-11', 'S2', 200, 'TOKO A', 'X'],
+    ['D1', 'O1', '2026-11', 'SX', 50, 'TOKO A', 'X'], ['D1', 'O2', '2026-10', 'S1', -300, 'TOKO B', 'LOCAL SPM'], ['D1', 'O2', '2026-10', 'S2', 0, 'TOKO B', 'LOCAL SPM'], ['D1', 'O1', '2026-12', 'S1', 999, 'TOKO A', 'X'], ['D2', 'O9', '2026-11', 'S2', 70, 'TOKO Z', 'Y']];
+  const a = plain(gs.katAgregasi_(rows, produk, '2026-11'));
+  assert.deepEqual(a.rows, [
+    ['2026-10', 'D1', 'O2', 'PERSONAL CARE', 'ORAL CARE', 'PEPSODENT', -300, 'TOKO B', 'LOCAL SPM'],
+    ['2026-11', 'D1', 'O1', '', '', '', 50, 'TOKO A', 'LOCAL MINIS BIG'],
+    ['2026-11', 'D1', 'O1', 'FOODS & ICE CREAM', 'COOKING AIDS', 'BANGO', 200, 'TOKO A', 'LOCAL MINIS BIG'],
+    ['2026-11', 'D1', 'O1', 'PERSONAL CARE', 'ORAL CARE', 'PEPSODENT', 1500, 'TOKO A', 'LOCAL MINIS BIG'],
+    ['2026-11', 'D2', 'O9', 'FOODS & ICE CREAM', 'COOKING AIDS', 'BANGO', 70, 'TOKO Z', 'Y'],
+  ].map(r => r), 'jumlah per toko x brand x bulan, nol dibuang, bulan Des dilewati');
+  assert.deepEqual(a.bulanDt, { D1: ['2026-10', '2026-11'], D2: ['2026-11'] }); assert.deepEqual(a.skuTanpa, ['SX']); assert.deepEqual(a.bulanLewat, ['2026-12']);
+  const lama = [['2026-09', 'D1', 'O1', 'F', 'C', 'B', 5, '', ''], ['2026-11', 'D1', 'OLD', 'F', 'C', 'B', 7, '', ''], ['2026-11', 'D3', 'O3', 'F', 'C', 'B', 9, '', '']];
+  const g = plain(gs.katGabung_(lama, a.rows, a.bulanDt));
+  assert.equal(g.length, 2 + 5, 'baris D1 bulan 11 lama diganti; D3 dan bulan 09 tetap');
+  assert.ok(g.some(r => r[1] === 'D3') && g.some(r => r[0] === '2026-09') && !g.some(r => r[2] === 'OLD'));
 });

@@ -1636,6 +1636,99 @@ function adaptSkuKpi_(rows) {
   return out;
 }
 
+// ====================== PRODUCT HIERARCHY + DATA KATEGORI DARI TREND ======================
+// Dashboard Performa (menu Kategori) dulu diisi dari ekspor Power BI ke GS_KAT_BULAN. Sekarang sumbernya file Trend Sales yang sama
+// dengan trend penjualan: SKU dipetakan ke Division, Category, dan Brand lewat file ULI Product Hierarchy (GS_KAT_PRODUK), lalu
+// dijumlah per toko x brand x bulan ke GS_KAT_BULAN. Hanya bulan yang sudah tutup; bulan berjalan belum lengkap jadi dilewati.
+const KAT_PRODUK_TAB = 'GS_KAT_PRODUK', KAT_PRODUK_HEADER = ['sku', 'category', 'brand', 'division'];
+const KAT_BULAN_TAB = 'GS_KAT_BULAN', KAT_BULAN_HEADER = ['periode', 'dist_kode', 'outlet_kode', 'division', 'category', 'brand', 'gsv', 'outlet_nama', 'channel'];
+/** rows = [[sku, brand, category, division]] dari halaman upload. Mengganti seluruh GS_KAT_PRODUK. */
+function saveProdukHier(rows) {
+  if (!Array.isArray(rows) || rows.length < 1000) throw new Error('Product Hierarchy terlalu sedikit (' + (rows ? rows.length : 0) + ' SKU). Upload dibatalkan.');
+  const out = [], seen = {};
+  rows.forEach(r => { const sku = String(r[0] === null || r[0] === undefined ? '' : r[0]).trim(); if (!sku || seen[sku]) return; seen[sku] = 1; out.push([sku, String(r[2] || '').trim(), String(r[1] || '').trim(), String(r[3] || '').trim()]); });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    writeTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER, out);
+    return { ok: true, rows: out.length };
+  } finally { lock.releaseLock(); }
+}
+function getProdukHierStatus() {
+  const n = readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER).length;
+  return n >= 1000 ? { level: 'green', text: n + ' SKU terpetakan ke divisi, kategori, dan brand' } : { level: 'red', text: 'Belum diupload. Dashboard Performa butuh ini.' };
+}
+/**
+ * Pure. rows = [[dt, outlet, 'YYYY-MM', sku, gsv, nama, subchannel]], produk = {sku: [division, category, brand]}, bulanMaks = bulan terakhir yang
+ * boleh masuk ('YYYY-MM', bulan berjalan tidak ikut). Hasil: baris GS_KAT_BULAN, bulan per DT, dan hitungan SKU tanpa kategori.
+ */
+function katAgregasi_(rows, produk, bulanMaks) {
+  const agg = {}, nama = {}, bulanDt = {}, tanpa = {}, lewat = {};
+  let nol = 0;
+  rows.forEach(r => {
+    const dt = String(r[0]).trim(), o = String(r[1]).trim(), ym = String(r[2]).trim(), sku = String(r[3]).trim(), v = Number(r[4]);
+    if (!dt || !o || !/^\d{4}-\d{2}$/.test(ym) || !isFinite(v)) return;
+    if (bulanMaks && ym > bulanMaks) { lewat[ym] = 1; return; }
+    (bulanDt[dt] = bulanDt[dt] || {})[ym] = 1;
+    const h = produk[sku] || null; if (!h) tanpa[sku] = 1;
+    const k = [ym, dt, o, h ? h[0] : '', h ? h[1] : '', h ? h[2] : ''].join('\u0001');
+    agg[k] = (agg[k] || 0) + v;
+    if (!nama[dt + '|' + o]) nama[dt + '|' + o] = [String(r[5] || '').trim(), String(r[6] || '').trim()];
+  });
+  const out = [];
+  Object.keys(agg).forEach(k => {
+    const v = Math.round(agg[k]); if (v === 0) { nol++; return; }
+    const p = k.split('\u0001'), nm = nama[p[1] + '|' + p[2]] || ['', ''];
+    out.push([p[0], p[1], p[2], p[3], p[4], p[5], v, nm[0], nm[1]]);
+  });
+  const kunci = r => r.slice(0, 6).join('\u0001');
+  out.sort((a, b) => kunci(a) < kunci(b) ? -1 : kunci(a) > kunci(b) ? 1 : 0);
+  return { rows: out, bulanDt: Object.keys(bulanDt).reduce((o, d) => { o[d] = Object.keys(bulanDt[d]).sort(); return o; }, {}), skuTanpa: Object.keys(tanpa), bulanLewat: Object.keys(lewat).sort(), nol: nol };
+}
+/** Pure. lama = baris GS_KAT_BULAN sekarang; baris DT x bulan yang ada di bulanDt diganti baris baru, sisanya tetap. */
+function katGabung_(lama, baru, bulanDt) {
+  const ym = v => v instanceof Date ? v.getFullYear() + '-' + pad2_(v.getMonth() + 1) : String(v).trim().slice(0, 7);
+  const ada = {}; Object.keys(bulanDt).forEach(d => bulanDt[d].forEach(m => { ada[d + '|' + m] = 1; }));
+  return lama.filter(r => !ada[String(r[1]).trim() + '|' + ym(r[0])]).concat(baru);
+}
+/** Isi GS_KAT_BULAN sekarang dibaca per nama kolom (tab lama dari ekspor Power BI boleh berbeda urutan atau punya kolom lain). */
+function readKatBulan_(ss) {
+  const sh = ss.getSheetByName(KAT_BULAN_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues(), h = v[0].map(x => String(x).trim()), idx = KAT_BULAN_HEADER.map(n => h.indexOf(n));
+  if (idx[0] < 0 || idx[1] < 0 || idx[2] < 0 || idx[6] < 0) throw new Error('Tab GS_KAT_BULAN punya header yang tidak dikenali. Dibatalkan, data tidak diubah.');
+  return v.slice(1).filter(r => r.some(c => c !== '')).map(r => idx.map((i, k) => i < 0 ? '' : (k === 6 ? r[i] : (r[i] instanceof Date ? r[i].getFullYear() + '-' + pad2_(r[i].getMonth() + 1) : String(r[i] === null || r[i] === undefined ? '' : r[i])))));
+}
+function writeKatBulan_(ss, rows) {
+  const sh = ss.getSheetByName(KAT_BULAN_TAB) || ss.insertSheet(KAT_BULAN_TAB);
+  sh.clearContents();
+  const all = [KAT_BULAN_HEADER].concat(rows), w = KAT_BULAN_HEADER.length;
+  ensureGrid_(sh, all.length, w);
+  sh.getRange(1, 1, all.length, w).setNumberFormat('@');
+  sh.getRange(2, 7, Math.max(1, all.length - 1), 1).setNumberFormat('General');
+  for (let i = 0; i < all.length; i += WRITE_CHUNK) { const c = all.slice(i, i + WRITE_CHUNK); sh.getRange(i + 1, 1, c.length, w).setValues(c); }
+}
+/** rows dari file Trend Sales (browser): [[dt, outlet, 'YYYY-MM', sku, gsv rupiah, nama, subchannel]]. */
+function saveJualKategori(rows) {
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Tidak ada baris penjualan untuk Dashboard Performa.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), reg = {};
+  readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).forEach(x => { reg[String(x.dt_kode)] = true; });
+  const produk = {}; readTextTab_(ss, KAT_PRODUK_TAB, KAT_PRODUK_HEADER).forEach(r => { produk[String(r[0]).trim()] = [String(r[3]).trim(), String(r[1]).trim(), String(r[2]).trim()]; });
+  if (Object.keys(produk).length < 1000) throw new Error('Product Hierarchy belum diupload. Upload kotak Product Hierarchy dulu, lalu ulangi trend penjualan.');
+  const ini = todayIso_().slice(0, 7), maks = (function (y, m) { return m === 1 ? (y - 1) + '-12' : y + '-' + pad2_(m - 1); })(+ini.slice(0, 4), +ini.slice(5, 7));
+  const mine = rows.filter(r => reg[String(r[0]).trim()]);
+  const a = katAgregasi_(mine, produk, maks);
+  if (!a.rows.length) throw new Error('Tidak ada bulan tutup yang bisa disimpan. Bulan berjalan tidak dipakai.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const lama = readKatBulan_(ss), gab = katGabung_(lama, a.rows, a.bulanDt);
+    if (lama.length >= 100 && gab.length < lama.length * 0.5) throw new Error('Hasil gabungan hanya ' + gab.length + ' baris dari ' + lama.length + ' baris lama. Dibatalkan, data tidak diubah.');
+    writeKatBulan_(ss, gab);
+    return { ok: true, rows: a.rows.length, total: gab.length, bulanDt: a.bulanDt, skuTanpa: a.skuTanpa.length, bulanLewat: a.bulanLewat };
+  } finally { lock.releaseLock(); }
+}
+
 // ====================== AKUN SALESMAN (halaman Kunjungan Toko) ======================
 // Baris DAFTAR_DT peran sales: server utama hanya mengirim data salesman itu (respondSales_ di google-apps-script/Code.gs).
 // Kode dibuat acak di sini dan hanya dikembalikan sekali ke pemilik di halaman tool; tidak pernah dicatat di log.

@@ -20,6 +20,7 @@ const DATA = {
   getGreatSalesStatus: { level: 'green', text: 'Rank 9' }, getPsStatus: { level: 'red', text: 'Belum pernah diupload', targets: [{ dist_nama: 'Timika', target_full: 1, target_lite: 2 }] },
   getGsRefStatus: { level: 'green', text: 'ok', cfg: { remark_spm: 'A' }, rekap: [] }, getAsrtTargets: [{ dist_nama: 'Timika', channel: 'LOCAL MINIS', target_lines: 5 }],
   getJualRingkas: { dts: { "15168386": { nama: "Timika", bln: {} }, '18078740': { nama: 'Sorong', bln: { '2026-09': 3000, '2026-10': 90000000 } } } },
+  getProdukHierStatus: { level: 'green', text: '20.479 SKU terpetakan' },
   getSalesAkun: { level: 'green', text: '1 akun salesman aktif', dts: [{ kode: 'D01', nama: 'Timika', pasangan: '21-22', dsr: [{ kode: '21', nama: 'Sales A', akun: 'aktif' }, { kode: '22', nama: 'Sales B', akun: '' }] }] },
   getStatus: null,
 };

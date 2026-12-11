@@ -257,6 +257,22 @@
       r.readAsArrayBuffer(file);
     });
   }
+  /* ULI Product Hierarchy: judul di atas, header di baris 4 (SKU CODE, LEVEL-9, BRAND, CATEGORY, SUB DIVISION2, DIVISION). */
+  function parsePH(wb) {
+    var ws = wb.Sheets['ID PH'] || wb.Sheets[wb.SheetNames[0]], rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }), h = -1, hd = [];
+    for (var i = 0; i < Math.min(rows.length, 12); i++) { hd = rows[i].map(function (v) { return xstr(v).toUpperCase().trim(); }); if (hd.indexOf('SKU CODE') >= 0 && hd.indexOf('LEVEL-9') >= 0) { h = i; break; } }
+    if (h < 0) throw new Error('Header SKU CODE dan LEVEL-9 tidak ditemukan. Ini bukan file ULI Product Hierarchy.');
+    var cS = hd.indexOf('SKU CODE'), cB = hd.indexOf('BRAND'), cC = hd.indexOf('CATEGORY'), cD = hd.indexOf('DIVISION');
+    if (cB < 0 || cC < 0 || cD < 0) throw new Error('Kolom BRAND, CATEGORY, atau DIVISION tidak ada di file.');
+    var out = [], kt = {}, br = {};
+    for (var j = h + 1; j < rows.length; j++) {
+      var r = rows[j], sku = xstr(r[cS]).trim(); if (!/^\d+$/.test(sku)) continue;
+      var b = xstr(r[cB]).trim(), c = xstr(r[cC]).trim(), d = xstr(r[cD]).trim(); kt[c] = 1; br[b] = 1;
+      out.push([sku, b, c, d]);
+    }
+    if (out.length < 1000) throw new Error('Hanya ' + out.length + ' SKU terbaca. File tampaknya tidak lengkap.');
+    return { rows: out, kategori: Object.keys(kt).length, brand: Object.keys(br).length };
+  }
   function parseTrend(wb) {
     var ws = wb.Sheets['Sheet1'] || wb.Sheets[wb.SheetNames[0]];
     var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
@@ -272,7 +288,7 @@
     var map = {};
     if (wb.Sheets['Sheet2']) aoa(wb, 'Sheet2').slice(1).forEach(function (r) { if (r[0] && r[2]) map[xstr(r[2]).toUpperCase()] = xstr(r[0]).toUpperCase(); });
     /* Tanpa Sheet2 semua subchannel dianggap LMT. Pemilik mengonfirmasi atau mengubahnya sebelum simpan (lihat trendRows). */
-    var minI = 1e9, maxI = -1, agg = {}, subs = {}, perOut = {};
+    var minI = 1e9, maxI = -1, agg = {}, subs = {}, perOut = {}, kat = {}, katNm = {};
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], dt = xstr(r[cDt]).split(' - ')[0].trim(), y = xnum(r[cY]), m = xnum(r[cM]), v = xnum(r[cV]);
       if (!dt || !y || !m || !v) continue;
@@ -283,10 +299,17 @@
       var idx = y * 12 + m - 1; if (idx < minI) minI = idx; if (idx > maxI) maxI = idx;
       var k = dt + '|' + sku + '|' + slot; (agg[k] = agg[k] || {})[idx] = (agg[k][idx] || 0) + v;
       /* Trend per outlet untuk halaman Kunjungan Toko: kode outlet 18 digit utuh (sebelum ' - nama'). */
-      var oc = out.split(' - ')[0].trim(); if (oc) { var ko = dt + '|' + oc + '|' + idx; (perOut[ko] = perOut[ko] || {})[sku] = (perOut[ko][sku] || 0) + v; }
+      var oc = out.split(' - ')[0].trim(); if (oc) { var ko = dt + '|' + oc + '|' + idx; (perOut[ko] = perOut[ko] || {})[sku] = (perOut[ko][sku] || 0) + v;
+        /* Dashboard Performa: GSV rupiah per toko x SKU x bulan; divisi, kategori, brand dipetakan di server lewat Product Hierarchy. */
+        var kk = ko + '|' + sku; kat[kk] = (kat[kk] || 0) + v;
+        if (!katNm[dt + '|' + oc]) katNm[dt + '|' + oc] = [xstr(r[cOut]).split(' - ').slice(1).join(' - ').trim(), xstr(r[cSub]).trim()]; }
     }
     if (maxI < 0) throw new Error('Tidak ada baris penjualan yang terbaca.');
     var P = { agg: agg, minI: minI, n: maxI - minI + 1, mulai: Math.floor(minI / 12) + '-' + ('0' + (minI % 12 + 1)).slice(-2), subs: Object.keys(subs).sort().map(function (k) { return subs[k]; }), petaSheet2: Object.keys(map).length > 0 };
+    P.katRows = Object.keys(kat).map(function (kk) {
+      var q = kk.split('|'), nm = katNm[q[0] + '|' + q[1]] || ['', ''], v = Math.round(kat[kk]);
+      return v ? [q[0], q[1], idxYm(+q[2]), q[3], v, nm[0], nm[1]] : null;
+    }).filter(Boolean);
     P.outRows = Object.keys(perOut).map(function (ko) {
       var q = ko.split('|'), sk = Object.keys(perOut[ko]).filter(function (x) { return perOut[ko][x] > 0; }).sort();
       return sk.length ? [q[0], q[1], idxYm(+q[2]), sk.join(',')] : null;
@@ -497,9 +520,11 @@
     run: function (f) { return readB64(f).then(function (b) { return call('processGreatSales', b, f.name); }).then(function (r) { return ok('Scorecard tersimpan', ['Rank ' + r.rank + (r.prevRank ? ', sebelumnya ' + r.prevRank : '') + ', skor ' + (r.score == null ? '-' : r.score.toFixed(2).replace('.', ',')), nf(r.outlets) + ' baris toko dan SKU'], r.warnings); }); } });
   reg({ id: 'PS', g: 'minggu', n: 'Perfect Store', d: 'Sheet Perfect Stores apa adanya (.xlsx), satu baris per toko.', acc: '.xlsx', btn: 'Simpan Perfect Store', extra: 'ps',
     run: function (f) { return readB64(f).then(function (b) { return call('processPerfectStores', b, f.name); }).then(function (r) { return ok('Perfect Store tersimpan', [r.perfect + ' toko perfect dari target ' + r.target + ' (Full ' + r.full + ', Lite ' + r.lite + ')', (r.prevPerfect != null ? 'Upload sebelumnya ' + r.prevPerfect + ' toko. ' : '') + r.stores + ' toko di file'], r.warnings); }); } });
+  reg({ id: 'PH', g: 'ubah', n: 'Product Hierarchy', d: 'File ULI Product Hierarchy (.xlsx, sheet ID PH). Memetakan SKU ke divisi, kategori, dan brand untuk Dashboard Performa. File besar, pakai laptop dan tunggu sampai satu menit. Upload ulang kalau ada SKU baru, lalu upload trend penjualan lagi.', acc: '.xlsx', btn: 'Simpan product hierarchy', ganti: 1,
+    run: function (f) { return readXlsxBig(f).then(function (wb) { var p = parsePH(wb); return call('saveProdukHier', p.rows).then(function (r) { return ok('Product Hierarchy tersimpan', [nf(r.rows) + ' SKU, ' + p.kategori + ' kategori, ' + p.brand + ' brand']); }); }); } });
   reg({ id: 'SAL', g: 'ubah', n: 'Akun salesman', d: 'Kode akses per salesman untuk halaman Kunjungan Toko. Salesman hanya melihat toko dan angkanya sendiri; halaman lain menolak kodenya. Kode tampil sekali saat dibuat, catat lalu kirim ke salesman itu.', extra: 'sal' });
   reg({ id: 'JUL', g: 'bulan', n: 'Trend penjualan', d: 'Compile Trend Sales (.xlsx, Sheet1, Sheet2 boleh tidak ada). Dipakai Cek Stok, Stock SKU IDM, dan Kunjungan Toko (assortment per toko; sertakan bulan yang sama tahun lalu). Boleh berisi satu bulan, satu quarter atau semuanya. Bulan yang ada di file menggantikan bulan yang sama di data lama, bulan lain tidak diubah. Sebelum disimpan, bulan yang terbaca diperiksa dulu. File besar, pakai laptop dan tunggu sampai satu menit.', acc: '.xlsx', smp: 'JUL', btn: 'Periksa file trend penjualan', pre: 1,
-    run: function (f) { var c = PARSED.JUL && PARSED.JUL.f === f ? Promise.resolve(PARSED.JUL.p) : readXlsxBig(f).then(parseTrend); return c.then(function (p) { return call('saveJualSku', p.rows).then(function (r) { return (p.outRows && p.outRows.length ? call('saveJualOutlet', p.outRows) : Promise.resolve(null)).then(function (o) { r.perOutlet = o; return r; }, function (e) { r.perOutletGagal = String(e && e.message || e); return r; }); }).then(function (r) { return ok('Trend penjualan tersimpan', [p.bulan + ' bulan mulai ' + p.mulai + ', ' + nf(r.rows) + ' baris', Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]); }).join(', '), (r.ganti && r.ganti.length ? 'Ditimpa: ' + r.ganti.map(blnId).join(', ') + '. ' : '') + (r.baru && r.baru.length ? 'Ditambah: ' + r.baru.map(blnId).join(', ') + '. ' : '') + (r.dari ? 'Data sekarang ' + blnId(r.dari) + ' sampai ' + blnId(r.sampai) + ', ' + nf(r.total) + ' baris.' : ''), r.perOutlet && r.perOutlet.dts ? 'Trend per toko untuk Kunjungan Toko: ' + Object.keys(r.perOutlet.dts).map(function (k) { return k + ' ' + nf(r.perOutlet.dts[k]) + ' baris'; }).join(', ') : ''], [r.perOutletGagal ? 'Trend per toko gagal disimpan: ' + r.perOutletGagal + '. Trend per DT sudah tersimpan; upload ulang file yang sama untuk mencoba lagi.' : '', r.dropped ? nf(r.dropped) + ' baris dari DT yang tidak terdaftar dilewati' : '', p.lain.length ? 'Subchannel tanpa tanda GT/LMT masuk Lain: ' + p.lain.join(', ') : '']); }); }); } });
+    run: function (f) { var c = PARSED.JUL && PARSED.JUL.f === f ? Promise.resolve(PARSED.JUL.p) : readXlsxBig(f).then(parseTrend); return c.then(function (p) { return call('saveJualSku', p.rows).then(function (r) { return (p.outRows && p.outRows.length ? call('saveJualOutlet', p.outRows) : Promise.resolve(null)).then(function (o) { r.perOutlet = o; return r; }, function (e) { r.perOutletGagal = String(e && e.message || e); return r; }); }).then(function (r) { return (p.katRows && p.katRows.length ? call('saveJualKategori', p.katRows) : Promise.resolve(null)).then(function (k) { r.kat = k; return r; }, function (e) { r.katGagal = String(e && e.message || e); return r; }); }).then(function (r) { return ok('Trend penjualan tersimpan', [p.bulan + ' bulan mulai ' + p.mulai + ', ' + nf(r.rows) + ' baris', Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]); }).join(', '), (r.ganti && r.ganti.length ? 'Ditimpa: ' + r.ganti.map(blnId).join(', ') + '. ' : '') + (r.baru && r.baru.length ? 'Ditambah: ' + r.baru.map(blnId).join(', ') + '. ' : '') + (r.dari ? 'Data sekarang ' + blnId(r.dari) + ' sampai ' + blnId(r.sampai) + ', ' + nf(r.total) + ' baris.' : ''), r.kat && r.kat.bulanDt ? 'Dashboard Performa: ' + nf(r.kat.rows) + ' baris toko x brand, ' + Object.keys(r.kat.bulanDt).map(function (d) { return d + ' ' + r.kat.bulanDt[d].map(blnId).join(', '); }).join('; ') : '', r.perOutlet && r.perOutlet.dts ? 'Trend per toko untuk Kunjungan Toko: ' + Object.keys(r.perOutlet.dts).map(function (k) { return k + ' ' + nf(r.perOutlet.dts[k]) + ' baris'; }).join(', ') : ''], [r.katGagal ? 'Dashboard Performa belum diperbarui: ' + r.katGagal : '', r.kat && r.kat.skuTanpa ? nf(r.kat.skuTanpa) + ' SKU di file tidak ada di Product Hierarchy, masuk Tanpa kategori. Upload Product Hierarchy terbaru.' : '', r.kat && r.kat.bulanLewat && r.kat.bulanLewat.length ? 'Bulan berjalan tidak dimasukkan ke Dashboard Performa: ' + r.kat.bulanLewat.map(blnId).join(', ') + '.' : '', r.perOutletGagal ? 'Trend per toko gagal disimpan: ' + r.perOutletGagal + '. Trend per DT sudah tersimpan; upload ulang file yang sama untuk mencoba lagi.' : '', r.dropped ? nf(r.dropped) + ' baris dari DT yang tidak terdaftar dilewati' : '', p.lain.length ? 'Subchannel tanpa tanda GT/LMT masuk Lain: ' + p.lain.join(', ') : '']); }); }); } });
   reg({ id: 'HPL', g: 'ubah', n: 'Daftar harga Unilever', d: 'SUMMARY PRICE LIST (.xlsx) dengan sheet HARGA BARU dan HARGA LAMA. Berlaku untuk semua DT.', acc: '.xlsx', smp: 'HPL', btn: 'Simpan daftar harga', ganti: 1,
     run: function (f) { return readXlsx(f).then(function (wb) { var p = parseHarga(wb); return call('saveHargaPL', p.rows, p.tanggal).then(function (r) { return ok('Daftar harga tersimpan', [nf(r.rows) + ' SKU, ' + nf(r.naik) + ' harga naik' + (p.tanggal ? ', daftar harga ' + tgl(p.tanggal) : '')]); }); }); } });
   reg({ id: 'FLG', g: 'ubah', n: 'Daftar SKU SAT, IDM, Hypermart', d: 'Untuk Cek Stok. Kolom barcode dicari otomatis. Hanya channel yang dipilih yang diganti.', acc: '.xlsx', smp: 'FLG', btn: 'Simpan daftar SKU', extra: 'flg',
@@ -530,6 +555,7 @@
   var psT = [], cfg = {}, rekap = [], at = [];
   function loadPs() { return call('getPsStatus').then(function (s) { psT = s.targets || []; set('PS', s.level, s.text); }, gagalCek(['PS'])); }
   function loadRef() { return call('getGsRefStatus').then(function (s) { cfg = s.cfg || cfg; rekap = s.rekap || []; set('REF', s.level, s.text); }, gagalCek(['REF'])); }
+  function loadPh() { return call('getProdukHierStatus').then(function (s) { set('PH', s.level, s.text); }, gagalCek(['PH'])); }
   var sal = { dts: [] };
   function loadSal() { return call('getSalesAkun').then(function (s) { sal = s; set('SAL', s.level, s.text); if (OPEN.SAL) paintPanel('SAL'); }, gagalCek(['SAL'])); }
   function loadAt() { return call('getAsrtTargets').then(function (r) { at = r || []; var n = at.filter(function (x) { return +x.target_lines > 0; }).length; set('AT', at.length && n === at.length ? 'green' : 'amber', at.length ? n + ' dari ' + at.length + ' target terisi' : 'Belum ada DT terdaftar'); }, gagalCek(['AT'])); }
@@ -549,7 +575,7 @@
       paintSum();
     });
   }
-  var RELOAD = { HPL: loadStk, STK: loadStk, FLG: loadStk, JUL: loadStk, HDR: loadStk, GS: loadGs, PS: loadPs, REF: loadRef, AT: loadAt, SAL: loadSal };
+  var RELOAD = { HPL: loadStk, STK: loadStk, FLG: loadStk, JUL: loadStk, HDR: loadStk, GS: loadGs, PS: loadPs, REF: loadRef, AT: loadAt, SAL: loadSal, PH: loadPh };
 
   /* ---------- tampilan ---------- */
   function cnt(l) { return ORD.filter(function (id) { return ST[id].level === l; }).length; }
@@ -735,7 +761,7 @@
     store: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/>', pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>', list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>', user: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 11l2 2 4-4"/>', gauge: '<path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>' };
-  var ICO = { DMS_EXTRACT: 'grid', NGDMS_ASRT: 'layers', TARGET: 'target', NORMS_SKU: 'list', OUTLET_MASTER: 'store', SKU_FOKUS: 'box', SKU_KPI: 'list', DSR: 'user', KPI: 'gauge', MASTER_PRODUK: 'box', HARI_LIBUR: 'cal', STK: 'box', HDR: 'user', GS: 'gauge', PS: 'store', SAL: 'user', JUL: 'chart', HPL: 'list', FLG: 'layers', REF: 'pin', AT: 'target' };
+  var ICO = { DMS_EXTRACT: 'grid', NGDMS_ASRT: 'layers', TARGET: 'target', NORMS_SKU: 'list', OUTLET_MASTER: 'store', SKU_FOKUS: 'box', SKU_KPI: 'list', DSR: 'user', KPI: 'gauge', MASTER_PRODUK: 'box', HARI_LIBUR: 'cal', STK: 'box', HDR: 'user', GS: 'gauge', PS: 'store', SAL: 'user', PH: 'box', JUL: 'chart', HPL: 'list', FLG: 'layers', REF: 'pin', AT: 'target' };
   function ico(k) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>'; }
   var WEB = [['po-idm.html', 'PO IDM', 'box'], ['idm-stok.html', 'SKU aktif IDM', 'layers'], ['idm-barkos.html', 'Barkos', 'target']];
   function navBuild() {
@@ -782,7 +808,7 @@
   el('nav').inert = !MQ.matches;
 
   build();
-  loadStk(); loadGs(); loadPs(); loadRef(); loadAt(); loadSal();
+  loadStk(); loadGs(); loadPs(); loadRef(); loadAt(); loadSal(); loadPh();
   call('getInit').then(function (r) {
     DTS = r.dts; SPECS = r.specs; TODAY = r.today || '';
     if (!DTS.length) { el('patok').textContent = 'Tidak ada DT aktif di tab DAFTAR_DT'; return; }
