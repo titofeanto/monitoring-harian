@@ -24,7 +24,7 @@
 const HPO = {
   PO_TM_PEMBELI: ['pembeli_id', 'nama', 'dt_kode', 'token', 'token_aktif', 'dibuat_pada'],
   PO_TM: ['no_po', 'pembeli_id', 'dt_kode', 'dibuat_pada', 'file_nama', 'status', 'tanggal_opsi', 'tanggal_pilih', 'dikonfirmasi_pada', 'dikirim_pada', 'catatan_pembeli', 'catatan_tim', 'alasan_batal', 'sidik'],
-  PO_TM_BARIS: ['no_po', 'no', 'barcode', 'nama', 'qty', 'satuan', 'qty_konfirm', 'ket', 'rencana_tgl', 'rencana_ket', 'tutup', 'alasan_tutup'],
+  PO_TM_BARIS: ['no_po', 'no', 'barcode', 'nama', 'qty', 'satuan', 'qty_konfirm', 'ket', 'rencana_tgl', 'rencana_ket', 'tutup', 'alasan_tutup', 'harga'],
   PO_TM_KIRIM: ['no_po', 'no', 'tanggal', 'qty', 'dicatat_pada', 'oleh'],
 };
 // diterima -> dikonfirmasi -> tanggal_dipilih -> sebagian (ada pengiriman, masih ada sisa) -> selesai (semua baris terkirim atau ditutup).
@@ -138,7 +138,7 @@ function poDataPo_(po, baris, kirim, publik) {
     tanggal_opsi: po.tanggal_opsi ? po.tanggal_opsi.split(',') : [], tanggal_pilih: po.tanggal_pilih, dikonfirmasi_pada: po.dikonfirmasi_pada, dikirim_pada: po.dikirim_pada,
     catatan_pembeli: po.catatan_pembeli, alasan_batal: po.alasan_batal,
     baris: baris.map(b => { const k = (kirim || {})[b.no] || []; return { no: +b.no, barcode: b.barcode, nama: b.nama, qty: +b.qty, satuan: b.satuan, qty_konfirm: b.qty_konfirm === '' ? null : +b.qty_konfirm, ket: b.ket,
-      kirim: k, terkirim: poSum_(k), rencana_tgl: b.rencana_tgl, rencana_ket: b.rencana_ket, tutup: b.tutup === 'Y', alasan_tutup: b.alasan_tutup }; }) };
+      kirim: k, terkirim: poSum_(k), rencana_tgl: b.rencana_tgl, rencana_ket: b.rencana_ket, tutup: b.tutup === 'Y', alasan_tutup: b.alasan_tutup, harga: publik ? undefined : (+b.harga > 0 ? +b.harga : null) }; }) };
   if (!publik) o.catatan_tim = po.catatan_tim;
   return o;
 }
@@ -164,6 +164,14 @@ function poHargaBerlaku_(r, hariIni) {
   const m = r.mulai instanceof Date ? Utilities.formatDate(r.mulai, TZ, 'yyyy-MM-dd') : String(r.mulai == null ? '' : r.mulai).slice(0, 10);
   const hn = +r.h_new || 0, ho = +r.h_old || 0;
   return (m && m > hariIni) ? (ho || hn) : (hn || ho);
+}
+/** Harga karton (dengan PPN) berlaku hari ini untuk satu barcode, dari HARGA_PL; 0 bila tidak ada. */
+function poHargaBarcode_(barcode) {
+  const sh = pusat_().getSheetByName('HARGA_PL'); if (!sh || sh.getLastRow() < 2) return 0;
+  const v = sh.getDataRange().getValues(), h = v[0].map(x => String(x).trim()), cb = h.indexOf('barcode'); if (cb < 0) return 0;
+  const hari = nowWit_().slice(0, 10);
+  for (let i = 1; i < v.length; i++) { if (String(v[i][cb]).trim() === String(barcode)) { const o = {}; h.forEach((k, j) => { o[k] = v[i][j]; }); return poHargaBerlaku_(o, hari); } }
+  return 0;
 }
 function respondPoTm_(code, dtWanted) {
   const a = poMe_(code, dtWanted); if (a.error) return a;
@@ -248,7 +256,7 @@ function potmKonfirmasi_(b) {
       total += q;
     }
     if (!total) return { error: 'bad_request', message: 'Semua qty konfirmasi nol. Pakai Batalkan PO kalau memang tidak bisa dipenuhi.' };
-    baris.forEach(r => { const x = input[r.no]; r.qty_konfirm = String(Number(x.qty_konfirm)); r.ket = poTeks_(x.ket, 80) || (r.ket === 'digabung' ? 'digabung' : ''); poTulisBaris_('PO_TM_BARIS', r); });
+    baris.forEach(r => { const x = input[r.no]; r.qty_konfirm = String(Number(x.qty_konfirm)); if (!(+r.harga > 0)) { const hg = poHargaBarcode_(r.barcode); if (hg > 0) r.harga = String(hg); } r.ket = poTeks_(x.ket, 80) || (r.ket === 'digabung' ? 'digabung' : ''); poTulisBaris_('PO_TM_BARIS', r); });
     const wit = nowWit_();
     po.status = 'dikonfirmasi'; po.dikonfirmasi_pada = wit; po.tanggal_opsi = poTanggalOpsi_(wit.slice(0, 10)).join(','); po.tanggal_pilih = '';
     po.catatan_tim = poTeks_(b.catatan_tim, 200); poTulisBaris_('PO_TM', po);

@@ -103,7 +103,7 @@
         if (!kerugian && !(i.sisa > 0)) return;
         const x = barang[r.barcode] = barang[r.barcode] || { barcode: r.barcode, nama: r.nama, loss: 0, open: 0, pesan: 0, terkirim: 0 };
         x.pesan += r.qty; x.terkirim += i.terkirim; x.loss += kerugian; if (p.status !== 'batal' && !r.tutup) x.open += i.sisa;
-        if (kerugian) { const a = p.status === 'batal' ? (p.alasan_batal || 'PO dibatalkan tim') : (r.alasan_tutup || 'Tanpa alasan'); alasan[a] = (alasan[a] || 0) + kerugian; if (nilaiFn) T.nilaiLoss += nilaiFn(r.barcode, kerugian) || 0; }
+        if (kerugian) { const a = p.status === 'batal' ? (p.alasan_batal || 'PO dibatalkan tim') : (r.alasan_tutup || 'Tanpa alasan'); alasan[a] = (alasan[a] || 0) + kerugian; if (nilaiFn) T.nilaiLoss += nilaiFn(r.barcode, kerugian, r) || 0; }
       });
     });
     const selesai = T.pesan - T.open;
@@ -120,7 +120,7 @@
     return { eta: depan[1], qty: depan[2], shipment: depan[3], total: l.reduce((s, r) => s + r[2], 0), lewat: depan[1] < hariIni };
   }
   /** Rupiah perkiraan tanpa PPN dari harga karton dengan PPN (HARGA_PL h_new / 1,11). */
-  const nilaiKarton = (petaM, hargaPpn) => (barcode, qty) => { const h = hargaPpn[barcode]; return h ? Math.round(qty * h / 1.11) : null; };
+  const nilaiKarton = (petaM, hargaPpn) => (barcode, qty, r) => { const h = (r && +r.harga > 0) ? +r.harga : hargaPpn[barcode]; return h ? Math.round(qty * h / 1.11) : null; };
   /** Semua intransit satu SKU urut ETA, dengan kumulatif terhadap kekurangan: [{shipment, eta, qty, kum, lewat}], tutup = ETA shipment yang pertama kali menutup kekurangan. */
   function peluangIntransit(rows, sku, hariIni, kurang) {
     const l = (rows || []).filter(r => String(r[0]) === String(sku) && r[2] > 0).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);

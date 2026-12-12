@@ -54,13 +54,13 @@
     return it ? 'Intransit ' + nf(it.total) + ' karton, terdekat ' + nf(it.qty) + ' ETA ' + C.tglPendek(it.eta) + (it.lewat ? ' (lewat, cek shipment)' : '') + ' · shipment ' + it.shipment : (sku ? 'Tidak ada intransit' : 'Barcode belum dipetakan');
   }
   /** Harga berlaku per karton (dengan PPN) dari HARGA_PL, per barcode. */
-  const hargaPpn = bc => hargaMap()[bc] || 0;
+  const hargaPpn = (bc, b) => (b && +b.harga > 0) ? +b.harga : (hargaMap()[bc] || 0);
   const nilaiTeks = (q, h) => h ? rp((+q || 0) * h) : '–';
-  const nilaiPo = po => po.baris.reduce((t, b) => t + (b.qty_konfirm != null ? b.qty_konfirm : po.status === 'diterima' ? ((ALOK[po.no_po] || { baris: {} }).baris[b.no] || { alok: 0 }).alok : 0) * C.exPpn(hargaPpn(b.barcode)), 0);
+  const nilaiPo = po => po.baris.reduce((t, b) => t + (b.qty_konfirm != null ? b.qty_konfirm : po.status === 'diterima' ? ((ALOK[po.no_po] || { baris: {} }).baris[b.no] || { alok: 0 }).alok : 0) * C.exPpn(hargaPpn(b.barcode, b)), 0);
   /** Harga, nilai, dan peluang intransit satu barang, dibaca seperti PO IDM: shipment mana, ETA kapan, apakah menutup kekurangan. */
   function skuDetail(b, kurang) {
-    const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, h = C.exPpn(hargaPpn(b.barcode));
-    let o = '<small class="pm-hrg">' + (h ? 'Harga ' + rp(h) + '/karton tanpa PPN' : 'Harga belum ada di daftar harga') + '</small>';
+    const sku = (C.peta(DATA.produk)[b.barcode] || {}).sku, h = C.exPpn(hargaPpn(b.barcode, b));
+    let o = '<small class="pm-hrg">' + (h ? 'Harga ' + rp(h) + '/karton tanpa PPN' + (b.harga ? ' (dikunci saat konfirmasi)' : '') : 'Harga belum ada di daftar harga') + '</small>';
     if (!sku) return o;
     const pl = C.peluangIntransit(DATA.intransit, sku, DATA.hariIni, kurang);
     if (!pl.list.length) return o + (kurang > 0 ? '<small class="pm-it0">Kurang ' + nf(kurang) + ' karton, tidak ada intransit: perlu PO tambahan atau Barkos.</small>' : '');
@@ -78,7 +78,7 @@
       const kir = b.kirim && b.kirim.length ? '<small>Terkirim ' + nf(i.terkirim) + ': ' + b.kirim.map(k => nf(k.qty) + ' pada ' + esc(C.tglPendek(k.tanggal))).join(', ') + '</small>' : '';
       const sisa = jalan && i.sisa > 0 && !b.tutup ? '<small class="pm-sisa">Sisa ' + nf(i.sisa) + ' karton' + (b.rencana_tgl ? ', estimasi ' + esc(C.tglPendek(b.rencana_tgl)) : ', belum ada estimasi') + '</small>' : b.tutup ? '<small class="pm-sisa tutup">Ditutup, tidak dipenuhi' + (i.sisa ? ' (' + nf(i.sisa) + ')' : '') + ': ' + esc(b.alasan_tutup || '-') + '</small>' : '';
       return '<li class="pm-b ' + esc(x.status) + '"><div class="pm-bn"><b>' + esc(b.nama) + '</b><small>' + esc(b.barcode) + (b.ket ? ' · ' + esc(b.ket) : '') + '</small><small>Pesan ' + nf(b.qty) + ' karton' + (po.status === 'diterima' ? ' · tersedia ' + nf(x.alok) + ' <span class="pm-st ' + esc(x.status) + '">' + esc(lbl) + '</span>' : (b.qty_konfirm != null ? ' · dikonfirmasi ' + nf(b.qty_konfirm) : '')) + '</small>' + kir + sisa + detail + '</div><div class="pm-bq">' +
-        (confirm ? '<div class="pm-ql"><span>Konfirmasi</span><div class="pm-st2"><button type="button" class="pm-sb" data-a="kurang" aria-label="Kurangi ' + esc(b.nama) + '">−</button><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" data-h="' + C.exPpn(hargaPpn(b.barcode)) + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"><button type="button" class="pm-sb" data-a="tambah" aria-label="Tambah ' + esc(b.nama) + '">+</button></div><b class="pm-nl">' + nilaiTeks(saran, C.exPpn(hargaPpn(b.barcode))) + '</b></div>' : (b.qty_konfirm != null && C.exPpn(hargaPpn(b.barcode)) ? '<div class="pm-ql"><span>Nilai</span><b class="pm-nl">' + rp(b.qty_konfirm * C.exPpn(hargaPpn(b.barcode))) + '</b></div>' : '')) + '</div></li>';
+        (confirm ? '<div class="pm-ql"><span>Konfirmasi</span><div class="pm-st2"><button type="button" class="pm-sb" data-a="kurang" aria-label="Kurangi ' + esc(b.nama) + '">−</button><input type="number" min="0" max="' + b.qty + '" step="1" inputmode="numeric" class="pm-q" data-no="' + b.no + '" value="' + saran + '" data-h="' + C.exPpn(hargaPpn(b.barcode, b)) + '" aria-label="Qty konfirmasi ' + esc(b.nama) + '"><button type="button" class="pm-sb" data-a="tambah" aria-label="Tambah ' + esc(b.nama) + '">+</button></div><b class="pm-nl">' + nilaiTeks(saran, C.exPpn(hargaPpn(b.barcode, b))) + '</b></div>' : (b.qty_konfirm != null && C.exPpn(hargaPpn(b.barcode, b)) ? '<div class="pm-ql"><span>Nilai</span><b class="pm-nl">' + rp(b.qty_konfirm * C.exPpn(hargaPpn(b.barcode, b))) + '</b></div>' : '')) + '</div></li>';
     }).join('');
     let aksi = '';
     if (confirm) aksi += '<p class="pm-tot">Nilai konfirmasi: <b class="pm-nt">' + rp(nilaiPo(po)) + '</b> <small>tanpa PPN, mengikuti jumlah konfirmasi</small></p><label class="pm-lbl" for="pmCat-' + esc(po.no_po) + '">Catatan untuk tim (internal)<input class="pm-cat" id="pmCat-' + esc(po.no_po) + '" maxlength="200" value="' + esc(po.catatan_tim || '') + '"></label><button type="button" class="btn main" data-a="konfirmasi" data-po="' + esc(po.no_po) + '">' + (po.status === 'diterima' ? 'Konfirmasi dan tawarkan tanggal' : 'Simpan konfirmasi baru') + '</button> ';

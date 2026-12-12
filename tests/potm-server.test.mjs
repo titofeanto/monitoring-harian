@@ -135,7 +135,7 @@ test('PO lama berstatus dikirim dibaca selesai; tab lama tanpa kolom baru dimigr
   c.tabs.PO_TM[1][5] = 'dikirim';
   const v = get(c, { view: 'potoko', t });
   assert.equal(v.po[0].status, 'selesai'); assert.equal(v.po[0].baris[0].qty, 2); assert.equal(v.po[0].baris[0].tutup, false);
-  assert.deepEqual(c.tabs.PO_TM_BARIS[0].slice(8), ['rencana_tgl', 'rencana_ket', 'tutup', 'alasan_tutup'], 'kolom baru ditambahkan ke header');
+  assert.deepEqual(c.tabs.PO_TM_BARIS[0].slice(8), ['rencana_tgl', 'rencana_ket', 'tutup', 'alasan_tutup', 'harga'], 'kolom baru ditambahkan ke header');
 });
 
 test('unggah dobel dalam 30 menit ditolak, baris tidak sah ditolak dengan rincian, PO pembeli lain tidak terlihat', () => {
@@ -196,4 +196,17 @@ test('harga berlaku: h_new bila mulai sudah lewat, h_old bila mulai di masa depa
   assert.equal(get(c, { view: 'potm', code: 'kTS' }).produk[0][4], 111000);
   c.tabs.HARGA_PL[1][c.tabs.HARGA_PL[1].length - 3] = '2999-01-01';
   assert.equal(get(c, { view: 'potm', code: 'kTS' }).produk[0][4], 99000);
+});
+
+test('harga dikunci saat konfirmasi: edit konfirmasi dan perubahan daftar harga sesudahnya tidak mengubahnya; pembeli tidak melihat harga', () => {
+  const c = setup(), t = buatLink(c);
+  c.tabs.HARGA_PL[0].push('mulai', 'h_new', 'h_old'); c.tabs.HARGA_PL[1].push('2000-01-01', 111000, 99000);
+  const u = post(c, { action: 'potokoUnggah', t, file_nama: 'a.xlsx', baris: [B('8999999002503', 2)] });
+  assert.equal(get(c, { view: 'potm', code: 'kTS' }).po[0].baris[0].harga, null, 'sebelum konfirmasi belum ada harga terkunci');
+  assert.equal(post(c, { action: 'potmKonfirmasi', code: 'kTS', no_po: u.no_po, baris: [{ no: 1, qty_konfirm: 2 }] }).ok, true);
+  assert.equal(get(c, { view: 'potm', code: 'kTS' }).po[0].baris[0].harga, 111000);
+  c.tabs.HARGA_PL[1][c.tabs.HARGA_PL[1].length - 2] = 150000; // harga baru naik sesudah konfirmasi
+  assert.equal(post(c, { action: 'potmKonfirmasi', code: 'kTS', no_po: u.no_po, baris: [{ no: 1, qty_konfirm: 1 }] }).ok, true);
+  assert.equal(get(c, { view: 'potm', code: 'kTS' }).po[0].baris[0].harga, 111000, 'edit konfirmasi tetap harga lama');
+  assert.ok(!JSON.stringify(get(c, { view: 'potoko', t })).includes('111000'));
 });

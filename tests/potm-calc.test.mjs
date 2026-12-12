@@ -90,3 +90,10 @@ test('peluang intransit: kumulatif per shipment, ETA yang menutup kekurangan, ex
   assert.equal(C.peluangIntransit(rows, 'S9', '2026-12-15', 5).list.length, 0);
   assert.equal(C.exPpn(111000), 100000); assert.equal(C.exPpn(0), 0);
 });
+
+test('nilai loss memakai harga terkunci baris bila ada, selain itu harga daftar', () => {
+  const f = C.nilaiKarton(null, { '111': 111000 });
+  assert.equal(f('111', 2, { harga: 222000 }), 400000);
+  assert.equal(f('111', 2, {}), 200000);
+  assert.equal(f('111', 2), 200000);
+});
