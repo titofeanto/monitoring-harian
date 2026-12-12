@@ -300,7 +300,7 @@
     $('csList').innerHTML = r.length ? r.slice(0, S.shown).map(hm ? cardHm : ana ? cardAna : card).join('') : '<div class="card empty">' + (ana && !hm && !S.q && !pool().length ? 'Belum ada daftar SKU ' + S.mode + '.' : 'Produk tidak ditemukan.') + '</div>';
     $('csMore').hidden = r.length <= S.shown;
     $('csExport').disabled = !r.length;
-    $('csExport').textContent = 'Export Excel (' + r.length + ')';
+    $('csExport').textContent = 'Excel (' + r.length + ')';
     if (window.MHBedah) window.MHBedah.refresh();
   }
 

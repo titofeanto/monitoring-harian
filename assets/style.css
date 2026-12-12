@@ -2327,3 +2327,16 @@ td>.tt-lnk{margin:-12px 0}
   .rkx-bs .rkx-bu{flex:0 1 46%} .rkx-bs .rkx-bu>span{display:none}
   .rkx-bs .sbox{flex:1}
 }
+
+/* Cek Stok dan Foto Toko: bilah filter lebih rapat di HP, semua kontrol tetap ada (selera padat tapi lengkap) */
+@media (max-width:899px){
+  .cs-filters{flex-wrap:nowrap}
+  .cs-filters select{flex:1 1 0;min-width:0;max-width:none}
+  .cs-bar{flex-wrap:nowrap;gap:8px}
+  .cs-bar #csCount{flex:1;min-width:0;white-space:nowrap}
+  .cs-bar .sortsel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);flex:none}
+  .cs-bar .sortsel select{max-width:128px;min-height:44px}
+  .cs-bar #csExport{flex:none;padding:0 12px;white-space:nowrap}
+  .fo-top{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px}
+  .fo-top .f{min-width:0}
+}
