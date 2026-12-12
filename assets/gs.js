@@ -220,7 +220,8 @@
   function kpiRowOf(k) {
     const has = k.target > 0 && k.aktual != null, p = has ? k.aktual / k.target : NaN, tone = LV_TONE[k.level] || U.toneOf(p, '');
     const lost = k.hilang > 0.05;
-    const det = barItemPoin(k) + (k.catatan ? `<p class="hint">${esc(k.catatan)}</p>` : '');
+    const g3 = has ? `<div class="gs-g3"><div>Capaian<b>${pct(k.aktual)}</b></div><div>Target<b>${pct(k.target)}</b></div><div>Sisa target<b>${pct(Math.max(0, k.target - k.aktual))}</b></div></div>` : '';
+    const det = g3 + barItemPoin(k) + (k.catatan ? `<p class="hint">${esc(k.catatan)}</p>` : '');
     return U.kpiRow({ id: 'sk-' + k.kpi, name: esc(k.label) + (k.weekly ? ' ' + wkTag : ''), icon: U.stIcon(tone, false), p, tone, big: pct(k.aktual),
       target: has ? pct(k.target) : '', sisa: has ? pct(Math.max(0, k.target - k.aktual)) : '', detail: det });
   }

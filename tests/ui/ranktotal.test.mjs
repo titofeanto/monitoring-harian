@@ -95,7 +95,7 @@ test('Jasper: papan SSV dari data Red to Green, Kehadiran dari view=hadir; lapto
     assert.ok(!/id="__errs"|NaN|undefined/.test(j.slice(j.indexOf('id="rkCard"'), j.indexOf('id="toast"'))));
     const n = await dom(U + click('[data-grup="jasper"]', '[data-geser="1"]'), 1280); assert.match(n, new RegExp('<h2 id="shT">' + urut[1]));
     const h = await dom(U + click('[data-grup="jasper"]', '[data-kpi="hadir"]'), 1280); assert.match(h, /Ranking Kehadiran/); assert.ok(list(h).length >= 3); assert.match(h, /dari 14 hari kerja/);
-    const bu = await dom(U + '&set=' + encodeURIComponent('rkBu=FOODS') + click('[data-grup="non"]', '[data-kpi="fop"]'), 1280); assert.match(bu, /toko WEEKLY, SPM/);
+    const bu = await dom(U + '&set=' + encodeURIComponent('rkBu=FOODS') + click('[data-grup="non"]', '[data-kpi="fop"]'), 1280); assert.match(bu, /\d+\/\d+ toko · SPM \d+\/\d+/);
   } finally { srv.close(); }
 });
 

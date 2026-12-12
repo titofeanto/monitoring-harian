@@ -2313,3 +2313,17 @@ td>.tt-lnk{margin:-12px 0}
   .st-sum.sc b{color:var(--ink)}
   #poTabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 }
+
+/* Great Sales Skor: baris poin ringkas (nama, persen, garis); capaian, target dan sisa target tampil saat baris dibuka (preview #2) */
+#tKpi .kpi-row:not(.no-ring) .kpi-big,#tKpi .kpi-row:not(.no-ring) .kpi-meta{display:none}
+.gs-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.gs-g3>div{padding:6px 8px;border:1px dashed var(--line);border-radius:8px;font-size:12px;color:var(--ink-2)}
+.gs-g3 b{display:block;font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* Ranking: pilihan BU dan pencarian satu baris di HP; "Cara baca" menjelaskan x/y toko dan SPM a/b (preview #4) */
+@media (max-width:899px){
+  .rkx-bs{display:flex;gap:8px;align-items:center}
+  .rkx-bs>*{margin-top:12px;min-width:0}
+  .rkx-bs .rkx-bu{flex:0 1 46%} .rkx-bs .rkx-bu>span{display:none}
+  .rkx-bs .sbox{flex:1}
+}
