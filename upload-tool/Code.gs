@@ -2120,17 +2120,69 @@ function saveJualOutlet(rows) {
   } finally { lock.releaseLock(); }
 }
 
-/** rows: [{sku, barcode, brand, nama, kemasan, isi, mulai, h_new, h_old, s_new, s_old}] */
+const HARGA_RIWAYAT_TAB = 'HARGA_RIWAYAT';
+const HARGA_RIWAYAT_HEADER = ['sku', 'barcode', 'brand', 'nama', 'kemasan', 'isi', 'mulai', 'h_ppn', 'h_tanpa', 's_ppn', 'sumber', 'tanggal_pl', 'dicatat'];
+const HARGA_IDM_TAB = 'HARGA_IDM';
+const HARGA_IDM_HEADER = ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'];
+
+/**
+ * Satu daftar harga untuk seluruh JJ. Riwayat per SKU per tanggal mulai; baseline = harga yang berlaku hari upload.
+ * lama: baris HARGA_RIWAYAT (objek). baru: baris file {sku, barcode, brand, nama, kemasan, isi, mulai, h_new, h_new_t, s_new, h_old, h_old_t, s_old, o_mulai}.
+ * Aturan:
+ *  - Baris file dengan mulai <= hari = harga berlaku hari ini; baris riwayat SKU itu yang mulainya sesudah tanggal itu dibuang (koreksi).
+ *  - Baris file dengan mulai > hari = perubahan ke depan. Baseline hari ini diambil dari riwayat JJ; bila belum ada, dari HARGA LAMA file.
+ *  - Perubahan ke depan dari upload lama yang tidak ada lagi di file dibuang (file terbaru yang menentukan masa depan).
+ *  - SKU yang tidak ada di file tetap disimpan (PO lama masih bisa memakainya).
+ * Hasil: riwayat (semua baris), pl (HARGA_PL: h_old = berlaku hari ini, h_new + mulai = perubahan terdekat, atau sama bila tidak ada),
+ * idm (HARGA_IDM: semua baris riwayat, harga tanpa PPN, dipilih PO IDM menurut tanggal PO).
+ */
+function hargaGabung_(lama, baru, hari, tanggalPl, dicatat) {
+  const num = v => (v === '' || v == null || !isFinite(+v)) ? '' : +v;
+  const tgl = v => String(v == null ? '' : v).slice(0, 10);
+  const per = Object.create(null);
+  (lama || []).forEach(r => { const k = String(r.sku); if (k) (per[k] = per[k] || []).push(Object.assign({}, r, { mulai: tgl(r.mulai) })); });
+  const info = { basisLama: 0, maju: Object.create(null) };
+  (baru || []).forEach(n => {
+    const k = String(n.sku); if (!k) return;
+    const m = tgl(n.mulai), baris = (per[k] || []).filter(r => r.mulai <= hari);
+    const row = { sku: k, barcode: n.barcode, brand: n.brand, nama: n.nama, kemasan: n.kemasan, isi: n.isi, mulai: m, h_ppn: num(n.h_new), h_tanpa: num(n.h_new_t), s_ppn: num(n.s_new), sumber: 'file', tanggal_pl: tanggalPl || '', dicatat: dicatat };
+    if (m <= hari) {
+      per[k] = baris.filter(r => r.mulai < m).concat([row]);
+    } else {
+      if (!baris.length && num(n.h_old) !== '') {
+        const om = tgl(n.o_mulai); info.basisLama++;
+        baris.push({ sku: k, barcode: n.barcode, brand: n.brand, nama: n.nama, kemasan: n.kemasan, isi: n.isi, mulai: om && om <= hari ? om : '', h_ppn: num(n.h_old), h_tanpa: num(n.h_old_t), s_ppn: num(n.s_old), sumber: 'HARGA LAMA', tanggal_pl: tanggalPl || '', dicatat: dicatat });
+      }
+      per[k] = baris.concat([row]);
+    }
+  });
+  const riwayat = [], pl = [], idm = [];
+  Object.keys(per).sort().forEach(k => {
+    const l = per[k].sort((a, b) => a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0);
+    l.forEach(r => { riwayat.push(r); if (r.h_tanpa !== '' && r.barcode) idm.push([k, r.barcode, r.isi, r.mulai || '2000-01-01', r.h_tanpa, r.tanggal_pl]); });
+    const kini = l.filter(r => r.mulai <= hari).pop() || null, depan = l.find(r => r.mulai > hari) || null, nx = depan || kini, ref = l[l.length - 1];
+    pl.push([k, ref.barcode, ref.brand, ref.nama, ref.kemasan, ref.isi, nx.mulai, nx.h_ppn, kini ? kini.h_ppn : '', nx.s_ppn, kini ? kini.s_ppn : '', tanggalPl || '']);
+    if (kini && depan && depan.h_ppn !== '' && kini.h_ppn !== '') {
+      const d = info.maju[depan.mulai] = info.maju[depan.mulai] || { mulai: depan.mulai, naik: 0, turun: 0 };
+      if (depan.h_ppn - kini.h_ppn > 0.5) d.naik++; else if (kini.h_ppn - depan.h_ppn > 0.5) d.turun++;
+    } else if (!kini && depan) { const d = info.maju[depan.mulai] = info.maju[depan.mulai] || { mulai: depan.mulai, naik: 0, turun: 0 }; d.baru = (d.baru || 0) + 1; }
+  });
+  return { riwayat: riwayat, pl: pl, idm: idm, basisLama: info.basisLama, maju: Object.keys(info.maju).sort().map(t => info.maju[t]) };
+}
+
+/** rows: baris file (lihat hargaGabung_). Menggabung ke HARGA_RIWAYAT, lalu menulis ulang HARGA_PL dan HARGA_IDM dari riwayat. */
 function saveHargaPL(rows, tanggalPl) {
   if (!Array.isArray(rows) || rows.length < 100) throw new Error('Daftar harga terlalu sedikit (' + (rows ? rows.length : 0) + ' baris). Upload dibatalkan.');
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const out = rows.map(r => [r.sku, r.barcode, r.brand, r.nama, r.kemasan, r.isi, r.mulai, r.h_new, r.h_old, r.s_new, r.s_old, tanggalPl || '']);
-    writeTextTab_(ss, HARGA_TAB, HARGA_HEADER, out);
-    const naik = rows.filter(r => r.h_new !== '' && r.h_old !== '' && +r.h_new - +r.h_old > 0.5).length;
-    return { ok: true, rows: rows.length, naik: naik };
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), hari = todayIso_();
+    const lama = readTextTab_(ss, HARGA_RIWAYAT_TAB, HARGA_RIWAYAT_HEADER).map(r => { const o = {}; HARGA_RIWAYAT_HEADER.forEach((k, i) => { o[k] = r[i] instanceof Date ? Utilities.formatDate(r[i], Session.getScriptTimeZone(), 'yyyy-MM-dd') : r[i]; }); return o; });
+    const g = hargaGabung_(lama, rows, hari, tanggalPl, hari);
+    writeTextTab_(ss, HARGA_RIWAYAT_TAB, HARGA_RIWAYAT_HEADER, g.riwayat.map(r => HARGA_RIWAYAT_HEADER.map(k => r[k])));
+    writeTextTab_(ss, HARGA_TAB, HARGA_HEADER, g.pl);
+    writeTextTab_(ss, HARGA_IDM_TAB, HARGA_IDM_HEADER, g.idm);
+    return { ok: true, rows: g.pl.length, hari: hari, maju: g.maju, basisLama: g.basisLama, naik: g.maju.reduce((t, d) => t + d.naik, 0) };
   } finally { lock.releaseLock(); }
 }
 
@@ -2311,7 +2363,7 @@ function getStokStatus() {
   const h = readTextTab_(ss, HARGA_TAB, HARGA_HEADER);
   const today = todayIso_(), expected = expectedDate_(today, {});
   const harga = h.length
-    ? { level: 'green', text: h.length + ' SKU · daftar harga ' + (h[0][11] || '-') }
+    ? { level: 'green', text: h.length + ' SKU · daftar harga ' + (h[0][11] || '-') + (() => { const tg = v => v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(v).slice(0, 10); const d = h.filter(r => tg(r[6]) > today && String(r[7]) !== String(r[8])).map(r => tg(r[6])).sort(); return d.length ? ' · perubahan berikutnya ' + d[0] + ' (' + d.filter(x => x === d[0]).length + ' SKU)' : ' · tidak ada perubahan ke depan'; })() }
     : { level: 'red', text: 'Belum pernah diupload' };
   const byDt = {};
   readTextTab_(ss, STOK_TAB, STOK_HEADER).forEach(r => {

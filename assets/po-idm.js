@@ -923,7 +923,7 @@
   }
   function pMaster() {
     return masterCard('map', 'PLU mapping', 'File PLU_MAPPING.xlsx, sheet pertama, kolom PLU, BARCODE, MATERIAL, DESCRIPTION. Satu PLU boleh punya beberapa barcode. Maks 30 MB.', DATA.pluMap.length) +
-      masterCard('hrg', 'Harga DT (PriceList_Clean)', 'File PriceList_Clean.xlsx, sheet Price List. Hanya baris area Papua Maluku, kolom Harga Toko Tanpa PPN per Fib. Maks 30 MB.', DATA.harga.length);
+      '<section class="card">' + head('Harga DT', nf(DATA.harga.length) + ' baris') + '<p class="hint">Harga diambil dari Daftar harga Unilever di tool upload (satu daftar untuk seluruh JJ), Harga Toko Tanpa PPN per Fib. Harga yang dipakai mengikuti tanggal PO: baris dengan tanggal mulai terbaru yang sudah berlaku pada tanggal PO.</p></section>';
   }
 
   /* ---------- render ---------- */
