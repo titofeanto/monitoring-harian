@@ -1133,16 +1133,26 @@ if (typeof module !== 'undefined') {
     $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
     renderJasper(); renderLap(); renderKunj(); fabPaint();
   }
-  /* Tombol melayang 1/3 lebar untuk akun salesman: pindah cepat Ringkasan <-> Kunjungan Toko. */
+  /* Pintasan melayang kanan bawah: ketuk tombol, kartu tipis transparan muncul, latar meredup. Isi: Kunjungan Toko, Ringkasan, Jasper Saya, Laporan. */
   function fabPaint() {
-    const f = $('fabKunj'); if (!f) return;
-    let sales = false; try { sales = (JSON.parse(localStorage.getItem('mh_who') || 'null') || {}).peran === 'sales'; } catch (e) { /* mode privat */ }
-    const kunj = $('tab-kunj'), ring = $('tab-ring'), disini = CURTAB && CURTAB.id === 'tab-kunj';
-    f.hidden = !(sales && kunj && ring); document.body.classList.toggle('fab-on', !f.hidden);
-    f.querySelector('span').textContent = disini ? 'Ringkasan' : 'Kunjungan';
-    f.dataset.to = disini ? 'tab-ring' : 'tab-kunj';
+    const f = $('qnFab'); if (!f) return;
+    let ada = 0;
+    document.querySelectorAll('#qnCard .qn-i').forEach(b => {
+      const t = $(b.dataset.qn), ok = !!t && !t.hidden && !(t.closest('[hidden]'));
+      b.hidden = !ok; if (ok) ada++;
+      if (CURTAB && CURTAB.id === b.dataset.qn) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    f.hidden = ada < 2; document.body.classList.toggle('fab-on', !f.hidden);
+    if (f.hidden) qnTutup();
   }
-  document.addEventListener('click', e => { const f = e.target.closest('#fabKunj'); if (f) { openTab($(f.dataset.to)); window.scrollTo(0, 0); } });
+  function qnBuka() { $('qnCard').hidden = false; $('qnScrim').hidden = false; $('qnFab').setAttribute('aria-expanded', 'true'); document.body.classList.add('qn-open'); const c = $('qnCard').querySelector('.qn-i:not([hidden])'); if (c) c.focus(); }
+  function qnTutup() { const c = $('qnCard'); if (!c || c.hidden) return; c.hidden = true; $('qnScrim').hidden = true; $('qnFab').setAttribute('aria-expanded', 'false'); document.body.classList.remove('qn-open'); }
+  document.addEventListener('click', e => {
+    if (e.target.closest('#qnFab')) { $('qnCard').hidden ? qnBuka() : (qnTutup(), $('qnFab').focus()); return; }
+    if (e.target.closest('#qnScrim')) { qnTutup(); return; }
+    const i = e.target.closest('#qnCard .qn-i'); if (i) { qnTutup(); openTab($(i.dataset.qn)); window.scrollTo(0, 0); }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('qnCard') && !$('qnCard').hidden) { qnTutup(); $('qnFab').focus(); } });
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
   /* #sim / #fruit dari halaman lain membuka bagian itu */
   { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }

@@ -157,7 +157,9 @@
       <p class="hint" id="saveHasilMsg" style="margin:10px 0 0" hidden></p>
     </div>
   </main>
-  <button type="button" id="fabKunj" class="fab" data-to="tab-kunj" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg><span>Kunjungan</span></button>
+  <div class="qn-scrim" id="qnScrim" hidden></div>
+  <div class="qn-card" id="qnCard" role="menu" aria-label="Pintasan" hidden><button type="button" class="qn-i" data-qn="tab-kunj"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Kunjungan Toko</span></button><button type="button" class="qn-i" data-qn="tab-ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Ringkasan</span></button><button type="button" class="qn-i" data-qn="tab-jas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Jasper Saya</span></button><button type="button" class="qn-i" data-qn="tab-lap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Laporan</span></button></div>
+  <button type="button" id="qnFab" class="qn-fab" aria-label="Buka pintasan" aria-expanded="false" aria-controls="qnCard" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><svg class="qn-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <!-- POPUP: cek data (warning/catatan), dibuka dari tombol ringIssuesBtn -->
@@ -183,10 +185,10 @@
 <script src="assets/p6-calc.js?v=202612081200"></script>
 <script src="assets/lap.js?v=202612081200"></script>
 <script src="assets/kunjungan-calc.js?v=202612122950"></script>
-<script src="assets/kecilkan.js?v=202612132100"></script>
-<script src="assets/todo-calc.js?v=202612132100"></script>
-<script src="assets/todo-store.js?v=202612132100"></script>
-<script src="assets/kunjungan.js?v=202612132100"></script>
-<script src="assets/app.js?v=202612132100"></script>
+<script src="assets/kecilkan.js?v=202612132200"></script>
+<script src="assets/todo-calc.js?v=202612132200"></script>
+<script src="assets/todo-store.js?v=202612132200"></script>
+<script src="assets/kunjungan.js?v=202612132200"></script>
+<script src="assets/app.js?v=202612132200"></script>
 </body>
 </html>

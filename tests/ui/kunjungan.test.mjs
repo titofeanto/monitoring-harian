@@ -146,3 +146,15 @@ test('To-do kunjungan: tanpa tugas PIC, foto before after, satu ketukan, SKU ter
     noScroll(h);
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });
+
+test('Pintasan melayang: tombol kanan bawah membuka kartu berisi Kunjungan Toko, Ringkasan, Jasper Saya, Laporan', { skip }, async () => {
+  const srv = await startServer(8894, 'light');
+  try {
+    const h = await dom(8894, click('#qnFab'));
+    assert.match(h, /id="qnFab"[^>]*aria-expanded="true"/);
+    assert.match(h, /id="qnCard"(?![^>]*hidden)/, 'kartu terbuka');
+    assert.match(h, /id="qnScrim"(?![^>]*hidden)/, 'latar meredup');
+    for (const l of ['Kunjungan Toko', 'Ringkasan', 'Jasper Saya', 'Laporan']) assert.match(h, new RegExp('class="qn-i"[^>]*>(?:(?!</button>).)*' + l));
+    noScroll(h);
+  } finally { srv.close(); }
+});
