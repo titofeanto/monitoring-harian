@@ -932,9 +932,11 @@ if (typeof module !== 'undefined') {
       return U.kpiRow({ id: uid + key, name: label, icon: U.stIcon(tn, false), p: v, tone: tn, big: f(a), target: t ? f(t) : '', sisa: t ? f(Math.max(0, t - a)) : '', detail: det });
     };
     const cells = row('ss', 'SS', o.ss, o.ssA, o.ssT, rp, o.ssBu) + row('as', 'Assortment', o.as, o.asA, o.asT, x => idn1.format(x)) + row('eco', 'ECO', o.eco, o.ecoA, o.ecoT, x => idn.format(x));
+    const tiles = [['SS', o.ss], ['Assortment', o.as], ['ECO', o.eco]].map(([l, v]) => `<span class="rp-t" data-tone="${U.toneOf(v, tone(v, o.tf))}">${l}<b>${isFinite(v) ? Math.round(v * 100) + '%' : '–'}</b></span>`).join('');
     const sk = ` data-nm="${M.esc(String(o.nama).toLowerCase())}" data-ss="${isFinite(o.ss) ? o.ss : ''}" data-as="${isFinite(o.as) ? o.as : ''}" data-eco="${isFinite(o.eco) ? o.eco : ''}"${o.pin ? ' data-pin="1"' : ''}`;
     return `<div class="rk${o.cur ? ' is-cur' : ''}"${sk}${o.attr || ''}><div class="rk-h"><span class="si ${ic[0]}">${svg(ic[1])}</span><div class="it-i"><div class="nm">${M.esc(o.nama)}</div><div class="sk">${o.sub}</div></div>${tag}</div>
-      <div class="kpi-list dsr-k">${cells}</div></div>`;
+      <div class="rp-k">${tiles}</div>
+      <details class="rp-more"><summary>Rincian target dan sisa</summary><div class="kpi-list dsr-k">${cells}</div></details></div>`;
   }
 
   /* Urut: di atas daftar kartu DSR/DT. Hanya mengurutkan ulang kartu yang sudah ada di layar (angka tidak dihitung ulang);
@@ -1001,7 +1003,7 @@ if (typeof module !== 'undefined') {
             tagHtml: band(r), tf: r.tf, ss: ach(r.ssA, r.ssT), ssA: r.ssA, ssT: r.ssT, as: ach(r.asA, r.asT), asA: r.asA, asT: r.asT, eco: ach(r.ecoT, r.ecoP), ecoA: r.ecoT, ecoT: r.ecoP })).join('')
       + dsrCard({ nama: 'Total semua DT', cur: true, pin: true, tf: tfAll, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
     applySort($('tOverview'));
-    document.querySelectorAll('#tOverview [data-dt]').forEach(b => { const go = () => document.querySelector(`#dtChips .chip[data-k="${b.dataset.dt}"]`).click(); b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    document.querySelectorAll('#tOverview [data-dt]').forEach(b => { const go = () => document.querySelector(`#dtChips .chip[data-k="${b.dataset.dt}"]`).click(); b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
 
     const W = rows.filter(r => r.err || r.warn);
     showIssues(W.flatMap(r => (r.err ? [r.err] : r.m.warn).map(w => `${r.d.nama}: ${w}`)), []);
@@ -1154,7 +1156,7 @@ if (typeof module !== 'undefined') {
         return dsrCard({ nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
           ss: c.ach.ss, ssA: d.ss.aktual, ssT: d.ss.target, ssBu: buRows(d.ss.bu), as: c.ach.asrt, asA: d.asrt.aktual, asT: d.asrt.target, eco: c.ach.eco, ecoA: d.eco.tx, ecoT: d.eco.pjp }); }).join('')
       + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: `${MODEL.dsrList.length} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, { t: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].t, 0), a: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].a, 0) }]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
-    document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.i === b.dataset.i)); renderAll(); }; b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.i === b.dataset.i)); renderAll(); }; b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
     applySort($('tOverview'));
 
     showIssues(MODEL.warn, MODEL.note);

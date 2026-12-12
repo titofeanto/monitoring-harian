@@ -2285,3 +2285,20 @@ td>.tt-lnk{margin:-12px 0}
 .hd-dl-btn{margin-left:auto;flex:none;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink);cursor:pointer;padding:0}
 .hd-dl-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:1024px),(pointer:coarse){.hd-pill button,.hd-tools select{min-height:44px}.hd-dl-btn{width:44px;height:44px}.hd-pill button{padding:0 12px}}
+
+/* Ringkasan padat (2026-12-12): 3 petak persen per DSR, rincian target dan sisa dilipat. Semua angka lama tetap ada di dalam rincian. */
+.rp-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.rp-t{display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;background:var(--surface-2);font-size:12px;font-weight:500;color:var(--ink-2);min-width:0}
+.rp-t b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rp-t[data-tone="ok"] b{color:var(--ok)}.rp-t[data-tone="mid"] b{color:var(--warn-ink)}.rp-t[data-tone="bad"] b{color:var(--minus)}
+.rp-more{margin-top:4px}
+.rp-more>summary{display:flex;align-items:center;min-height:36px;font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;list-style:none}
+.rp-more>summary::-webkit-details-marker{display:none}
+.rp-more>summary::after{content:"";width:7px;height:7px;margin-left:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .16s}
+.rp-more[open]>summary::after{transform:rotate(225deg)}
+.rp-more .dsr-k{margin-top:4px;padding-top:4px;border-top:0}
+@media (max-width:1024px),(pointer:coarse){.rp-more>summary{min-height:44px}}
+#ringTop .st-big{margin:4px 0 12px}
+#ringTop .st-big>b{font-size:44px;font-weight:600}
+#ringTop .st-big>span{font-size:14px;font-weight:600}
+#ringTop .st-big small{font-size:12px;font-weight:400}
