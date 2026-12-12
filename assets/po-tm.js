@@ -36,13 +36,14 @@
   const linkUrl = t => location.origin + location.pathname.replace(/po-tm\.html$/, '') + 'po-toko.html?t=' + t;
   function renderPembeli() {
     const l = DATA.pembeli;
-    let h = '<div class="st-h"><div><h2>Pembeli</h2><p>Link unggah dan review PO untuk tiap pembeli. Pembeli hanya melihat PO miliknya.</p></div></div>';
+    const was = $('pmPembeli').querySelector('details.pm-all'), aktif = l.filter(p => p.link).length;
+    let h = '<details class="pm-all"' + (was && was.open ? ' open' : '') + '><summary><span class="pm-s1">Pembeli</span><span class="pm-s2">' + l.length + ' pembeli · ' + aktif + ' link aktif</span></summary><p class="fo-hint">Link unggah dan review PO untuk tiap pembeli. Pembeli hanya melihat PO miliknya.</p>';
     h += l.length ? '<ul class="fo-list">' + l.map(p => '<li class="pm-pb"><div class="fo-n"><b>' + esc(p.nama) + '</b><small>' + esc(p.pembeli_id) + ' · ' + esc(DATA.dt.nama) + ' · ' + (p.link ? 'link aktif' : 'belum ada link aktif') + '</small></div>' +
       (DATA.bolehLink ? '<div class="pm-act">' + (p.link ? '<input type="text" readonly class="pm-link" id="pmL-' + esc(p.pembeli_id) + '" value="' + esc(linkUrl(p.token)) + '" aria-label="Link ' + esc(p.nama) + '"><button type="button" class="btn plain" data-a="salin" data-id="' + esc(p.pembeli_id) + '">Salin</button>' +
         '<button type="button" class="btn plain" data-a="link" data-id="' + esc(p.pembeli_id) + '">Buat link baru</button><button type="button" class="btn plain" data-a="cabut" data-id="' + esc(p.pembeli_id) + '">Cabut</button>' :
         '<button type="button" class="btn main" data-a="link" data-id="' + esc(p.pembeli_id) + '">Buat link</button>') + '</div>' : '') + '</li>').join('') + '</ul>' : '<p class="fo-hint">Belum ada pembeli.</p>';
     if (DATA.bolehLink) h += '<details class="how"><summary>Tambah pembeli</summary><div class="pm-baru"><p class="fo-hint">Pembeli baru terikat ke <b>' + esc(DATA.dt.nama) + '</b> (' + esc(DATA.dt.kode) + '): stok, harga, dan intransit mengikuti DT ini, dan PO-nya hanya muncul di DT ini. Salah DT? Ganti DT dulu.</p><label class="pm-lbl" for="pmId">Kode pembeli (huruf atau angka, mis. TMJS)<input class="pm-cat" id="pmId" maxlength="10" autocomplete="off" autocapitalize="characters"></label><label class="pm-lbl" for="pmNama">Nama pembeli<input class="pm-cat" id="pmNama" maxlength="80" autocomplete="off"></label><button type="button" class="btn main" data-a="pembeli">Simpan pembeli</button></div></details>';
-    $('pmPembeli').innerHTML = h;
+    $('pmPembeli').innerHTML = h + '</details>';
   }
   const tglInput = (id, v) => '<input type="date" class="pm-tgl" id="' + id + '" value="' + esc(v || '') + '">';
   const hargaMap = () => { const m = {}; (DATA.produk || []).forEach(r => { if (r[4]) m[r[0]] = r[4]; }); return m; };

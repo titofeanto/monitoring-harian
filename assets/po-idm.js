@@ -152,7 +152,7 @@
   function ringkasKartu(angka, judul, ket, items, pilih, attr, bawah) {
     return '<section class="card st-top"><p class="st-big"><b>' + angka + '</b><span>' + judul + '<small>' + ket + '</small></span></p>' +
       (items.some(x => x.n) ? '<div class="st-bar" aria-hidden="true">' + items.map(x => x.n ? '<i class="k-' + (x.c || x.k) + '" style="flex-grow:' + x.n + '"></i>' : '').join('') + '</div>' : '') +
-      '<div class="st-sum' + (attr === 'data-kp' ? ' sc' : '') + '" role="group" aria-label="Pilih kategori yang ditampilkan">' + (attr === 'data-kp' ? items.filter(x => x.n).concat(items.filter(x => !x.n)) : items).map(x => '<button type="button" class="k-' + (x.c || x.k) + '" ' + attr + '="' + x.k + '" aria-pressed="' + (pilih === x.k) + '"><i class="st-dot"></i><span>' + x.l + '</span><b>' + x.n + '</b></button>').join('') + '</div>' + (bawah || '') + '</section>';
+      '<div class="st-sum sc" role="group" aria-label="Pilih kategori yang ditampilkan">' + items.filter(x => x.n).concat(items.filter(x => !x.n)).map(x => '<button type="button" class="k-' + (x.c || x.k) + '" ' + attr + '="' + x.k + '" aria-pressed="' + (pilih === x.k) + '"><i class="st-dot"></i><span>' + x.l + '</span><b>' + x.n + '</b></button>').join('') + '</div>' + (bawah || '') + '</section>';
   }
   const lagiBtn = (id, n, per) => n > 0 ? '<button type="button" class="btn plain more" id="' + id + '">Tampilkan ' + Math.min(per, n) + ' lagi (sisa ' + n + ')</button>' : '';
 
