@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="Jendela Jasper">
 <title>Kehadiran Salesman · Jendela Jasper</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=202612122800">
+<link rel="stylesheet" href="assets/style.css?v=202612122900">
 <script src="assets/boot.js?v=202611031000"></script>
 </head>
 <body data-page="hadir" class="jj">
@@ -79,18 +79,20 @@
     <section class="card st-top hd-atas" id="hdTop" aria-label="Ringkasan bulan"></section>
     <section class="card st-top" aria-label="Kunjungan pertama per hari">
       <div class="st-h kt-ph"><div><h2>Per salesman</h2><p id="hdSub"></p></div><div class="st-seg two" id="hdView" role="group" aria-label="Bentuk tampilan"><button type="button" data-view="ringkas" aria-pressed="true">Ringkas</button><button type="button" data-view="tabel" aria-pressed="false">Tabel</button></div></div>
-      <div class="hd-top">
-        <div class="f"><label for="hdMonth">Bulan</label><select id="hdMonth"></select></div>
-        <div class="f"><label for="hdSort">Urut</label><select id="hdSort"><option value="pct">Terendah dulu</option><option value="pcthi">Tertinggi dulu</option><option value="id">Kode salesman</option></select></div>
-        <div class="chips" id="hdFilter" role="group" aria-label="Tampilkan">
-          <button type="button" data-f="semua" aria-pressed="true">Semua</button>
-          <button type="button" data-f="merah" aria-pressed="false">Perlu dicek</button>
+      <div class="hd-bar">
+        <div class="chips hd-mo" id="hdMonth" role="group" aria-label="Bulan"></div>
+        <div class="hd-tools">
+          <div class="hd-pill" id="hdFilter" role="group" aria-label="Tampilkan">
+            <button type="button" data-f="semua" aria-pressed="true">Semua</button>
+            <button type="button" data-f="merah" aria-pressed="false">Perlu dicek</button>
+          </div>
+          <select id="hdSort" aria-label="Urut"><option value="pct">Terendah</option><option value="pcthi">Tertinggi</option><option value="id">Kode</option></select>
+          <button class="hd-dl-btn" id="hdCsv" type="button" aria-label="Unduh CSV" title="Unduh CSV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
         </div>
       </div>
       <div id="hdWrap"></div>
       <ul class="hd-legend" aria-label="Arti warna"><li><i class="ok"></i>Tepat waktu</li><li><i class="bad"></i>Terlambat atau geo 0</li><li><i class="abs"></i>Tidak ada kunjungan</li></ul>
       <details class="how"><summary>Cara baca</summary><p class="hint" id="hdNote"></p></details>
-      <button class="btn plain sm" id="hdCsv" type="button">Unduh CSV</button>
     </section>
   </main>
 </div>
@@ -103,6 +105,6 @@
 <script src="assets/status-banner.js?v=4"></script>
 <script src="assets/fresh.js?v=202611191600"></script>
 <script src="assets/nav.js?v=202612122100"></script>
-<script src="assets/hadir.js?v=202612081200"></script>
+<script src="assets/hadir.js?v=202612122900"></script>
 </body>
 </html>

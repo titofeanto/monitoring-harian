@@ -100,7 +100,7 @@
     list.sort(so === 'id' ? (a, b) => a.id.localeCompare(b.id)
       : so === 'pcthi' ? (a, b) => (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.id.localeCompare(b.id)
       : (a, b) => (a.pct == null ? 2 : a.pct) - (b.pct == null ? 2 : b.pct) || a.id.localeCompare(b.id));
-    if ($('hdSub')) $('hdSub').textContent = ($('hdMonth').selectedOptions[0] ? $('hdMonth').selectedOptions[0].text + ' · ' : '') + list.length + ' salesman';
+    if ($('hdSub')) $('hdSub').textContent = (MONTH ? BLN[+MONTH.slice(5, 7)] + ' ' + MONTH.slice(0, 4) + ' · ' : '') + list.length + ' salesman';
     let h = '<table class="hd"><thead><tr><th class="nm">Salesman</th><th class="pc">% hijau</th>' + V.days.map(dy => '<th class="' + (dy.libur ? 'lib' : '') + '"><span>' + dy.d + '</span><small>' + HARI[dow(dy.iso)] + '</small></th>').join('') + '</tr></thead><tbody>';
     list.forEach(s => {
       h += '<tr><th class="nm"><b>' + esc(s.id) + '</b>' + (s.nama ? '<span>' + esc(s.nama) + '</span>' : '') + '</th><td class="pc ' + (s.pct == null ? '' : s.pct >= 0.9 ? 'g' : s.pct >= 0.7 ? 'a' : 'r') + '">' + (s.pct == null ? '–' : Math.round(s.pct * 100) + '%') + '</td>';
@@ -131,8 +131,8 @@
     const ms = months();
     if (!ms.length) { return; }
     if (!ms.includes(MONTH)) MONTH = ms[0];
-    $('hdMonth').innerHTML = ms.map(m => '<option value="' + m + '">' + BLN[+m.slice(5, 7)] + ' ' + m.slice(0, 4) + '</option>').join('');
-    $('hdMonth').value = MONTH;
+    $('hdMonth').innerHTML = ms.map(m => '<button type="button" data-m="' + m + '" aria-pressed="' + (m === MONTH) + '">' + BLS[+m.slice(5, 7)] + ' ' + m.slice(2, 4) + '</button>').join('');
+    const on = $('hdMonth').querySelector('[aria-pressed="true"]'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   function csv() {
     const V = VIEW, q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
@@ -175,7 +175,10 @@
     }
   }
 
-  $('hdMonth').addEventListener('change', e => { MONTH = e.target.value; render(); });
+  $('hdMonth').addEventListener('click', e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    MONTH = b.dataset.m; document.querySelectorAll('#hdMonth [data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); render();
+  });
   $('hdSort').addEventListener('change', render);
   $('hdFilter').addEventListener('click', e => {
     const b = e.target.closest('[data-f]'); if (!b) return;

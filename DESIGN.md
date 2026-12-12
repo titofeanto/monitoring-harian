@@ -161,6 +161,21 @@ Hal yang sengaja tidak mengikuti ambang, dicatat satu per satu:
 4. **Sel libur `.hd td.lib`** (Kehadiran): opasitas .6 pada sel tanpa teks informasi; arti ada di legenda.
 5. **Tile 4, 5 atau lebih dari 6 buah** di >= 761 px tetap 4 kolom (belum ada contoh 5 tile); tile sisa tidak diisi.
 
+## Prinsip padat tapi lengkap (selera pemilik, dicatat 2026-12-12)
+
+Acuan: reel redesain tampilan kalender (IG uidesignmahsa), dipelajari dari pola UI-nya saja, tanpa menyalin teks, logo, atau data. Selera pemilik: **cari tampilan paling ringkas, tetapi tidak ada fitur yang hilang.** Ringkas dicapai dengan menggabung dan mengelompokkan, bukan dengan membuang.
+
+1. **Satu baris untuk satu pilihan berurutan.** Bulan, periode, atau DT dibuat deretan chip yang bisa digeser, bukan `select` dan bukan dua tombol maju-mundur. Satu ketukan pindah.
+2. **Kontrol sejenis jadi satu pil.** Pilihan 2-3 opsi (Semua / Perlu dicek, Hari / Minggu / Bulan) digabung dalam satu pil segmen; label pendek, satu kata bila bisa.
+3. **Kontrol sekunder satu baris.** Filter, urut, dan aksi (unduh) berjajar di satu baris. Aksi yang sudah dikenal jadi tombol ikon dengan `aria-label` dan `title`, bukan tombol teks.
+4. **Yang paling penting di atas, mendahului rincian.** Item terdekat atau terpenting jadi kartu yang bisa digeser mendatar; judul besar dulu, jenis atau kategori tepat di bawahnya.
+5. **Badge pendek berwarna sendiri.** Label di sel padat diringkas (satu kata, warna bermakna), tidak dipotong. Teks lengkap ada di tooltip atau lembar detail.
+6. **Beberapa toggle sejenis dilipat jadi satu baris.** Opsi yang jarang dipakai masuk satu kartu tenang, bukan tersebar.
+7. **Kelompokkan jadi kartu tenang.** Delapan isian jadi dua atau tiga kartu bertema; satu kartu khusus untuk hal yang punya alur sendiri (misalnya tautan rapat).
+8. **Aturan pengaman.** Tidak ada fitur, filter, atau data yang dihapus demi ringkas; target sentuh tetap 44 px di HP (kontrol boleh lebih kecil di >= 1100 px dengan mouse); teks informatif tetap >= 12 px; token warna dan pasangan gelap tidak berubah.
+
+Percobaan pertama: halaman Kehadiran (`kehadiran.html`). Bulan = deretan chip (`#hdMonth.chips.hd-mo`), Semua/Perlu dicek = pil (`.hd-pill`), urut = `select` pendek, unduh CSV = tombol ikon (`.hd-dl-btn`); semua dalam `.hd-bar`, dua baris di HP.
+
 ## Daftar periksa fitur baru
 
 1. Memakai token, bukan warna baru. Ada pasangan gelap.
