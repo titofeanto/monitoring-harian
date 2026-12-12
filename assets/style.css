@@ -2348,3 +2348,8 @@ td>.tt-lnk{margin:-12px 0}
 .pm-all .pm-s2{font-size:12px;color:var(--ink-2)}
 .pm-all[open]>summary{margin-bottom:4px}
 #pmPembeli.st-top{padding-top:8px;padding-bottom:8px}
+/* Kunjungan Toko: baris toko lebih rapat, isi tetap lengkap */
+.kj-act{margin:4px 0 0;font-size:12px;font-weight:500}
+.kj-act+.rk-s{margin-top:8px;padding-top:8px}
+.kj-d{margin-top:4px}
+.kj-d>summary{min-height:36px}
