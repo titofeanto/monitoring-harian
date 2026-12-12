@@ -2302,3 +2302,14 @@ td>.tt-lnk{margin:-12px 0}
 #ringTop .st-big>b{font-size:44px;font-weight:600}
 #ringTop .st-big>span{font-size:14px;font-weight:600}
 #ringTop .st-big small{font-size:12px;font-weight:400}
+
+/* PO Monitoring: kategori status satu baris, bisa digeser di HP; yang berisi di depan, tepi kanan memudar sebagai petunjuk (preview #3) */
+@media (max-width:899px){
+  .st-sum.sc{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:12px -16px 0;padding:2px 16px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+  .st-sum.sc::-webkit-scrollbar{display:none}
+  .st-sum.sc button{flex:none;margin:0;padding:0 12px;background:var(--surface-2);border-radius:10px;font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+  .st-sum.sc span{flex:none}
+  .st-sum.sc button[aria-pressed="true"]{background:var(--surface-2);box-shadow:0 0 0 1.5px var(--ink);color:var(--ink)}
+  .st-sum.sc b{color:var(--ink)}
+  #poTabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+}

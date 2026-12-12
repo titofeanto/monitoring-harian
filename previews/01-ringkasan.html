@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><title>PREVIEW #1 Ringkasan (Monitoring Harian)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../assets/style.css?v=202612123000">
+<style>
+.rp-note{margin:12px 16px 0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:12px;font-weight:500}
+.rp-hero{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center}
+.rp-hero .pc{font-size:44px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;grid-row:span 2}
+.rp-hero b{font-size:14px;font-weight:600}.rp-hero p{margin:0;font-size:12px;color:var(--ink-2)}
+.rp-bar{position:relative;height:8px;border-radius:8px;background:var(--surface-2);margin-top:12px}
+.rp-bar i{position:absolute;inset:0 auto 0 0;width:71%;border-radius:8px;background:var(--amb)}
+.rp-bar u{position:absolute;top:-3px;bottom:-3px;right:0;width:2px;background:var(--ink)}
+.rp-foot{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;color:var(--ink-2)}
+.rp-tools{display:flex;align-items:center;gap:8px;margin:0 0 4px}
+.rp-tools .m{font-size:12px;color:var(--ink-2);margin-right:auto}
+.rp-tools select{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font:inherit;font-size:12px;max-width:150px}
+.rp-issue{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 10px;border:0;border-radius:10px;background:var(--minus-bg);color:var(--minus);font:inherit;font-size:12px;font-weight:600}
+.rp-issue svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+ul.rp-l{list-style:none;margin:0;padding:0}
+.rp-l li{border-top:1px dashed var(--line)}.rp-l li:first-child{border-top:0}
+.rp-r{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;width:100%;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rp-r .n{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0}
+.rp-r .n i{width:8px;height:8px;border-radius:50%;flex:none}
+.rp-r .s{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.rp-lv{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px}
+.lv-a{background:var(--warn-bg);color:var(--warn-ink)}.lv-r{background:var(--minus-bg);color:var(--minus)}.lv-n{background:var(--surface-2);color:var(--ink-2)}
+.d-a{background:var(--amb)}.d-r{background:var(--minus)}.d-n{background:var(--ink-2)}
+.rp-k{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rp-k span{display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;background:var(--surface-2);font-size:12px;color:var(--ink-2)}
+.rp-k b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rp-k .ok b{color:var(--ok)}.rp-k .wa b{color:var(--warn-ink)}.rp-k .ba b{color:var(--minus)}
+.rp-d{margin:0 0 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;color:var(--ink-2)}
+.rp-d div{padding:6px 8px;border:1px dashed var(--line);border-radius:8px}.rp-d b{display:block;color:var(--ink);font-weight:600;font-size:12px}
+.rp-menu a{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:1px dashed var(--line);color:var(--ink);font-weight:600;font-size:14px;text-decoration:none}
+.rp-menu a:first-child{border-top:0}.rp-menu svg{width:16px;height:16px;fill:none;stroke:var(--ink-2);stroke-width:2;stroke-linecap:round}
+</style></head>
+<body class="jj" data-page="preview">
+<div id="appScreen">
+<header class="top"><div class="top-t"><h1 class="top-h">Ringkasan</h1><div class="top-s"><span>Data extract per 2026-11-17</span> <span>Dummy Timika</span></div></div></header>
+<p class="rp-note">PREVIEW #1: Ringkasan (Monitoring Harian). Data dummy, belum menggantikan halaman asli.</p>
+<main>
+ <div class="sec"><div class="chips" aria-label="Pilih DSR"><button type="button" aria-pressed="false">Semua</button><button type="button" aria-pressed="true">Salesman Timika 1</button><button type="button" aria-pressed="false">Salesman Timika 2</button><button type="button" aria-pressed="false">Salesman Timika 3</button></div></div>
+
+ <section class="card">
+  <div class="rp-hero"><span class="pc">71%</span><b>Capaian SS</b><p>Rp 253,6 Jt dari Rp 356,4 Jt · kurang Rp 102,8 Jt</p></div>
+  <div class="rp-bar" aria-hidden="true"><i></i><u></u></div>
+  <div class="rp-foot"><span>Insentif 3 DSR Rp 1.883.000</span><span>Garis = timegone 100%</span></div>
+ </section>
+
+ <section class="card">
+  <div class="rp-tools"><span class="m">3 DSR · Total DT</span>
+   <button type="button" class="rp-issue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>2 isu data</button>
+   <select aria-label="Urut"><option>Bawaan</option><option>Nama A-Z</option><option>SS tertinggi</option></select></div>
+  <ul class="rp-l">
+   <li><button type="button" class="rp-r" aria-expanded="true"><span class="n"><i class="d-a"></i>Salesman Timika 1 <small class="s">dipilih</small></span><span class="rp-lv lv-a">Amber</span>
+     <span class="s" style="grid-column:1/-1">Skor 84 · insentif Rp 1.582.000</span>
+     <span class="rp-k"><span class="ok">SS<b>151%</b></span><span class="ok">Assortment<b>100%</b></span><span class="wa">ECO<b>93%</b></span></span></button>
+     <div class="rp-d"><div>SS<b>Rp 116,9 Jt</b>Target Rp 77,4 Jt · sisa 0</div><div>Assortment<b>231</b>Target 231 · sisa 0</div><div>ECO<b>13</b>Target 14 · sisa 1</div></div></li>
+   <li><button type="button" class="rp-r" aria-expanded="false"><span class="n"><i class="d-r"></i>Salesman Timika 2</span><span class="rp-lv lv-r">Red</span>
+     <span class="s" style="grid-column:1/-1">Skor 21 · insentif Rp 182.000</span>
+     <span class="rp-k"><span class="ba">SS<b>52%</b></span><span class="ba">Assortment<b>89%</b></span><span class="wa">ECO<b>92%</b></span></span></button></li>
+   <li><button type="button" class="rp-r" aria-expanded="false"><span class="n"><i class="d-r"></i>Salesman Timika 3</span><span class="rp-lv lv-r">Red</span>
+     <span class="s" style="grid-column:1/-1">Skor 14 · insentif Rp 119.000</span>
+     <span class="rp-k"><span class="ba">SS<b>44%</b></span><span class="ba">Assortment<b>79%</b></span><span class="ba">ECO<b>83%</b></span></span></button></li>
+   <li><button type="button" class="rp-r" aria-expanded="false"><span class="n"><i class="d-n"></i>Total DT</span><span class="rp-lv lv-n">DSS</span>
+     <span class="s" style="grid-column:1/-1">3 DSR · insentif Rp 1.883.000</span>
+     <span class="rp-k"><span class="ba">SS<b>71%</b></span><span class="ba">Assortment<b>89%</b></span><span class="ba">ECO<b>90%</b></span></span></button></li>
+  </ul>
+ </section>
+
+ <section class="card rp-menu" aria-label="Rincian lain">
+  <a href="#">Omset Harian<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Salesman Timika 1: insentif<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Secondary Sales<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Rekap SS 3 Bulan (Penyetaraan Kuartal)<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Assortment (NGDMS)<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Toko<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+  <a href="#">Norms SKU dan SKU Fokus<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
+ </section>
+</main></div>
+</body></html>
