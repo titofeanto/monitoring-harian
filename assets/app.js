@@ -1131,13 +1131,23 @@ if (typeof module !== 'undefined') {
       document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
     $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
-    renderJasper(); renderLap(); renderKunj();
+    renderJasper(); renderLap(); renderKunj(); fabPaint();
   }
+  /* Tombol melayang 1/3 lebar untuk akun salesman: pindah cepat Ringkasan <-> Kunjungan Toko. */
+  function fabPaint() {
+    const f = $('fabKunj'); if (!f) return;
+    let sales = false; try { sales = (JSON.parse(localStorage.getItem('mh_who') || 'null') || {}).peran === 'sales'; } catch (e) { /* mode privat */ }
+    const kunj = $('tab-kunj'), ring = $('tab-ring'), disini = CURTAB && CURTAB.id === 'tab-kunj';
+    f.hidden = !(sales && kunj && ring); document.body.classList.toggle('fab-on', !f.hidden);
+    f.querySelector('span').textContent = disini ? 'Ringkasan' : 'Kunjungan';
+    f.dataset.to = disini ? 'tab-ring' : 'tab-kunj';
+  }
+  document.addEventListener('click', e => { const f = e.target.closest('#fabKunj'); if (f) { openTab($(f.dataset.to)); window.scrollTo(0, 0); } });
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
   /* #sim / #fruit dari halaman lain membuka bagian itu */
   { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }
 
-  function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); }
+  function renderAll() { fabPaint(); renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); }
   function renderKunj() {
     if (!CURTAB || CURTAB.id !== 'tab-kunj' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHKunj) return;
     window.MHKunj.render($('p-kunj'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], todo: {

@@ -124,7 +124,7 @@
     rows(CTX.d).forEach(x => { byKode[x.kode] = x; });
     const recs = Object.values(TD.state), r = C.ringkas(recs, byKode, CTX.model.kunjTanggal), sy = { ok: 'Terkirim ke server', jalan: 'Mengirim ke server...', gagal: 'Tersimpan di HP, belum terkirim' }[TD.kirim] || 'Tersimpan di HP';
     box.hidden = false;
-    box.innerHTML = `<h2>Centang Anda dan data sistem</h2>` + (!r.tugas && !r.sku ? `<p class="hint">Centang pekerjaan di tiap toko pada Rute hari ini. Hasil resmi tetap dari data sistem, jadi centang SKU akan dicocokkan dengan data berikutnya.</p>` :
+    box.innerHTML = `<h2>Centang Anda dan data sistem</h2>` + (!r.tugas && !r.sku ? `<p class="hint">Centang pekerjaan di tiap toko saat kunjungan. Hasil resmi tetap dari data sistem, jadi centang SKU akan dicocokkan dengan data berikutnya.</p>` :
       `<div class="kpis"><div class="kpi"><div class="l">Tugas dicentang</div><div class="v">${nf(r.tugas)}</div></div><div class="kpi"><div class="l">SKU dicentang</div><div class="v">${nf(r.sku - r.lewat)}</div><div class="s">${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</div></div></div>` +
       (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '')) +
       `<p class="td-s">${esc(sy)} · data sistem s.d. ${esc(tgl(CTX.model.kunjTanggal))}</p>`;
@@ -164,7 +164,7 @@
     return `<div class="rk"><div class="rk-h"><span class="si ${s[0]}">${svg(s[1])}</span><div class="it-i"><div class="nm">${esc(x.nama)}</div><div class="sk">${esc(sub.join(' · '))}</div></div></div>` +
       `<p class="kj-act">${esc(x.mingguIni && x.status !== 'aman' ? 'Sudah order minggu ini, lanjut minggu depan' : s[2])}</p>` +
       `<div class="rk-s"><div class="${mTone}"><small>Minggu order</small><b>${x.minggu} / ${x.target}</b><em>sisa ${x.sisa} minggu</em></div>${asrtCell(x.asrt, M)}` +
-      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${CTX && ST.f === 'hari' && todoAktif() ? tdCard(x, M) : det}</div>`;
+      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${CTX && todoAktif() ? tdCard(x, M) : det}</div>`;
   }
 
   function tiles(list, M) {
