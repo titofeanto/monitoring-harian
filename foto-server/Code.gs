@@ -63,6 +63,8 @@ function doPost(e) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonOut_({ error: 'bad_request', message: 'Body harus objek JSON.' });
     if (body.action === 'unggahFoto') return jsonOut_(unggahFoto_(body));
     if (body.action === 'nilaiFoto') return jsonOut_(nilaiFoto_(body));
+    if (body.action === 'unggahPajangan') return jsonOut_(unggahPajangan_(body));
+    if (body.action === 'muatPajangan') return jsonOut_(muatPajangan_(body));
     if (body.action === 'simpanPenilaian') return jsonOut_(simpanPenilaian_(body));
     if (body.action === 'buatTugas') return jsonOut_(buatTugas_(body));
     if (body.action === 'simpanSstd') return jsonOut_(simpanSstd_(body));
@@ -98,6 +100,7 @@ function readReg_() {
     nama_dt: String(r[col('nama_dt')] || '').trim(),
     aktif: String(r[col('aktif')]).toUpperCase() !== 'FALSE',
     jabatan: col('jabatan') < 0 ? '' : String(r[col('jabatan')] || '').trim().slice(0, 40),
+    kode_dsr: col('kode_dsr') < 0 ? '' : String(r[col('kode_dsr')] || '').trim(),
   })).filter(r => r.kode_akses && r.aktif)
     .map(r => r.peran === 'dt' && /^(supervisor|spv)\b/i.test(r.jabatan) ? Object.assign(r, { peran: 'spv' }) : r);
 }
@@ -246,6 +249,56 @@ function unggahFoto_(body) {
     else sh.appendRow(row);
     return { ok: true, pada: pada, status: 'menunggu' };
   } finally { lock.releaseLock(); }
+}
+
+// ---------- foto pajangan sebelum dan sesudah (akun salesman, to-do kunjungan di Monitoring Harian) ----------
+/* Satu foto per tanggal|DSR|toko|tipe (sebelum atau sesudah); foto baru menggantikan dan membuang yang lama. Toko = kode Outlet Master,
+   bukan id toko SBA, jadi tidak lewat daftar SBA. Hanya akun salesman; Supervisor belum melihatnya (data tersimpan untuk nanti). */
+const PJG_TAB = 'PAJANGAN_FOTO';
+const PJG_HEAD = ['dt_kode', 'kode_dsr', 'tanggal', 'toko', 'tipe', 'file_id', 'diunggah_pada'];
+const PJG_TIPE = ['sebelum', 'sesudah'], PJG_MUNDUR_HARI = 14;
+function pjgSales_(body) {
+  const code = String((body && body.code) || '').trim();
+  if (!code) return { error: 'missing_code' };
+  const r = readReg_().find(x => x.kode_akses === code);
+  if (!r) { noteBadCode_(); return { error: 'invalid_code' }; }
+  const dsr = parseInt(r.kode_dsr, 10);
+  if ((r.peran !== 'sales' && r.peran !== 'salesman') || !isFinite(dsr) || !r.dt_kode) return { error: 'forbidden', message: 'Foto pajangan hanya untuk akun salesman.' };
+  return { dt_kode: r.dt_kode, dsr: String(dsr) };
+}
+function pjgSheet_() {
+  const ss = pusat_();
+  let sh = ss.getSheetByName(PJG_TAB);
+  if (!sh) { sh = ss.insertSheet(PJG_TAB); jadiTeks_(sh); sh.getRange(1, 1, 1, PJG_HEAD.length).setValues([PJG_HEAD]); }
+  return sh;
+}
+function pjgRows_(sh) {
+  return sh.getDataRange().getValues().slice(1).map((r, i) => { const o = { r: i + 2 }; PJG_HEAD.forEach((h, k) => { o[h] = String(r[k] == null ? '' : r[k]); }); return o; }).filter(o => o.toko);
+}
+function unggahPajangan_(body) {
+  const a = pjgSales_(body); if (a.error) return a;
+  const hari = nowWit_().slice(0, 10), shift = n => new Date(Date.parse(hari + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  const tgl = String(body.tanggal || ''), toko = String(body.toko || '').trim(), tipe = String(body.tipe || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > shift(1) || tgl < shift(-PJG_MUNDUR_HARI)) return { error: 'bad_request', message: 'tanggal di luar rentang.' };
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(toko)) return { error: 'bad_request', message: 'kode toko tidak valid.' };
+  if (PJG_TIPE.indexOf(tipe) < 0) return { error: 'bad_request', message: 'tipe harus sebelum atau sesudah.' };
+  const foto = bacaFoto_(body.foto); if (foto.error) return foto;
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const sh = pjgSheet_(), old = pjgRows_(sh).find(o => o.dt_kode === a.dt_kode && o.kode_dsr === a.dsr && o.tanggal === tgl && o.toko === toko && o.tipe === tipe);
+    const pada = nowWit_();
+    const fileId = driveSimpan_(Utilities.base64Decode(foto.b64), a.dt_kode + '_' + a.dsr + '_' + toko + '_' + tgl + '_' + tipe + '_' + pada.replace(/\D/g, '') + '.jpg');
+    const row = [a.dt_kode, a.dsr, tgl, toko, tipe, fileId, pada];
+    if (old) { sh.getRange(old.r, 1, 1, PJG_HEAD.length).setValues([row]); try { driveBuang_(old.file_id); } catch (e) { /* sudah hilang */ } }
+    else sh.appendRow(row);
+    return { ok: true, pada: pada };
+  } finally { lock.releaseLock(); }
+}
+/** Foto pajangan milik DSR itu dalam PJG_MUNDUR_HARI hari terakhir: [{tanggal, toko, tipe, pada}]. Tanpa isi foto. */
+function muatPajangan_(body) {
+  const a = pjgSales_(body); if (a.error) return a;
+  const hari = nowWit_().slice(0, 10), dari = new Date(Date.parse(hari + 'T00:00:00Z') - PJG_MUNDUR_HARI * 86400000).toISOString().slice(0, 10);
+  return { ok: true, rows: pjgRows_(pjgSheet_()).filter(o => o.dt_kode === a.dt_kode && o.kode_dsr === a.dsr && o.tanggal >= dari).map(o => ({ tanggal: o.tanggal, toko: o.toko, tipe: o.tipe, pada: o.diunggah_pada })) };
 }
 
 function nilaiFoto_(body) {

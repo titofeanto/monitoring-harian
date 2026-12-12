@@ -129,3 +129,12 @@ test('KPI Great Sales per salesman dari data harian: FOP, Banded (ambang SPM 0,8
   assert.deepEqual(plain([kosong.fop.pct, kosong.banded.pct, kosong.asrt.pct]), [null, null, null]);
   assert.equal(C.gsRingkas([t({ minggu: 2 })], { fop: 2 }).fop.weekly, 1, 'minggu order bisa diatur lewat CONFIG fop_weekly');
 });
+
+test('hari menurut WIT dan rute hari ini', () => {
+  assert.equal(C.hariWit(Date.UTC(2026, 11, 11, 14, 59)), 'Jumat');   // 23.59 WIT
+  assert.equal(C.hariWit(Date.UTC(2026, 11, 11, 15, 0)), 'Sabtu');    // 00.00 WIT
+  assert.equal(C.hariWit(Date.UTC(2026, 11, 13, 2, 0)), 'Minggu');
+  const l = [{ nama: 'B', pjp: 'Jumat' }, { nama: 'A', pjp: ' Jumat ' }, { nama: 'C', pjp: 'Senin' }, { nama: 'D', pjp: '' }];
+  assert.deepEqual(C.ruteHari(l, 'Jumat').map(x => x.nama).sort(), ['A', 'B']);
+  assert.deepEqual(C.ruteHari(l, 'Minggu'), []);
+});

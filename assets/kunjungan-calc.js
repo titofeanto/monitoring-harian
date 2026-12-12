@@ -46,6 +46,15 @@
   /** Hari kunjungan digeser n hari kerja (Senin-Sabtu). Bukan nama hari = apa adanya. */
   function geserHari(h, n) { const i = HARI.indexOf(String(h || '').trim()); return i < 0 ? h : HARI[(i + n + 6 * 4) % 6]; }
 
+  /** Nama hari (Senin..Minggu) pada waktu Papua (WIT, UTC+9) untuk waktu ms. Dipakai untuk "Rute hari ini". */
+  function hariWit(ms) { return ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][new Date(ms + 9 * 36e5).getUTCDay()]; }
+  /** Toko yang PJP-nya jatuh pada hari itu, yang paling berisiko dulu (urutan perluDihubungi), lalu nama. */
+  function ruteHari(list, hari) {
+    const rank = new Map(perluDihubungi(list).map((x, i) => [x, i]));
+    return list.filter(x => String(x.pjp || '').trim() === hari)
+      .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e6) - (rank.has(b) ? rank.get(b) : 1e6) || String(a.nama).localeCompare(String(b.nama)));
+  }
+
   /** "21-22", "21:22, 31-32" -> [['21','22'], ...]. */
   function pasanganOf(v) {
     return String(v || '').split(/[,;]/).map(s => s.split(/[-:/]/).map(x => { const n = parseInt(x, 10); return isFinite(n) ? String(n) : ''; }))
@@ -122,7 +131,7 @@
       const avg3 = h3.length ? h3.reduce((s, v) => s + v, 0) / h3.length : null, asLy = hitTrend(t.kode, ly);
       const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {};
       JENIS.forEach(([j]) => {
-        const l = daftar[j].filter(x => bpOk(x.bp));
+        const l = daftar[j].filter(x => bpOk(x.bp)).map(x => o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : x);
         kpi[j] = { total: l.length, ada: l.filter(x => (p.bp[x.bp] || 0) > 0), kurang: l.filter(x => !((p.bp[x.bp] || 0) > 0)) };
       });
       return {
@@ -168,5 +177,5 @@
     return r;
   }
 
-  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas };
+  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari };
 })();

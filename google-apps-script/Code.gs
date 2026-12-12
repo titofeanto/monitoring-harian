@@ -523,6 +523,60 @@ function testRead() {
   });
 }
 
+/* ---------- To-do kunjungan toko (akun salesman) ----------
+   Centang DSR hanya rekap sementara; hasil resmi tetap dari extract DMS. Satu baris per tanggal|dsr|toko.
+   tugas = kunci tugas tetap dipisah koma, sku = kunci SKU (JENIS:kode) dipisah koma. Baris tanpa isi dihapus. */
+const TODO_TAB = 'TODO_KUNJUNGAN';
+const TODO_HEADER = ['tanggal', 'kode_dsr', 'dt_kode', 'toko', 'tugas', 'sku', 'pada'];
+const TODO_TUGAS = ['pajangan', 'stok', 'harga', 'promo'];
+const TODO_MAX_ROWS = 40, TODO_MAX_SKU = 80, TODO_SIMPAN_HARI = 45, TODO_MUNDUR_HARI = 14;
+/** Akun salesman dari kode akses, atau { error }. */
+function todoAuth_(body) {
+  const me = findSales_(readRegistry_(), String((body && body.code) || '').trim());
+  const dsr = me ? kodeNum_(me.kode_dsr) : '';
+  if (!me || !dsr) return { error: 'forbidden', message: 'To-do kunjungan hanya untuk akun salesman.' };
+  return { me: me, dsr: dsr };
+}
+const todoList_ = v => String(v === null || v === undefined ? '' : v).split(',').map(x => x.trim()).filter(Boolean);
+function simpanTodo_(body) {
+  const a = todoAuth_(body); if (a.error) return a;
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
+  if (rows.length > TODO_MAX_ROWS) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + TODO_MAX_ROWS + ').' };
+  const hari = Utilities.formatDate(new Date(), PO_TZ, 'yyyy-MM-dd'), batasAtas = poShift_(hari, 1), batasBawah = poShift_(hari, -TODO_MUNDUR_HARI);
+  const bersih = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], n = 'Baris ' + (i + 1) + ': ';
+    if (!r || typeof r !== 'object') return { error: 'bad_request', message: n + 'bukan objek.' };
+    const tgl = String(r.tanggal || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > batasAtas || tgl < batasBawah) return { error: 'bad_request', message: n + 'tanggal di luar rentang.' };
+    const toko = String(r.toko || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,20}$/.test(toko)) return { error: 'bad_request', message: n + 'kode toko tidak valid.' };
+    const tugas = Array.isArray(r.tugas) ? r.tugas.map(String) : [], sku = Array.isArray(r.sku) ? r.sku.map(String) : [];
+    if (tugas.some(t => TODO_TUGAS.indexOf(t) < 0)) return { error: 'bad_request', message: n + 'tugas tidak dikenal.' };
+    if (sku.length > TODO_MAX_SKU || sku.some(k => !/^[A-Z]+:[A-Za-z0-9_.-]{1,20}$/.test(k))) return { error: 'bad_request', message: n + 'SKU tidak valid.' };
+    bersih.push({ tanggal: tgl, toko: toko, tugas: TODO_TUGAS.filter(t => tugas.indexOf(t) >= 0), sku: sku.filter((k, j) => sku.indexOf(k) === j) });
+  }
+  const pada = poNow_(), lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), potong = poShift_(hari, -TODO_SIMPAN_HARI);
+    const ada = readObjs_(ss, TODO_TAB).filter(r => String(r.tanggal) >= potong);
+    const kunci = (t, d, k) => t + '|' + d + '|' + k, baru = {};
+    bersih.forEach(b => { baru[kunci(b.tanggal, a.dsr, b.toko)] = b; });
+    const out = ada.filter(r => !(kunci(String(r.tanggal), String(r.kode_dsr), String(r.toko)) in baru)).map(r => TODO_HEADER.map(h => r[h]));
+    Object.keys(baru).forEach(k => { const b = baru[k]; if (b.tugas.length || b.sku.length) out.push([b.tanggal, a.dsr, a.me.dt_kode || '', b.toko, b.tugas.join(','), b.sku.join(','), pada]); });
+    writeObjs_(ss, TODO_TAB, TODO_HEADER, out);
+  } finally { lock.releaseLock(); }
+  return { ok: true, rows: bersih.length };
+}
+function muatTodo_(body) {
+  const a = todoAuth_(body); if (a.error) return a;
+  const rows = readObjs_(SpreadsheetApp.getActiveSpreadsheet(), TODO_TAB).filter(r => String(r.kode_dsr) === a.dsr)
+    .map(r => ({ tanggal: String(r.tanggal), toko: String(r.toko), tugas: todoList_(r.tugas).filter(t => TODO_TUGAS.indexOf(t) >= 0), sku: todoList_(r.sku), pada: String(r.pada || '') }));
+  return { ok: true, rows: rows };
+}
+
 function doPost(e) {
   try {
     let body;
@@ -531,6 +585,8 @@ function doPost(e) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonOut({ error: 'bad_request', message: 'Body harus objek JSON.' });
 
     if (body.action === 'simpanStok') return jsonOut(simpanStok_(body));
+    if (body.action === 'simpanTodo') return jsonOut(simpanTodo_(body));
+    if (body.action === 'muatTodo') return jsonOut(muatTodo_(body));
     if (body.action === 'cekKodeAdmin') return jsonOut(adminAuth_(String(body.kode || '')) || { ok: true });
     if (body.action === 'setStatus') return jsonOut(setStatus_(body));
     if (body.action === 'gantiKodeAdmin') return jsonOut(gantiKodeAdmin_(body));

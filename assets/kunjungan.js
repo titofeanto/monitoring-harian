@@ -16,9 +16,126 @@
     aman: ['ok', 'check', 'Sudah order 3 minggu'],
   };
   const FILTER = [['minggu', 'Belum order minggu ini', x => !x.mingguIni], ['bulan', 'Belum order bulan ini', x => !x.minggu], ['kpi', 'SKU KPI belum lengkap', x => x.kpiKurang > 0], ['semua', 'Semua', () => true]];
+  /* Hari ini menurut waktu Papua. ?hari=Jumat dipakai uji untuk mengunci hari. */
+  const hariIni = () => { const q = new URLSearchParams(location.search).get('hari'); return q || window.MHKunjCalc.hariWit(Date.now()); };
+  const filters = () => { const h = hariIni(); return h === 'Minggu' ? FILTER : [['hari', 'Rute hari ini · ' + h, x => String(x.pjp || '').trim() === h]].concat(FILTER); };
+  const awal = list => filters()[0][0] === 'hari' && list.some(filters()[0][2]) ? 'hari' : 'minggu';
   const SORT = [['', 'Prioritas'], ['nama', 'Nama A-Z'], ['asrt', 'Assortment terendah']];
   const ST = { q: '', f: 'minggu', s: '', limit: 60, key: '' };
   let CTX = null;
+
+  /* To-do kunjungan (hanya akun salesman, hanya pada filter Rute hari ini). Centang = rekap sementara; hasil resmi dari data sistem. */
+  const TD = { state: {}, fo: { meta: {}, q: [] }, key: '', timer: 0, kirim: '', fotoBusy: false, buka: new Set(), fotoErr: null, f: { q: '', bu: '', sudah: false } };
+  const who = () => { try { return JSON.parse(localStorage.getItem('mh_who') || 'null'); } catch (e) { return null; } };
+  const todoAktif = () => !!(CTX && CTX.todo && CTX.todo.kode && window.MHTodoCalc && window.MHTodoStore && (who() || {}).peran === 'sales');
+  /* Tanggal kunjungan = hari ini menurut WIT. ?tgl=YYYY-MM-DD mengunci tanggal untuk uji. */
+  const tglIni = () => new URLSearchParams(location.search).get('tgl') || new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+  /* Urutan flagging: SKU Fokus dulu, lalu COTC, NPD, Market Maker, Banded. */
+  const SKU_JENIS = [['FOKUS', 'SKU Fokus'], ['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded']];
+  const BU_LABEL = { FO: 'Foods', HC: 'Home Care', PC: 'Personal Care', BW: 'Beauty & Wellbeing', IC: 'Ice Cream' };
+  const judul = v => BU_LABEL[String(v).toUpperCase()] || String(v || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  function tdSimpan() { window.MHTodoStore.simpan(TD.key, TD.state); window.MHTodoStore.simpanFoto(TD.key, TD.fo); }
+  function tdSinkron() {
+    if (!todoAktif()) return;
+    const key = TD.key, S = window.MHTodoStore;
+    TD.kirim = 'jalan';
+    S.sinkron({ state: TD.state, kirim: rows => CTX.todo.kirim(rows), ambil: () => CTX.todo.ambil(), sekarang: () => TD.state }).then(r => {
+      if (TD.key !== key) return;
+      TD.state = r.state; tdSimpan(); TD.kirim = r.gagal ? 'gagal' : 'ok';
+      if (CTX) { tdRekap(); fill(); }
+    });
+    if (TD.fotoBusy || !CTX.todo.kirimFoto) return;
+    TD.fotoBusy = true;
+    const snap = TD.fo, kk = x => x.tanggal + '|' + x.toko + '|' + x.tipe, ada = new Set(snap.q.map(kk));
+    S.sinkronFoto({ fo: snap, kirim: rec => CTX.todo.kirimFoto(rec), ambil: () => CTX.todo.ambilFoto() }).then(r => {
+      TD.fotoBusy = false;
+      if (TD.key !== key) return;
+      // foto yang ditambah saat pengiriman berjalan tetap dipertahankan
+      const baru = TD.fo.q.filter(x => !ada.has(kk(x)));
+      TD.fo = { meta: Object.assign({}, r.fo.meta, ...Object.keys(TD.fo.meta).filter(k => !(k in snap.meta)).map(k => ({ [k]: TD.fo.meta[k] }))), q: r.fo.q.concat(baru) };
+      tdSimpan(); if (CTX) fill();
+    });
+  }
+  /* Ambil foto dari kamera: dikecilkan di HP, masuk antrean, terkirim otomatis begitu ada sinyal. */
+  async function tdFoto(input) {
+    const file = input.files && input.files[0], toko = input.dataset.toko, tipe = input.dataset.fo; input.value = '';
+    if (!file || !window.MHKecil) return;
+    try {
+      const foto = await window.MHKecil.kecilkan(file);
+      const r = window.MHTodoStore.tambahFoto(TD.fo, { tanggal: tglIni(), toko, tipe, foto }, new Date().toISOString());
+      if (r.error) { TD.fotoErr = { toko, msg: 'Antrean foto di HP penuh. Tunggu foto sebelumnya terkirim, atau cari sinyal.' }; fill(); return; }
+      TD.fo = r.fo; TD.fotoErr = null; tdSimpan(); fill(); tdSinkron();
+    } catch (e) { TD.fotoErr = { toko, msg: String((e && e.message) || 'Foto gagal diproses.') }; fill(); }
+  }
+  /* Sembunyikan atau tampilkan baris SKU menurut pencarian, kategori, dan "sudah dibeli". Tanpa render ulang supaya kolom cari tidak kehilangan fokus. */
+  function tdTerapkan(root) {
+    const f = TD.f, q = f.q.trim().toLowerCase();
+    (root || CTX.el).querySelectorAll('.td-sku').forEach(el => {
+      el.hidden = (el.dataset.sudah === '1' && el.dataset.on !== '1' && !f.sudah) || (!!f.bu && el.dataset.bu !== f.bu) || (!!q && el.dataset.nama.indexOf(q) < 0);
+    });
+  }
+  function tdKontrol() {
+    CTX.el.querySelectorAll('.td-q').forEach(i => { if (i.value !== TD.f.q) i.value = TD.f.q; });
+    CTX.el.querySelectorAll('.td-shc').forEach(c => { c.checked = TD.f.sudah; });
+    CTX.el.querySelectorAll('.td-bu button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bu === TD.f.bu)));
+  }
+  function tdCard(x, M) {
+    const C = window.MHTodoCalc, esc = M.esc, tgl0 = tglIni(), rec = TD.state[tgl0 + '|' + x.kode] || { tugas: [], sku: [] };
+    const semua = C.skuSemua(x), st = C.statusSku(Object.assign({ tanggal: tgl0 }, rec), x, CTX.model.kunjTanggal);
+    const BADGE = { terbaca: ['ok', 'terbaca di sistem'], menunggu: ['wait', 'menunggu data sistem'], tidak: ['bad', 'belum terbaca di sistem'] };
+    const lengkap = C.fotoLengkap(TD.fo.meta, tgl0, x.kode);
+    const baris = (jenis, key, label, on, o) => {
+      o = o || {};
+      const kunci = !on && o.syarat && !o.syarat.ok;
+      return `<div class="td-row${o.cls ? ' ' + o.cls : ''}"${o.attr || ''}><button type="button" class="td-i" data-td="${jenis}~${esc(key)}" data-toko="${esc(x.kode)}" aria-pressed="${on}"${kunci ? ' disabled' : ''}><span class="td-c" aria-hidden="true"></span><span class="td-t">${esc(label)}${o.badge || ''}${kunci ? `<small class="td-need">${esc(o.syarat.msg)}</small>` : ''}</span></button>${o.extra || ''}</div>`;
+    };
+    const fotoBtn = tipe => {
+      const k = tgl0 + '|' + x.kode + '|' + tipe, m = TD.fo.meta[k], lbl = tipe === 'sebelum' ? 'Foto sebelum' : 'Foto sesudah';
+      const info = !m ? 'Belum ada foto' : m.terkirim ? 'Terkirim' : 'Antre di HP, menunggu sinyal';
+      return `<label class="btn plain td-fb${m ? ' ada' : ''}"><span>${lbl}${m ? ' (ganti)' : ''}</span><small>${info}</small><input type="file" accept="image/*" capture="environment" class="td-file" data-fo="${tipe}" data-toko="${esc(x.kode)}"></label>`;
+    };
+    const err = TD.fotoErr && TD.fotoErr.toko === x.kode ? `<p class="td-err" role="alert">${esc(TD.fotoErr.msg)}</p>` : '';
+    const fotoBox = `<div class="td-fo">${fotoBtn('sebelum')}${fotoBtn('sesudah')}</div>${err}`;
+    let h = C.TUGAS.map(([k, l]) => {
+      const on = rec.tugas.indexOf(k) >= 0;
+      return baris('tugas', k, l, on, k === 'pajangan' ? { extra: fotoBox, syarat: { ok: lengkap, msg: 'Kirim foto sebelum dan sesudah dulu' } } : {});
+    }).join('');
+    // SKU: filter di atas, lalu satu bagian lipat per flagging
+    const buList = Array.from(new Set(semua.map(i => i.bu).filter(Boolean))).sort();
+    if (semua.length) {
+      h += `<div class="td-ctl"><input type="search" class="td-q" placeholder="Cari nama SKU" aria-label="Cari nama SKU" autocomplete="off" value="${esc(TD.f.q)}">` +
+        (buList.length > 1 ? `<div class="td-bu" role="group" aria-label="Filter kategori"><button type="button" data-bu="" aria-pressed="${!TD.f.bu}">Semua</button>${buList.map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${TD.f.bu === b}">${esc(judul(b))}</button>`).join('')}</div>` : '') +
+        `<label class="td-sh"><input type="checkbox" class="td-shc"${TD.f.sudah ? ' checked' : ''}><span>Tampilkan yang sudah dibeli bulan ini</span></label></div>`;
+    }
+    SKU_JENIS.forEach(([j, lbl]) => {
+      const l = semua.filter(i => i.jenis === j); if (!l.length) return;
+      const kurang = l.filter(i => !i.sudah).length, dic = l.filter(i => rec.sku.indexOf(i.key) >= 0).length, sk = x.kode + '|' + j;
+      h += `<details class="td-sec" data-tk="${esc(sk)}"${TD.buka.has(sk) ? ' open' : ''}><summary>${esc(lbl)} <span class="td-p">${dic} dicentang · ${kurang} belum dibeli</span></summary>` +
+        l.map(i => { const on = rec.sku.indexOf(i.key) >= 0, b = on && BADGE[st[i.key]], sd = i.sudah ? ' <em class="td-b done">sudah dibeli</em>' : '';
+          return baris('sku', i.key, i.nama, on, { cls: 'td-sku', attr: ` data-nama="${esc(i.nama.toLowerCase())}" data-bu="${esc(i.bu)}" data-sudah="${i.sudah ? 1 : 0}" data-on="${on ? 1 : 0}"`, badge: b ? ` <em class="td-b ${b[0]}">${b[1]}</em>` : sd }); }).join('') + '</details>';
+    });
+    const sku = semua.length ? ` · ${rec.sku.length} SKU dicentang` : '';
+    return `<details class="box td" data-tk="${esc(x.kode)}"${TD.buka.has(x.kode) ? ' open' : ''}><summary>To-do kunjungan <span class="td-p">${rec.tugas.length}/${C.TUGAS.length} tugas${sku}</span></summary>${h}</details>`;
+  }
+  function tdRekap() {
+    const box = CTX && CTX.el.querySelector('#tdRekap'); if (!box) return;
+    if (!todoAktif()) { box.hidden = true; return; }
+    const C = window.MHTodoCalc, M = CTX.M, esc = M.esc, nf = M.idn.format, byKode = {};
+    rows(CTX.d).forEach(x => { byKode[x.kode] = x; });
+    const recs = Object.values(TD.state), r = C.ringkas(recs, byKode, CTX.model.kunjTanggal), sy = { ok: 'Terkirim ke server', jalan: 'Mengirim ke server...', gagal: 'Tersimpan di HP, belum terkirim' }[TD.kirim] || 'Tersimpan di HP';
+    box.hidden = false;
+    box.innerHTML = `<h2>Centang Anda dan data sistem</h2>` + (!r.tugas && !r.sku ? `<p class="hint">Centang pekerjaan di tiap toko pada Rute hari ini. Hasil resmi tetap dari data sistem, jadi centang SKU akan dicocokkan dengan data berikutnya.</p>` :
+      `<div class="kpis"><div class="kpi"><div class="l">Tugas dicentang</div><div class="v">${nf(r.tugas)}</div></div><div class="kpi"><div class="l">SKU dicentang</div><div class="v">${nf(r.sku - r.lewat)}</div><div class="s">${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</div></div></div>` +
+      (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '')) +
+      `<p class="td-s">${esc(sy)} · data sistem s.d. ${esc(tgl(CTX.model.kunjTanggal))}</p>`;
+  }
+  function tdToggle(b) {
+    const v = b.dataset.td, i = v.indexOf('~'), jenis = v.slice(0, i), key = v.slice(i + 1), toko = b.dataset.toko;
+    TD.state = window.MHTodoCalc.ubah(TD.state, tglIni(), toko, jenis, key, new Date().toISOString());
+    tdSimpan(); TD.kirim = '';
+    clearTimeout(TD.timer); TD.timer = setTimeout(tdSinkron, 800);
+    tdRekap(); fill();
+  }
 
   function rows(d) {
     const C = window.MHKunjCalc, prio = C.perluDihubungi(d.kunj), rank = new Map(prio.map((x, i) => [x, i]));
@@ -47,7 +164,7 @@
     return `<div class="rk"><div class="rk-h"><span class="si ${s[0]}">${svg(s[1])}</span><div class="it-i"><div class="nm">${esc(x.nama)}</div><div class="sk">${esc(sub.join(' · '))}</div></div></div>` +
       `<p class="kj-act">${esc(x.mingguIni && x.status !== 'aman' ? 'Sudah order minggu ini, lanjut minggu depan' : s[2])}</p>` +
       `<div class="rk-s"><div class="${mTone}"><small>Minggu order</small><b>${x.minggu} / ${x.target}</b><em>sisa ${x.sisa} minggu</em></div>${asrtCell(x.asrt, M)}` +
-      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${det}</div>`;
+      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${CTX && ST.f === 'hari' && todoAktif() ? tdCard(x, M) : det}</div>`;
   }
 
   function tiles(list, M) {
@@ -62,23 +179,24 @@
   function fill() {
     const { M, model, d } = CTX, list = rows(d), q = ST.q.trim().toLowerCase();
     const base = list.filter(x => !q || (x.nama + ' ' + x.kode + ' ' + x.pjp + ' ' + x.sub).toLowerCase().includes(q));
-    const cnt = Object.fromEntries(FILTER.map(([k, , t]) => [k, base.filter(t).length]));
+    const FL = filters(), cnt = Object.fromEntries(FL.map(([k, , t]) => [k, base.filter(t).length]));
     if (q && !cnt[ST.f]) ST.f = 'semua';
     const box = CTX.el, nf = M.idn.format;
-    box.querySelector('#kjCh').innerHTML = FILTER.map(([k, lbl]) => `<button type="button" data-kf="${k}" aria-pressed="${ST.f === k}"${cnt[k] ? '' : ' class="z"'}>${M.esc(lbl)} <b>${nf(cnt[k])}</b></button>`).join('');
+    box.querySelector('#kjCh').innerHTML = FL.map(([k, lbl]) => `<button type="button" data-kf="${k}" aria-pressed="${ST.f === k}"${cnt[k] ? '' : ' class="z"'}>${M.esc(lbl)} <b>${nf(cnt[k])}</b></button>`).join('');
     const sorter = ST.s === 'nama' ? (a, b) => a.nama.localeCompare(b.nama) : ST.s === 'asrt' ? (a, b) => a.asrt.now - b.asrt.now || a.nama.localeCompare(b.nama) : (a, b) => a.prio - b.prio || a.nama.localeCompare(b.nama);
-    const shown = base.filter(FILTER.find(f => f[0] === ST.f)[2]).sort(sorter);
+    const shown = base.filter(FL.find(f => f[0] === ST.f)[2]).sort(sorter);
     box.querySelector('#kjMeta').textContent = shown.length === list.length ? nf(list.length) + ' toko' : nf(shown.length) + ' dari ' + nf(list.length) + ' toko';
     box.querySelector('#kjClr').hidden = !ST.q;
-    box.querySelector('#kjLs').innerHTML = !shown.length ? `<div class="empty">${q ? 'Tidak ada toko yang cocok. <button type="button" class="lnk" data-kreset="1">Hapus pencarian dan filter</button>' : ST.f === 'minggu' ? 'Semua toko sudah order minggu ini.' : 'Tidak ada toko di filter ini.'}</div>`
+    box.querySelector('#kjLs').innerHTML = !shown.length ? `<div class="empty">${q ? 'Tidak ada toko yang cocok. <button type="button" class="lnk" data-kreset="1">Hapus pencarian dan filter</button>' : ST.f === 'minggu' ? 'Semua toko sudah order minggu ini.' : ST.f === 'hari' ? 'Tidak ada toko PJP ' + hariIni() + '.' : 'Tidak ada toko di filter ini.'}</div>`
       : `<div class="rk-list">${shown.slice(0, ST.limit).map(x => row(x, M)).join('')}</div>` + (shown.length > ST.limit ? `<button type="button" class="btn plain more" data-kmore="1">Tampilkan lebih banyak (${nf(shown.length - ST.limit)} lagi)</button>` : '');
+    if (todoAktif()) tdTerapkan(box);
   }
 
   function render(el, ctx) {
     const { M, model } = ctx, d = ctx.d(), esc = M.esc;
     CTX = Object.assign({}, ctx, { el, d });
     const key = model.dt.kode + '|' + d.kode;
-    if (ST.key !== key) Object.assign(ST, { q: '', f: 'minggu', s: '', limit: 60, key });
+    if (ST.key !== key) Object.assign(ST, { q: '', f: awal(rows(d)), s: '', limit: 60, key });
     if (!window.MHKunjCalc || !d.kunj) {
       el.innerHTML = `<div class="card"><div class="empty">Belum ada data extract bulan ini, jadi kunjungan toko belum bisa dihitung. Upload Extract DMS lalu muat ulang.</div></div>`; return;
     }
@@ -96,6 +214,12 @@
       <div class="chips" id="kjCh" role="group" aria-label="Filter toko"></div>
       <div class="tb-meta"><span id="kjMeta"></span><label class="sortsel">Urut: <select id="kjSort" aria-label="Urutkan daftar toko">${SORT.map(([v, l]) => `<option value="${v}"${v === ST.s ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
       <div id="kjLs"></div></div>`;
+    el.querySelector('section.st-top').insertAdjacentHTML('afterend', '<section class="card" id="tdRekap" hidden></section>');
+    if (todoAktif()) {
+      const k = model.dt.kode + '_' + d.kode;
+      if (TD.key !== k) { TD.key = k; TD.state = window.MHTodoStore.muat(k); TD.fo = window.MHTodoStore.muatFoto(k); TD.kirim = ''; TD.buka = new Set(); tdSinkron(); }
+      tdRekap();
+    }
     el.querySelector('#kjQ').addEventListener('input', e => { ST.q = e.target.value; ST.limit = 60; fill(); });
     el.querySelector('#kjSort').addEventListener('change', e => { ST.s = e.target.value; fill(); });
     fill();
@@ -104,9 +228,26 @@
   document.addEventListener('click', e => {
     if (!CTX || !CTX.el.contains(e.target)) return;
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.bu !== undefined && b.closest('.td-bu')) { TD.f.bu = b.dataset.bu; tdKontrol(); tdTerapkan(); return; }
+    if (b.dataset.td) { tdToggle(b); return; }
     if (b.dataset.kf) { ST.f = b.dataset.kf; ST.limit = 60; fill(); }
-    else if (b.id === 'kjClr' || b.dataset.kreset) { ST.q = ''; ST.f = b.dataset.kreset ? 'minggu' : ST.f; const i = CTX.el.querySelector('#kjQ'); i.value = ''; fill(); i.focus(); }
+    else if (b.id === 'kjClr' || b.dataset.kreset) { ST.q = ''; ST.f = b.dataset.kreset ? awal(rows(CTX.d)) : ST.f; const i = CTX.el.querySelector('#kjQ'); i.value = ''; fill(); i.focus(); }
     else if (b.dataset.kmore) { ST.limit += 60; fill(); }
+  });
+
+  document.addEventListener('toggle', e => {
+    const dt = e.target; if (!CTX || !dt.classList || !(dt.classList.contains('td') || dt.classList.contains('td-sec')) || !CTX.el.contains(dt)) return;
+    if (dt.open) TD.buka.add(dt.dataset.tk); else TD.buka.delete(dt.dataset.tk);
+  }, true);
+
+  document.addEventListener('input', e => {
+    if (!CTX || !e.target.classList || !e.target.classList.contains('td-q') || !CTX.el.contains(e.target)) return;
+    TD.f.q = e.target.value; tdKontrol(); tdTerapkan();
+  });
+  document.addEventListener('change', e => {
+    const t = e.target; if (!CTX || !t.classList || !CTX.el.contains(t)) return;
+    if (t.classList.contains('td-shc')) { TD.f.sudah = t.checked; tdKontrol(); tdTerapkan(); }
+    else if (t.dataset && t.dataset.fo) tdFoto(t);
   });
 
   window.MHKunj = { render };

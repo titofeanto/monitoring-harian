@@ -12,10 +12,10 @@ const STORES = [
   { id: 'S1', name: 'TOKO SORONG', area: 'Sorong', scopeChannel: 'HABA DT', distributor: '77700000-PT SWIKIE' },
   { id: 'X1', name: 'TOKO LAIN', area: 'Biak', scopeChannel: 'LMT SPM', distributor: '99999999-PT LAIN' },
 ];
-const REG = [['kode_akses', 'peran', 'dt_kode', 'nama_dt', 'sheet_id', 'aktif', 'jabatan'],
+const REG = [['kode_akses', 'peran', 'dt_kode', 'nama_dt', 'sheet_id', 'aktif', 'jabatan', 'kode_dsr'],
   ['kP', 'pusat', '', '', '', true, ''], ['kT', 'dt', '15241000', 'ADITAMA', 'sA', true, ''], ['kTS', 'spv', '15241000', 'ADITAMA', 'sA', true, 'Supervisor'],
   ['kS', 'dt', '77700000', 'SWIKIE', 'sB', true, ''], ['kSS', 'dt', '77700000', 'SWIKIE', 'sB', true, 'Supervisor'],
-  ['kSal', 'sales', '15241000', 'ADITAMA', 'sA', true, '']];
+  ['kSal', 'sales', '15241000', 'ADITAMA', 'sA', true, '', '021'], ['kSal2', 'sales', '15241000', 'ADITAMA', 'sA', true, '', '22'], ['kSalX', 'sales', '15241000', 'ADITAMA', 'sA', true, '', '']];
 
 function setup({ storeCode = 200, now = '2026-12-02T09:00:00' } = {}) {
   const tabs = { DAFTAR_DT: REG.map(r => [...r]) };
@@ -133,4 +133,43 @@ test('tokoUntukDt_: kode DT dicocokkan utuh, kata nama pendek diabaikan', () => 
   const st = [{ id: 'a', distributor: '1524100-PT X' }, { id: 'b', distributor: '15241000-PT Y' }, { id: 'c', distributor: 'PT ABC DEF' }];
   assert.deepEqual(f(st, { dt_kode: '15241000', nama_dt: 'DT ABC' }), ['b']);
   assert.deepEqual(f(st, { dt_kode: '', nama_dt: '' }), []);
+});
+
+// ---- foto pajangan sebelum dan sesudah (akun salesman) ----
+const upP = (c, o = {}) => post(c, Object.assign({ action: 'unggahPajangan', code: 'kSal', tanggal: '2026-12-02', toko: 'A1', tipe: 'sebelum', foto: JPEG }, o));
+const muatP = (c, code = 'kSal') => post(c, { action: 'muatPajangan', code });
+
+test('pajangan: salesman unggah sebelum dan sesudah, lalu memuat daftar tanpa isi foto', () => {
+  const c = setup();
+  assert.equal(upP(c).ok, true);
+  assert.equal(upP(c, { tipe: 'sesudah' }).ok, true);
+  assert.equal(c.files.size, 2);
+  const r = muatP(c);
+  assert.deepEqual(r.rows.map(x => [x.tanggal, x.toko, x.tipe]).sort(), [['2026-12-02', 'A1', 'sebelum'], ['2026-12-02', 'A1', 'sesudah']]);
+  assert.ok(!JSON.stringify(r).includes('base64'));
+  assert.equal(muatP(c, 'kSal2').rows.length, 0, 'DSR lain tidak melihat');
+});
+test('pajangan: foto ulang menggantikan dan membuang foto lama', () => {
+  const c = setup();
+  upP(c); upP(c);
+  assert.equal(c.files.size, 1); assert.equal(c.log.trashed.length, 1);
+  assert.equal(muatP(c).rows.length, 1);
+});
+test('pajangan: bukan salesman, kode salah, salesman tanpa kode_dsr ditolak', () => {
+  const c = setup();
+  assert.equal(upP(c, { code: 'kT' }).error, 'forbidden');
+  assert.equal(upP(c, { code: 'kP' }).error, 'forbidden');
+  assert.equal(upP(c, { code: 'kSalX' }).error, 'forbidden');
+  assert.equal(upP(c, { code: 'nope' }).error, 'invalid_code');
+  assert.equal(muatP(c, 'kT').error, 'forbidden');
+});
+test('pajangan: validasi tipe, toko, tanggal, foto', () => {
+  const c = setup();
+  assert.equal(upP(c, { tipe: 'tengah' }).error, 'bad_request');
+  assert.equal(upP(c, { toko: '' }).error, 'bad_request');
+  assert.equal(upP(c, { toko: 'a b' }).error, 'bad_request');
+  assert.equal(upP(c, { tanggal: '2026-12-10' }).error, 'bad_request');
+  assert.equal(upP(c, { tanggal: '2026-11-01' }).error, 'bad_request');
+  assert.equal(upP(c, { foto: 'data:text/plain;base64,AAAA' }).error, 'bad_request');
+  assert.equal(c.files.size, 0);
 });

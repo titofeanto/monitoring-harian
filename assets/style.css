@@ -2353,3 +2353,36 @@ td>.tt-lnk{margin:-12px 0}
 .kj-act+.rk-s{margin-top:8px;padding-top:8px}
 .kj-d{margin-top:4px}
 .kj-d>summary{min-height:36px}
+
+/* To-do kunjungan (Kunjungan Toko, akun salesman). Centang = rekap sementara, hasil resmi dari data sistem. Target sentuh 52 px, satu ketukan = centang. */
+.td{margin-top:8px}
+.td>summary,.td-sec>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.td-sec{margin-top:6px;border-top:1px solid var(--line)}
+.td-p{font-size:12px;font-weight:600;color:var(--ink-2)}
+.td-g{margin:12px 0 4px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.td-row{border-bottom:1px solid var(--line)}
+.td-row[hidden]{display:none}
+.td-i{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 2px;border:0;background:none;text-align:left;font:inherit;font-size:15px;color:var(--ink);cursor:pointer}
+.td-c{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--ink-3);display:grid;place-items:center}
+.td-i[disabled]{cursor:default}.td-i[disabled] .td-c{opacity:.4}
+.td-need{display:block;font-size:12px;font-weight:500;color:var(--warn-ink)}
+.td-i[aria-pressed="true"] .td-c{background:var(--brand);border-color:var(--brand)}
+.td-i[aria-pressed="true"] .td-c::after{content:"";width:8px;height:14px;border:solid var(--brand-ink);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.td-t{flex:1;min-width:0}
+.td-fo{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 10px 40px}
+.td-fb{position:relative;display:grid;gap:2px;align-content:center;justify-items:start;min-height:48px;padding:6px 12px;text-align:left;cursor:pointer}
+.td-fb small{font-size:11px;font-weight:500;color:var(--ink-2)}
+.td-fb.ada small{color:var(--ok)}
+.td-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.td-err{margin:0 0 10px 40px;font-size:13px;color:var(--minus)}
+.td-ctl{display:grid;gap:4px;margin:8px 0 2px}
+.td-q{min-height:44px}
+.td-bu{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.td-bu button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.td-bu button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+.td-sh{display:flex;align-items:center;gap:10px;min-height:40px;font-size:13px;color:var(--ink-2)}
+.td-sh input{width:22px;height:22px;flex:none}
+.td-b{font-style:normal;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;margin-left:4px;white-space:nowrap}
+.td-b.ok{background:var(--ok-bg);color:var(--ok)}.td-b.wait,.td-b.done{background:var(--surface-2);color:var(--ink-2)}.td-b.bad{background:var(--warn-bg);color:var(--warn-ink)}
+.td-warn{margin:10px 0 6px;font-size:13px;font-weight:600;color:var(--warn-ink)}
+.td-s{margin:10px 0 0;font-size:12px;color:var(--ink-3)}

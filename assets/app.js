@@ -476,7 +476,7 @@ function buildModel(payload, now) {
     const toko = [];
     Object.values(pjpMaster).forEach(list => list.forEach(x => { if (normName(x.sm) === normName(d.nama)) toko.push(x); }));
     return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
-      skuOk: sku => okBp(sku2base[sku]), bpOk: okBp });
+      skuOk: sku => okBp(sku2base[sku]), bpOk: okBp, buOf: bp => base2bu[bp] || '' });
   }
 
   /* Model per DSR */
@@ -670,6 +670,17 @@ if (typeof module !== 'undefined') {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({ action, code, dt }, body)),
     });
+    if (!res.ok) throw new Error('http_' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.message || data.error);
+    return data;
+  }
+
+  /* Server foto (terpisah dari server data): foto pajangan sebelum dan sesudah milik akun salesman. */
+  async function fotoApi(action, body) {
+    const base = (window.APP_CONFIG && window.APP_CONFIG.FOTO_URL) || '';
+    if (!base) throw new Error('FOTO_URL belum diisi');
+    const res = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, code: AUTH_CODE }, body)) });
     if (!res.ok) throw new Error('http_' + res.status);
     const data = await res.json();
     if (data.error) throw new Error(data.message || data.error);
@@ -1129,7 +1140,13 @@ if (typeof module !== 'undefined') {
   function renderAll() { renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); }
   function renderKunj() {
     if (!CURTAB || CURTAB.id !== 'tab-kunj' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHKunj) return;
-    window.MHKunj.render($('p-kunj'), { M, model: MODEL, d: () => MODEL.dsrList[CUR] });
+    window.MHKunj.render($('p-kunj'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], todo: {
+      kode: AUTH_CODE,
+      kirim: rows => postApi('simpanTodo', AUTH_CODE, MODEL.dt.kode, { rows }),
+      ambil: () => postApi('muatTodo', AUTH_CODE, MODEL.dt.kode, {}).then(r => r.rows || []),
+      kirimFoto: rec => fotoApi('unggahPajangan', rec),
+      ambilFoto: () => fotoApi('muatPajangan', {}).then(r => r.rows || []),
+    } });
   }
   function renderLap() {
     if (!CURTAB || CURTAB.id !== 'tab-lap' || !MODEL || (PUSAT && VIEW === 'all')) return;

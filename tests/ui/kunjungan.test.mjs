@@ -13,12 +13,26 @@ const skip = !fs.existsSync(CHROME) && 'Chrome tidak ada';
 async function dom(port, q, width = 390, theme = '') {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
   try {
-    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${width},1400`, '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}/index.html?probe=1&fx=dummy-kunj${q}`], { timeout: 90000, maxBuffer: 30e6 })).stdout;
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${width},1400`, '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}/index.html?probe=1&fx=dummy-kunj${/[?&]hari=/.test(q) ? '' : '&hari=Minggu'}${q}`], { timeout: 90000, maxBuffer: 30e6 })).stdout;
   } finally { fs.rmSync(prof, { recursive: true, force: true }); }
 }
 const click = s => '&click=' + encodeURIComponent(s);
 const noScroll = h => { const sw = /data-sw="(\d+)\/(\d+)"/.exec(h); assert.ok(sw && +sw[1] <= +sw[2], 'gulir mendatar: ' + (sw && sw[0])); };
 const panel = h => (/<section class="tab" id="p-kunj"[\s\S]*?<!-- AKUN/.exec(h) || [''])[0];
+
+test('Kunjungan Toko: Rute hari ini jadi filter awal dan hanya berisi toko PJP hari itu', { skip }, async () => {
+  const srv = await startServer(8890, 'light');
+  try {
+    const p = panel(await dom(8890, '&hari=Jumat' + click('#tab-kunj')));
+    assert.match(p, /data-kf="hari" aria-pressed="true">Rute hari ini · Jumat <b>9<\/b>/);
+    assert.match(p, /9 dari 24 toko/);
+    assert.match(p, /Toko Permata/);
+    assert.doesNotMatch(p, /PJP Senin/, 'toko PJP Senin tidak ikut');
+    const q = panel(await dom(8890, '&hari=Minggu' + click('#tab-kunj')));
+    assert.doesNotMatch(q, /data-kf="hari"/, 'Minggu tanpa rute');
+    assert.match(q, /data-kf="minggu" aria-pressed="true"/);
+  } finally { srv.close(); }
+});
 
 test('Kunjungan Toko: menu, ringkasan, daftar belum order minggu ini, rincian SKU KPI', { skip }, async () => {
   const srv = await startServer(8871, 'light');
@@ -86,4 +100,49 @@ test('pilihan bulan: chip arsip tampil, pilih arsip menampilkan banner dan menye
     assert.match(b, /data-bln="" aria-pressed="true">Bulan ini</);
     assert.match(b, /id="blnBanner"[^>]*hidden/);
   } finally { srv.close(); }
+});
+
+test('To-do kunjungan: akun salesman mencentang, kemajuan dan rekap tampil, SKU belum terbaca diberi peringatan', { skip }, async () => {
+  const srv = await startServer(8891, 'light');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  try {
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-td^="tugas~stok"]|[data-td^="sku~"]');
+    const h = (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8891' + url], { timeout: 90000, maxBuffer: 30e6 })).stdout;
+    const p = panel(h);
+    assert.match(p, /id="tdRekap"(?![^>]*hidden)/, 'rekap tampil');
+    assert.match(p, /Centang Anda dan data sistem/);
+    assert.match(p, /data-td="tugas~stok"[^>]*aria-pressed="true"/);
+    assert.match(p, /1\/4 tugas · 1 SKU dicentang/);
+    assert.match(p, /belum terbaca di sistem/);
+    assert.match(p, /class="td-warn"/);
+    noScroll(h);
+  } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
+});
+
+test('To-do kunjungan: akun non salesman tidak melihat to-do', { skip }, async () => {
+  const srv = await startServer(8892, 'light');
+  try {
+    const p = panel(await dom(8892, '&hari=Jumat' + click('#tab-kunj')));
+    assert.doesNotMatch(p, /class="box td"/);
+    assert.doesNotMatch(p, /Centang Anda dan data sistem/);
+  } finally { srv.close(); }
+});
+
+test('To-do kunjungan: tanpa tugas PIC, foto before after, satu ketukan, SKU terlipat per flagging, sudah dibeli disembunyikan', { skip }, async () => {
+  const srv = await startServer(8893, 'light');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  try {
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-td^="tugas~pajangan"]');
+    const h = (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8893' + url], { timeout: 90000, maxBuffer: 30e6 })).stdout;
+    const p = panel(h);
+    assert.doesNotMatch(p, /Negosiasi dengan PIC/);
+    assert.match(p, /data-fo="sebelum"/); assert.match(p, /data-fo="sesudah"/);
+    assert.match(p, /Kirim foto sebelum dan sesudah dulu/, 'syarat foto tampil di baris pajangan');
+    assert.match(p, /data-td="tugas~pajangan"[^>]*disabled/, 'pajangan terkunci sampai foto lengkap');
+    assert.doesNotMatch(p, /Sudah dikerjakan|td-y|data-yes/, 'tidak ada tombol konfirmasi');
+    assert.match(p, /<details class="td-sec"[^>]*><summary>SKU Fokus/, 'bagian SKU lipat per flagging');
+    assert.match(p, /class="td-q"/); assert.match(p, /class="td-shc"/);
+    assert.match(p, /td-row td-sku"[^>]*data-sudah="1"[^>]*data-on="0"[^>]* hidden/, 'SKU yang sudah dibeli tersembunyi');
+    noScroll(h);
+  } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });
