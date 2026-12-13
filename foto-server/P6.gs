@@ -25,7 +25,7 @@ const KENDALA_6P = [['stok_kosong', 'Stok DT kosong'], ['nego_pic', 'Perlu nego 
 const CH_6P = 'LMT SPM', BATAS_JAM = 24, TOKEN_HARI = 7, SIMPAN_HARI = 90, MAX_CATATAN = 200, MAX_CATATAN_P = 120, MAX_RINGKAS = 2000;
 const H6 = {
   KONFIG_6P: ['kategori', 'label', 'aktif', 'target_sos'],
-  PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada', 'catatan_p'],
+  PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada', 'catatan_p', 'sku_product', 'sku_pack'],
   TUGAS_6P: ['token', 'dt_kode', 'toko_id', 'kategori', 'p_gagal', 'penerima_jenis', 'penerima_nama', 'dibuat_pada', 'batas', 'before_file_id', 'before_pada', 'after_file_id', 'after_pada', 'dibuat_oleh', 'arahan'],
   LAPORAN_6P: ['tanggal', 'dt_kode', 'dikirim_pada', 'oleh', 'ringkasan'],
   LIBUR_6P: ['tanggal', 'ket'],
@@ -128,7 +128,7 @@ function respondP6_(me, sc, reg, tglWanted) {
 function nilaiOut_(o) {
   const b = v => String(v).toUpperCase() === 'TRUE';
   return { toko_id: o.toko_id, kategori: o.kategori, product: b(o.product), pack: b(o.pack), price: b(o.price), placement: b(o.placement), preposition: b(o.preposition), promo: b(o.promo),
-    facing_ul: +o.facing_ul || 0, facing_total: +o.facing_total || 0, sos: o.sos === '' ? null : +o.sos, skor: +o.skor || 0, kendala: o.kendala, catatan: o.catatan, catatan_p: catatanP_(o.catatan_p), file_id: o.file_id, pada: o.pada };
+    facing_ul: +o.facing_ul || 0, facing_total: +o.facing_total || 0, sos: o.sos === '' ? null : +o.sos, skor: +o.skor || 0, kendala: o.kendala, catatan: o.catatan, catatan_p: catatanP_(o.catatan_p), sku_product: buktiOut_(o.sku_product), sku_pack: buktiOut_(o.sku_pack), file_id: o.file_id, pada: o.pada };
 }
 /** Catatan per P: teks JSON di sheet -> objek {product: '...'} hanya untuk kunci P yang dikenal. */
 function catatanP_(raw) {
@@ -138,6 +138,20 @@ function catatanP_(raw) {
   P6.forEach(k => { const v = o && typeof o[k] === 'string' ? o[k].replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN_P) : ''; if (v) out[k] = v; });
   return out;
 }
+/** Bukti silang SKU Product atau Pack: {ada: kode[], total: n}. null bila tidak ada atau total 0 (pakai isian manual); {error} bila tidak sah. */
+const MAX_SKU_6P = 500;
+function buktiSku_(raw) {
+  if (raw == null || raw === '') return null;
+  const total = raw && +raw.total, ada = raw && raw.ada;
+  if (!Array.isArray(ada) || !Number.isInteger(total) || total < 0 || total > 5000 || ada.length > MAX_SKU_6P) return { error: 'bad_request', message: 'Bukti SKU tidak sah.' };
+  const uniq = [], seen = {};
+  for (const k of ada) {
+    if (typeof k !== 'string' || !/^[A-Za-z0-9_.-]{1,30}$/.test(k)) return { error: 'bad_request', message: 'Kode SKU tidak sah.' };
+    if (!seen[k]) { seen[k] = 1; uniq.push(k); }
+  }
+  return total === 0 ? null : { ada: uniq, total: total };
+}
+const buktiOut_ = raw => { try { const o = JSON.parse(raw || 'null'); return o && Array.isArray(o.ada) ? o : null; } catch (e) { return null; } };
 function tugasOut_(t, now, denganToken) {
   const o = { toko_id: t.toko_id, kategori: t.kategori, p_gagal: t.p_gagal ? t.p_gagal.split(',') : [], penerima_jenis: t.penerima_jenis, penerima_nama: t.penerima_nama,
     dibuat_pada: t.dibuat_pada, batas: t.batas, arahan: t.arahan || '', before: t.before_file_id || '', before_pada: t.before_pada, after: t.after_file_id || '', after_pada: t.after_pada, status: statusTugas6_(t, now) };
@@ -219,6 +233,12 @@ function simpanPenilaian_(body) {
   const kendala = String(body.kendala || '');
   if (kendala && !KENDALA_6P.some(k => k[0] === kendala)) return { error: 'bad_request', message: 'Kendala tidak dikenal.' };
   const catP = catatanP_(body.catatan_p);
+  const bProd = buktiSku_(body.sku_product), bPack = buktiSku_(body.sku_pack);
+  if (bProd && bProd.error) return bProd;
+  if (bPack && bPack.error) return bPack;
+  const lolosSku = b => b.ada.length >= b.total;
+  if (bProd) body.product = lolosSku(bProd);   // silang SKU menentukan Product dan Pack; isian manual hanya bila kategori tanpa daftar SKU
+  if (bPack) body.pack = lolosSku(bPack);
   let foto = null;
   if (body.foto) { foto = bacaFoto_(body.foto); if (foto.error) return foto; }
   const placement = sos >= kat.target, skor = p5.filter(p => body[p]).length + (placement ? 1 : 0);
@@ -234,7 +254,7 @@ function simpanPenilaian_(body) {
     }
     tulis6_('PENILAIAN_6P', { r: old ? old.r : 0, tanggal: tgl, dt_kode: a.sc.dt_kode, toko_id: tokoId, kategori: kat.k, product: body.product, pack: body.pack, price: body.price,
       facing_ul: ul, facing_total: total, sos: sos, placement: placement, preposition: body.preposition, promo: body.promo, skor: skor, kendala: kendala,
-      catatan: String(body.catatan || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN), file_id: fileId, dinilai_oleh: oleh6_(a.me), pada: pada, catatan_p: Object.keys(catP).length ? JSON.stringify(catP) : '' });
+      catatan: String(body.catatan || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATATAN), file_id: fileId, dinilai_oleh: oleh6_(a.me), pada: pada, catatan_p: Object.keys(catP).length ? JSON.stringify(catP) : '', sku_product: bProd ? JSON.stringify(bProd) : '', sku_pack: bPack ? JSON.stringify(bPack) : '' });
     return { ok: true, skor: skor, sos: sos, placement: placement, file_id: fileId };
   } finally { lock.releaseLock(); }
 }

@@ -215,3 +215,28 @@ test('Foto Toko dan SSTD tetap hanya untuk supervisor dan pusat (izin DT hanya u
   const c = setup();
   assert.equal(get(c, { view: 'foto', code: 'kT' }).boleh_nilai, false);
 });
+
+const kode = n => Array.from({ length: n }, (_, i) => 'B' + (100 + i));
+test('bukti SKU: Product dan Pack dihitung server dari silang, mengabaikan nilai kiriman', () => {
+  const c = setup();
+  const r = nilai(c, { product: false, pack: true, sku_product: { ada: kode(3), total: 3 }, sku_pack: { ada: kode(2), total: 3 } });
+  assert.equal(r.ok, true);
+  const o = get(c, { view: 'p6', code: 'kT' }).penilaian[0];
+  assert.equal(o.product, true, 'sku_product lengkap = Product ya walau body false');
+  assert.equal(o.pack, false, 'sku_pack kurang satu = Pack tidak walau body true');
+  assert.deepEqual(o.sku_product, { ada: kode(3), total: 3 }); assert.deepEqual(o.sku_pack, { ada: kode(2), total: 3 });
+  assert.equal(r.skor, 2, 'product, preposition lolos; pack, price, promo, placement (SOS 30 < 33) tidak');
+});
+
+test('bukti SKU: total 0 atau tidak ada memakai nilai kiriman; kode ganda dihitung sekali; terlalu panjang ditolak', () => {
+  const c = setup();
+  nilai(c, { product: true, pack: false, sku_product: { ada: [], total: 0 } });
+  let o = get(c, { view: 'p6', code: 'kT' }).penilaian[0];
+  assert.deepEqual([o.product, o.pack, o.sku_product, o.sku_pack], [true, false, null, null]);
+  nilai(c, { sku_product: { ada: ['B1', 'B1', 'B2'], total: 2 } });
+  o = get(c, { view: 'p6', code: 'kT' }).penilaian[0];
+  assert.deepEqual(o.sku_product.ada, ['B1', 'B2'], 'ganda dibuang'); assert.equal(o.product, true);
+  assert.equal(nilai(c, { sku_pack: { ada: kode(501), total: 501 } }).error, 'bad_request', 'lebih dari 500 kode');
+  assert.equal(nilai(c, { sku_pack: { ada: ['A B'], total: 1 } }).error, 'bad_request', 'kode dengan spasi');
+  assert.equal(nilai(c, { sku_pack: { ada: [], total: -1 } }).error, 'bad_request', 'total negatif');
+});
