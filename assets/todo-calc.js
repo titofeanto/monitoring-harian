@@ -55,6 +55,42 @@
     return r;
   }
 
+  /**
+   * Ringkasan per flag atas daftar toko (d.kunj yang sedang tampil). Balikan { flag: [{ j, n, sudah, uang, rpAda, rpMax, dic, rpDic }], total: { rpAda, rpMax, dic, rpDic } }.
+   * n = SKU di semua toko, sudah = sudah masuk menurut extract, rpAda = Rp insentif yang sudah tercapai menurut extract (Fokus rp, Jasper rp), rpMax = Rp maksimal bila semua SKU berinsentif tercapai di semua toko,
+   * dic = SKU dicentang bulan data, rpDic = perkiraan tambahan Rp dari centang yang belum tercapai. uang = flag punya nilai Rp.
+   * total mengikuti filter flag (kosong = semua) dan menghitung satu kali per toko dan SKU walau SKU masuk beberapa flag.
+   */
+  function ringkasFlag(tokos, recs, tanggalData, flag) {
+    const bulan = String(tanggalData || '').slice(0, 7), cek = {};
+    (recs || []).forEach(rec => {
+      if (bulan && String(rec.tanggal).slice(0, 7) !== bulan) return;
+      (rec.sku || []).forEach(k => { cek[rec.toko + '|' + k] = 1; });
+    });
+    const per = {}, tot = { rpAda: 0, rpMax: 0, dic: 0, rpDic: 0 }, adaT = {}, fokT = {}, jpT = {}, dicT = {}, maxT = {};
+    (tokos || []).forEach(t => skuSemua(t).forEach(i => {
+      const f = per[i.jenis] = per[i.jenis] || { j: i.jenis, n: 0, sudah: 0, uang: false, rpAda: 0, rpMax: 0, dic: 0, rpDic: 0, _fok: {}, _jp: {}, _mx: {} };
+      const on = !!cek[t.kode + '|' + i.key], fk = i.jenis === 'FOKUS' && i.rp > 0 ? i.rp : 0, jv = i.jp && i.jp.rp > 0 ? i.jp.rp : 0, kb = t.kode + '|' + i.bp;
+      f.n++; if (i.sudah) f.sudah++; if (fk || jv) f.uang = true;
+      if (fk && i.got) f.rpAda += fk; if (jv && i.jp.got) f.rpAda += jv;
+      if (fk && !f._mx['f' + kb]) { f._mx['f' + kb] = 1; f.rpMax += fk; } if (jv && !f._mx['j' + kb]) { f._mx['j' + kb] = 1; f.rpMax += jv; }
+      if (on) {
+        f.dic++;
+        if (fk && !i.got && !f._fok[kb]) { f._fok[kb] = 1; f.rpDic += fk; }
+        if (jv && !i.jp.got && !f._jp[kb]) { f._jp[kb] = 1; f.rpDic += jv; }
+      }
+      if (flag && i.jenis !== flag) return;
+      if (fk && !maxT['f' + kb]) { maxT['f' + kb] = 1; tot.rpMax += fk; } if (jv && !maxT['j' + kb]) { maxT['j' + kb] = 1; tot.rpMax += jv; }
+      if (on && !dicT[t.kode + '|' + i.key]) { dicT[t.kode + '|' + i.key] = 1; tot.dic++; }
+      if (fk && i.got && !adaT['f' + kb]) { adaT['f' + kb] = 1; tot.rpAda += fk; }
+      if (jv && i.jp.got && !adaT['j' + kb]) { adaT['j' + kb] = 1; tot.rpAda += jv; }
+      if (on && fk && !i.got && !fokT[kb]) { fokT[kb] = 1; tot.rpDic += fk; }
+      if (on && jv && !i.jp.got && !jpT[kb]) { jpT[kb] = 1; tot.rpDic += jv; }
+    }));
+    const flagList = JENIS.filter(j => per[j]).map(j => { const f = per[j]; delete f._fok; delete f._jp; delete f._mx; return f; });
+    return { flag: flagList, total: tot };
+  }
+
   /** Foto pajangan lengkap bila ada sebelum dan sesudah. meta = { 'tanggal|toko|tipe': {...} }. */
   const fotoLengkap = (meta, tanggal, toko) => !!(meta && meta[tanggal + '|' + toko + '|sebelum'] && meta[tanggal + '|' + toko + '|sesudah']);
 
@@ -107,5 +143,5 @@
     return r;
   }
 
-  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, insentif, fotoLengkap, statusSku, ubah, belumKirim, gabung, ringkas };
+  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, insentif, ringkasFlag, fotoLengkap, statusSku, ubah, belumKirim, gabung, ringkas };
 })();

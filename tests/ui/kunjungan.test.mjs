@@ -158,7 +158,9 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     const h = await jalan(''), p = panel(h);
     assert.match(p, /data-bp="BP-HC-01"[^>]*data-rp="1000"[\s\S]*?<span class="td-ex">juga COTC<\/span>/, 'flag lain hanya ditulis bila beda dari bagiannya');
     assert.match(p, /<span class="td-rp">\+1\.000<\/span>/, 'insentif ringkas +1.000 di baris SKU');
-    assert.match(p, /<p class="td-ins">Insentif per toko jika SOQ atau MOQ tercapai: SKU Fokus \+1\.000\. Nilai final hanya dari data sistem<\/p>/, 'keterangan insentif satu kali di atas');
+    assert.match(p, /<p class="td-ins">Per toko bila tercapai: SKU Fokus \+1\.000\.<\/p>/, "keterangan insentif satu kali di kartu atas");
+    assert.equal((p.match(/Nilai final hanya dari data sistem/g) || []).length, 1, 'kalimat itu hanya sekali');
+    assert.equal((p.match(/class="td-ins"/g) || []).length, 1, 'keterangan insentif tidak diulang di tiap toko');
     assert.equal((p.match(/Insentif Rp/g) || []).length, 0, 'tidak ada teks insentif panjang di tiap SKU');
     assert.match(p, /<span class="td-got">SOQ 6 pcs tercapai<\/span>/, 'Fokus yang SOQ-nya tercapai');
     assert.match(p, /<span class="td-rp got">\+1\.000<\/span>/, 'insentif yang sudah didapat berwarna hijau');
@@ -217,4 +219,27 @@ test('Ringkasan akun salesman: Total DT memakai total seluruh DSR dari server, b
     assert.match(h, /<td>Total DT<\/td>/, 'baris Total di Omset Harian = seluruh DT');
     assert.doesNotMatch(h, /Insentif 6 DSR/, 'insentif DT tidak ditampilkan ke salesman');
   } finally { srv.close(); }
+});
+
+test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp dan jadi filter semua kartu', { skip }, async () => {
+  const srv = await startServer(8895, 'light');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  const jalan = async steps => {
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8895' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  };
+  try {
+    const p = panel(await jalan(''));
+    assert.match(p, /<details class="kj-dash"( open="")?>/, 'kartu centang dan ringkasan flag jadi satu');
+    assert.match(p, /<div class="kj-big"><b>Rp 27\.000<\/b><span>dari maksimal Rp [\d.]+ · \d+%<\/span><\/div>/, 'angka besar: didapat dari maksimal insentif semua toko');
+    assert.match(p, /data-sflag="FOKUS"[^>]*><span class="kj-fh"><b>SKU Fokus<\/b><span>Rp 27\.000 dari Rp [\d.]+ · \d+%<\/span>/, 'flag ber-Rp: didapat dari maksimal');
+    assert.match(p, /data-sflag="COTC"[^>]*><span class="kj-fh"><b>COTC<\/b><span>\d+\/\d+ SKU masuk · \d+%<\/span>/, 'flag tanpa Rp: hanya jumlah SKU');
+    assert.equal((p.match(/class="kj-seg"/g) || []).length, 4, 'bar total + 3 flag');
+    assert.match(p, /id="kjHr"/, 'filter hari PJP');
+    const q = panel(await jalan('[data-sflag="COTC"]'));
+    assert.match(q, /data-sflag="COTC" aria-pressed="true"/, 'ketuk flag di ringkasan');
+    assert.match(q, /data-flag="COTC" aria-pressed="true"/, 'sama dengan filter flag di kartu toko');
+    assert.match(q, /data-sflag="">Tampilkan semua flag<\/button>/, "ada tombol lepas filter flag");
+    assert.doesNotMatch(q, /class="kj-big"/, "COTC tanpa Rp: angka besar Rp hilang");
+  } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });

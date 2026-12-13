@@ -70,3 +70,33 @@ test('ringkas tidak menghitung tugas lama yang sudah dihapus', () => {
   const r = T.ringkas([{ tanggal: '2026-12-10', toko: 'A1', tugas: ['stok', 'pic'], sku: [] }], { A1: toko() }, '2026-12-11');
   assert.equal(r.tugas, 1);
 });
+
+// Ringkasan per flag: jumlah SKU, sudah dibeli, Rp didapat menurut extract, dicentang, perkiraan tambahan Rp
+const tokoRp = kode => ({ kode, nama: 'T' + kode, kpi: {
+  FOKUS: { total: 2, ada: [{ bp: 'F1', nama: 'Fokus1', rp: 1000, got: true }], kurang: [{ bp: 'F2', nama: 'Fokus2', rp: 1000, got: false }] },
+  NPD: { total: 2, ada: [{ bp: 'N1', nama: 'Npd1', jp: { rp: 5000, moq: 3, got: true } }], kurang: [{ bp: 'N2', nama: 'Npd2', jp: { rp: 7000, moq: 3, got: false } }] },
+  COTC: { total: 1, ada: [], kurang: [{ bp: 'C1', nama: 'Cotc1' }] },
+  THEMATIC: { total: 0, ada: [], kurang: [] }, MM: { total: 0, ada: [], kurang: [] }, BANDED: { total: 0, ada: [], kurang: [] } } });
+
+test('ringkasFlag: jumlah, Rp didapat, centang dan perkiraan tambahan per flag', () => {
+  const byKode = { A: tokoRp('A'), B: tokoRp('B') };
+  const recs = [{ tanggal: '2026-12-10', toko: 'A', sku: ['FOKUS:F2', 'NPD:N2', 'COTC:C1', 'NPD:N1'] }, { tanggal: '2026-11-10', toko: 'B', sku: ['FOKUS:F2'] }];
+  const r = T.ringkasFlag(Object.values(byKode), recs, '2026-12-13');
+  const f = Object.fromEntries(r.flag.map(x => [x.j, x]));
+  assert.deepEqual([f.FOKUS.n, f.FOKUS.sudah, f.FOKUS.rpAda, f.FOKUS.dic, f.FOKUS.rpDic], [4, 2, 2000, 1, 1000]);
+  assert.deepEqual([f.NPD.n, f.NPD.sudah, f.NPD.rpAda, f.NPD.dic, f.NPD.rpDic], [4, 2, 10000, 2, 7000], 'NPD N1 sudah tercapai: dicentang tapi tanpa tambahan');
+  assert.deepEqual([f.COTC.n, f.COTC.dic, f.COTC.uang], [2, 1, false], 'COTC tanpa Rp');
+  assert.equal(f.FOKUS.uang, true);
+  assert.deepEqual([f.FOKUS.rpMax, f.NPD.rpMax, f.COTC.rpMax], [4000, 24000, 0], 'maksimal = semua SKU berinsentif di semua toko');
+  assert.deepEqual(r.total, { rpAda: 12000, rpMax: 28000, dic: 4, rpDic: 8000 }, 'centang bulan lain tidak dihitung');
+  assert.equal(r.flag.some(x => x.j === 'MM'), false, 'flag tanpa SKU tidak muncul');
+});
+
+test('ringkasFlag: filter flag membatasi total, SKU yang sama di dua flag dihitung sekali di total', () => {
+  const t = tokoRp('A'); t.kpi.COTC.kurang.push({ bp: 'N2', nama: 'Npd2', jp: { rp: 7000, moq: 3, got: false } });
+  const recs = [{ tanggal: '2026-12-10', toko: 'A', sku: ['NPD:N2', 'COTC:N2'] }];
+  const r = T.ringkasFlag([t], recs, '2026-12-13');
+  assert.equal(r.total.rpDic, 7000);
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', 'COTC').total.rpDic, 7000);
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', 'FOKUS').total.rpDic, 0);
+});
