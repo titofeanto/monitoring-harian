@@ -184,6 +184,7 @@
 
   function sync() {
     nav.classList.toggle('open', open);
+    if (open) nav.scrollTop = 0;   // menu selalu mulai dari atas, bukan dari posisi gulir sebelumnya
     if (!mq.matches) { if (open) { show(); setP(1, true); } else if (root.classList.contains('nav-on')) { setP(0, true); hideLater(); } }
     else { root.classList.remove('nav-on', 'nav-anim'); scrim.hidden = true; }
     document.documentElement.classList.toggle('nav-lock', open);
@@ -197,7 +198,7 @@
     if (o === open) return;
     open = o; sync(); if (!mq.matches) haptic();
     if (!focus) return;
-    if (o) { const f = [...nav.querySelectorAll('.side-i')].find(x => !x.hidden && x.offsetParent !== null) || nav.querySelector('.side-gt'); if (f) f.focus(); }
+    if (o) { const f = [...nav.querySelectorAll('.side-i')].find(x => !x.hidden && x.offsetParent !== null) || nav.querySelector('.side-gt'); if (f) f.focus({ preventScroll: true }); }
     else if (menuBtn && !mq.matches) menuBtn.focus();
   }
   if (menuBtn) menuBtn.addEventListener('click', () => {
@@ -273,6 +274,13 @@
   };
   document.addEventListener('touchend', endDrag);
   document.addEventListener('touchcancel', endDrag);
+  /* Jaring pengaman: kalau laci sudah tertutup tetapi kelas nav-on tertinggal (sentuhan terputus saat animasi), #appScreen tetap bertransform
+     dan elemen fixed bergeser. Setiap gulir, ketukan, atau kembali ke aplikasi membereskannya. */
+  const settle = () => { if (!open && !t && !mq.matches && root.classList.contains('nav-on')) { setP(0, false); hideLater(); } };
+  window.addEventListener('scroll', settle, { passive: true });
+  document.addEventListener('touchstart', settle, { passive: true });
+  document.addEventListener('visibilitychange', settle);
+  window.addEventListener('pageshow', settle);
   const onMq = () => { if (mq.matches && open) open = false; place(); sync(); };
   if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
   [menuBtn, document.getElementById('navClose'), scrim].forEach(hapLabel);

@@ -2410,7 +2410,7 @@ button.td-lk{border:0;background:none;padding:6px 0;font:inherit;color:var(--ink
 
 /* Pintasan melayang kanan bawah. Kartu kaca tipis = satu-satunya permukaan blur di aplikasi, supaya terasa melayang di atas latar yang meredup. */
 .qn-fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:41;width:56px;height:56px;border:0;border-radius:18px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;box-shadow:var(--shadow);cursor:pointer;transition:transform .18s ease}
-.qn-fab[hidden],.qn-card[hidden],.qn-scrim[hidden]{display:none}
+.qn-fab[hidden],.qn-card[hidden],.qn-scrim[hidden],#appScreen[hidden]~.qn-fab,#appScreen[hidden]~.qn-card,#appScreen[hidden]~.qn-scrim{display:none}
 .qn-fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .qn-fab .qn-x,.qn-fab[aria-expanded="true"] svg{display:none}.qn-fab[aria-expanded="true"] .qn-x{display:block;stroke-linecap:round}
 .qn-scrim{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.28);animation:qnF .18s ease}
