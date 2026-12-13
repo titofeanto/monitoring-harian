@@ -1838,10 +1838,10 @@ function adaptSkuKpi_(rows) {
 // dijumlah per toko x brand x bulan ke GS_KAT_BULAN. Hanya bulan yang sudah tutup; bulan berjalan belum lengkap jadi dilewati.
 const KAT_PRODUK_TAB = 'GS_KAT_PRODUK', KAT_PRODUK_HEADER = ['sku', 'category', 'brand', 'division'];
 const KAT_BULAN_TAB = 'GS_KAT_BULAN', KAT_BULAN_HEADER = ['periode', 'dist_kode', 'outlet_kode', 'division', 'category', 'brand', 'gsv', 'outlet_nama', 'channel'];
-const MASTER_PRODUK_HEADER = ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack'];
+const MASTER_PRODUK_HEADER = ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc'];
 /**
- * Pure. rows = [[sku, brand, category, division, level9, basepack, subdivision]] dari halaman upload (file ULI Product Hierarchy).
- * Hasil: baris GS_KAT_PRODUK (sku, category, brand, division) dan baris MASTER_PRODUK (SKUCode, LEVEL-9, BU = SUB DIVISION2, nama_basepack).
+ * Pure. rows = [[sku, brand, category, division, level9, basepack, subdivision, parentSku, parentDesc]] dari halaman upload (file ULI Product Hierarchy; dua kolom terakhir boleh kosong).
+ * Hasil: baris GS_KAT_PRODUK (sku, category, brand, division) dan baris MASTER_PRODUK (SKUCode, LEVEL-9, BU = SUB DIVISION2, nama_basepack, parent_sku, parent_desc).
  * SKU dobel dan SKU tanpa kode dibuang; MASTER_PRODUK hanya untuk baris yang punya LEVEL-9.
  */
 function produkHierBaris_(rows) {
@@ -1850,7 +1850,7 @@ function produkHierBaris_(rows) {
     const t = i => String(r[i] === null || r[i] === undefined ? '' : r[i]).trim(), sku = t(0);
     if (!sku || seen[sku]) return; seen[sku] = 1;
     kat.push([sku, t(2), t(1), t(3)]);
-    if (t(4)) master.push([sku, t(4), t(6), t(5)]);
+    if (t(4)) master.push([sku, t(4), t(6), t(5), t(7), t(8)]);
   });
   return { kat: kat, master: master };
 }

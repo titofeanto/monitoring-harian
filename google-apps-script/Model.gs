@@ -157,14 +157,17 @@ function buildModel(payload, now) {
   });
 
   /* MASTER_PRODUK */
-  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack');
-  const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {};
+  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc');
+  const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {};
   tP.rows.forEach(r => {
     const sku = str(at(r, pS)), bp = str(at(r, pB)); if (!bp) return;
     if (sku) { sku2base[sku] = bp; (base2skus[bp] = base2skus[bp] || []).push(sku); }
     const bu = toBu(at(r, pU)); if (bu) base2bu[bp] = bu;
     const nm = str(at(r, pN)); if (nm) base2name[bp] = nm;
+    const pd = str(at(r, pPD)); if (pd) { if (sku) sku2par[sku] = pd; const m = base2parCount[bp] = base2parCount[bp] || {}; m[pd] = (m[pd] || 0) + 1; }
   });
+  /* Nama SKU di Kunjungan Toko = Parent SKU Description dari Product Hierarchy (kolom parent_desc di MASTER_PRODUK). Satu LEVEL-9 bisa punya beberapa parent: yang paling banyak SKU-nya dipakai. */
+  Object.keys(base2parCount).forEach(bp => { const m = base2parCount[bp]; base2pname[bp] = Object.keys(m).reduce((a, k) => (m[k] > m[a] ? k : a)); });
   if (!tP.rows.length) warn.push('Tab MASTER_PRODUK kosong: norms SKU dan SKU Fokus tidak bisa dihitung.');
 
   /* OUTLET_MASTER -> pjp[kodeToko] = daftar pemilik (bisa >1 salesman, dual coverage per BU) */
@@ -441,10 +444,10 @@ function buildModel(payload, now) {
     tKp.rows.forEach(r => {
       const j = KC.jenisOf(at(r, kpJ)), ch = str(at(r, kpC)), bp = str(at(r, kpB)); if (!ch && !bp) return;
       if (!j || !ch || !bp) { kpSalah++; return; }
-      kpiRows.push({ jenis: j, ch, bp, nama: base2name[bp] || str(at(r, kpN)) || bp, sd: isoOf(at(r, kpS)) });
+      kpiRows.push({ jenis: j, ch, bp, nama: base2pname[bp] || base2name[bp] || str(at(r, kpN)) || bp, sd: isoOf(at(r, kpS)) });
     });
     if (kpSalah) warn.push(`${idn.format(kpSalah)} baris SKU_KPI dilewati: jenis, channel, atau LEVEL-9 kosong atau jenis tidak dikenal.`);
-    if (!kpiRows.some(x => x.jenis === 'FOKUS')) tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) kpiRows.push({ jenis: 'FOKUS', ch, bp, nama: base2name[bp] || bp, sd: '' }); });
+    if (!kpiRows.some(x => x.jenis === 'FOKUS')) tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) kpiRows.push({ jenis: 'FOKUS', ch, bp, nama: base2pname[bp] || base2name[bp] || bp, sd: '' }); });
   }
   const trendOut = {}, tTr = table(T.TREND_OUTLET), trO = tTr.col('outlet'), trB = tTr.col('bulan'), trS = tTr.col('sku');
   tTr.rows.forEach(r => { const o = str(at(r, trO)), b = perKey(at(r, trB)); if (!o || !/^\d{4}-\d{2}$/.test(b)) return; (trendOut[o] = trendOut[o] || {})[b] = str(at(r, trS)).split(',').map(x => x.trim()).filter(Boolean); });
@@ -518,7 +521,7 @@ function buildModel(payload, now) {
     sales: payload.sales ? str(payload.sales.kode) : '',
     dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
-    lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
+    lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
     counts: { extract: tE.rows.length, norms: tN.rows.length, fokus: tF.rows.length, outlet: tO.rows.length, produk: tP.rows.length },
     warn, note, dsrList,

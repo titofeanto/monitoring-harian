@@ -159,13 +159,13 @@ test('To-do kunjungan: tag flag, insentif Fokus, stok DT, intransit, ketuk nama 
     assert.match(p, /data-bp="BP-HC-01"[^>]*>[\s\S]*?<div class="td-tg"><em class="td-fg">SKU Fokus<\/em><em class="td-fg">COTC<\/em><\/div>/, 'SKU di dua flag menampilkan kedua flag, Fokus dulu');
     assert.match(p, /<p class="td-ins">Insentif SKU Fokus: Rp 1\.000 per toko jika terjual\. Nilai final hanya dari data sistem<\/p>/, 'keterangan insentif satu kali di atas');
     assert.equal((p.match(/Insentif Rp/g) || []).length, 0, 'tidak ada teks insentif di tiap SKU');
-    assert.match(p, /Deterjen Bubuk Dummy/, 'nama dari master produk (parent desc)');
+    assert.match(p, /<span class="td-nm">PARENT DETERJEN BUBUK DUMMY 2X6X100ML<\/span>/, 'nama = Parent SKU Description dari master produk');
     assert.match(p, /<button type="button" class="td-lk td-ok" data-stok="BP-HC-01" aria-expanded="false">Stok DT ada · 2,8 karton<\/button> · <span>tidak ada intransit<\/span>/);
     assert.match(p, /<span class="td-no">Stok DT kosong<\/span> · <button type="button" class="td-lk" data-itn="BP-HC-02" aria-expanded="false">Intransit 8 karton, ETA terdekat 20 Nov<\/button>/, 'intransit dijumlah, ETA paling awal, bisa diketuk');
     assert.match(p, /<code>SHP-DUMMY-1<\/code> ETA 20 Nov · 5 karton/, 'nomor shipment, ETA, jumlah');
     assert.match(p, /<code>SHP-DUMMY-2<\/code> ETA 25 Nov · 3 karton/);
     assert.doesNotMatch(p, /<button[^>]*class="td-nm"/, 'nama SKU bukan tombol');
-    assert.match(p, /<code>700101<\/code> 2 karton/, 'kode SKU yang ready dengan jumlahnya');
+    assert.match(p, /<code>700101<\/code> PARENT DETERJEN BUBUK DUMMY 2X6X100ML · 2 karton/, 'kode SKU yang ready dengan parent desc dan jumlahnya');
     assert.doesNotMatch(p, /<code>700021<\/code>/, 'kode dengan stok 0 tidak tampil');
     assert.match(p, /Stok DT per 17 Nov/);
     assert.match(p, /daftar hanya untuk channel|Belum ada daftar/, 'penjelasan flag yang tidak punya daftar');

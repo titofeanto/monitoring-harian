@@ -262,13 +262,13 @@
     var ws = wb.Sheets['ID PH'] || wb.Sheets[wb.SheetNames[0]], rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }), h = -1, hd = [];
     for (var i = 0; i < Math.min(rows.length, 12); i++) { hd = rows[i].map(function (v) { return xstr(v).toUpperCase().trim(); }); if (hd.indexOf('SKU CODE') >= 0 && hd.indexOf('LEVEL-9') >= 0) { h = i; break; } }
     if (h < 0) throw new Error('Header SKU CODE dan LEVEL-9 tidak ditemukan. Ini bukan file ULI Product Hierarchy.');
-    var cS = hd.indexOf('SKU CODE'), cB = hd.indexOf('BRAND'), cC = hd.indexOf('CATEGORY'), cD = hd.indexOf('DIVISION'), cL = hd.indexOf('LEVEL-9'), cP = hd.indexOf('BASEPACK'), cU = hd.indexOf('SUB DIVISION2');
+    var cS = hd.indexOf('SKU CODE'), cB = hd.indexOf('BRAND'), cC = hd.indexOf('CATEGORY'), cD = hd.indexOf('DIVISION'), cL = hd.indexOf('LEVEL-9'), cP = hd.indexOf('BASEPACK'), cU = hd.indexOf('SUB DIVISION2'), cPS = hd.indexOf('PARENT SKU'), cPD = hd.indexOf('PARENT SKU DESCRIPTION');
     if (cB < 0 || cC < 0 || cD < 0 || cP < 0 || cU < 0) throw new Error('Kolom BRAND, CATEGORY, DIVISION, BASEPACK, atau SUB DIVISION2 tidak ada di file.');
     var out = [], kt = {}, br = {};
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], sku = xstr(r[cS]).trim(); if (!/^\d+$/.test(sku)) continue;
       var b = xstr(r[cB]).trim(), c = xstr(r[cC]).trim(), d = xstr(r[cD]).trim(); kt[c] = 1; br[b] = 1;
-      out.push([sku, b, c, d, xstr(r[cL]).trim(), xstr(r[cP]).trim(), xstr(r[cU]).trim()]);
+      out.push([sku, b, c, d, xstr(r[cL]).trim(), xstr(r[cP]).trim(), xstr(r[cU]).trim(), cPS < 0 ? '' : xstr(r[cPS]).trim(), cPD < 0 ? '' : xstr(r[cPD]).trim()]);
     }
     if (out.length < 1000) throw new Error('Hanya ' + out.length + ' SKU terbaca. File tampaknya tidak lengkap.');
     /* Baris judul di atas header: "Last updated: 24-November-2026". */

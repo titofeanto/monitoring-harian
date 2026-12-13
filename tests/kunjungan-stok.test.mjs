@@ -90,3 +90,9 @@ test('insentif: SKU yang sama di hari berbeda dihitung sekali, centang bulan lai
   assert.equal(T.insentif(recs, by, '2026-12-10').total, 3000);
   assert.equal(T.insentif(recs, by).total, 3000, 'tanpa tanggal data tetap sekali per toko dan SKU');
 });
+
+test('stokBp: parent desc ikut di tiap kode SKU yang ready', () => {
+  const r = K.stokBp(stokDt(), peta, { S1: 'SAMPO 2X6X100ML' });
+  assert.equal(r.P1.skus[0].par, 'SAMPO 2X6X100ML');
+  assert.equal(K.stokBp(stokDt(), peta).P1.skus[0].par, '', 'tanpa pemetaan parent: kosong');
+});

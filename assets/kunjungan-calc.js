@@ -176,10 +176,10 @@
   /**
    * Stok DT dan intransit per basepack (LEVEL-9) untuk halaman Kunjungan Toko. Murni.
    * stokDt = { tanggal, stok: [[sku, karton, lusin, pcs, isi]], intransit: { shipments: [[no, status, tgl, eta, rencana, ctn, masuk]], rows: [[no, material, ctn]] } | null } atau null.
-   * base2skus = { bp: [kode SKU] }. Satu lusin = 12 pcs. Hasil { bp: { ada, pcs, skus: [{sku, ctn, pcs}], itCtn, itEta, itShip: [{no, eta, ctn}] } }.
+   * base2skus = { bp: [kode SKU] }, sku2par = { kode SKU: Parent SKU Description } (opsional). Satu lusin = 12 pcs. Hasil { bp: { ada, pcs, skus: [{sku, ctn, pcs, par}], itCtn, itEta, itShip: [{no, eta, ctn}] } }.
    * Basepack tanpa baris stok = ada false, pcs 0. Shipment yang sudah masuk (masuk = true) tidak dihitung. Tanpa laporan stok balikan null.
    */
-  function stokBp(stokDt, base2skus) {
+  function stokBp(stokDt, base2skus, sku2par) {
     if (!stokDt || !Array.isArray(stokDt.stok) || !stokDt.tanggal) return null;
     const pcsOf = r => (+r[1] || 0) * (+r[4] || 1) + (+r[2] || 0) * 12 + (+r[3] || 0), isi = {}, st = {};
     stokDt.stok.forEach(r => { const k = String(r[0]); st[k] = (st[k] || 0) + pcsOf(r); isi[k] = +r[4] || 1; });
@@ -194,7 +194,7 @@
     Object.keys(base2skus || {}).forEach(bp => {
       const skus = [], ship = {}; let pcs = 0, itCtn = 0;
       base2skus[bp].forEach(k => {
-        const n = st[k] || 0; if (n > 0) { skus.push({ sku: k, ctn: n / (isi[k] || 1), pcs: n }); pcs += n; }
+        const n = st[k] || 0; if (n > 0) { skus.push({ sku: k, ctn: n / (isi[k] || 1), pcs: n, par: (sku2par && sku2par[k]) || '' }); pcs += n; }
         Object.keys(itSku[k] || {}).forEach(no => { ship[no] = (ship[no] || 0) + itSku[k][no]; itCtn += itSku[k][no]; });
       });
       const itShip = Object.keys(ship).map(no => ({ no, eta: eta[no], ctn: ship[no] })).sort((a, b) => (a.eta || '9').localeCompare(b.eta || '9') || a.no.localeCompare(b.no));

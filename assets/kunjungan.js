@@ -126,7 +126,7 @@
         const stok = s0.ada ? `<button type="button" class="td-lk td-ok" data-stok="${esc(i.bp)}" aria-expanded="${bk}">Stok DT ada · ${esc(nf1(ctn))} karton</button>` : '<span class="td-no">Stok DT kosong</span>';
         const it = s0.itCtn > 0 ? `<button type="button" class="td-lk" data-itn="${esc(i.bp)}" aria-expanded="${bi}">Intransit ${esc(nf1(s0.itCtn))} karton, ETA terdekat ${esc(s0.itEta ? tgl(s0.itEta) : 'belum ada')}</button>` : '<span>tidak ada intransit</span>';
         ln.push(`<div class="td-st">${stok} · ${it}</div>`);
-        if (s0.ada) ln.push(`<div class="td-codes td-kd"${bk ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code> ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
+        if (s0.ada) ln.push(`<div class="td-codes td-kd"${bk ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code>${z.par ? ' ' + esc(z.par) : ''} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
         if (s0.itCtn > 0) ln.push(`<div class="td-codes td-itl"${bi ? '' : ' hidden'}><small>Shipment intransit (nomor, ETA, jumlah)</small>${s0.itShip.map(z => `<span><code>${esc(z.no)}</code> ETA ${esc(z.eta ? tgl(z.eta) : 'belum ada')} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
       }
       return ln.join('');

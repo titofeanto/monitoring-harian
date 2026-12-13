@@ -237,7 +237,7 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 Di kartu to-do tiap toko (akun salesman), baris SKU menampilkan:
 
 - **Flag**: semua flag yang memuat SKU itu di toko ini (SKU Fokus, COTC, NPD, Market Maker, Banded). Filter flag di atas daftar menyembunyikan bagian flag lain, dan angka "x/y (z%) belum dibeli" di judul bagian dan di ringkasan toko dihitung ulang dari baris yang cocok dengan pencarian, kategori, dan flag.
-- **Nama**: parent desc, yaitu `nama_basepack` di MASTER_PRODUK. Kolom `nama` di SKU_KPI hanya dipakai bila basepack tidak ada di master.
+- **Nama**: Parent SKU Description dari file Product Hierarchy, disimpan di kolom `parent_desc` (dan `parent_sku`) MASTER_PRODUK oleh tool upload kotak Product Hierarchy (upload ulang file itu untuk mengisinya). Satu LEVEL-9 bisa punya beberapa parent: yang SKU-nya terbanyak dipakai sebagai nama, dan daftar kode SKU yang stoknya ready menulis parent desc tiap kode. Tanpa kolom itu dipakai `nama_basepack`, lalu kolom `nama` di SKU_KPI.
 - **Insentif**: SKU Fokus memakai `rate_sku_fokus` (CONFIG) per toko bila terjual. SKU yang ada di daftar NPD Jasper (`SKU_NPD`, tipe toko cocok) diberi tanda SKU JASPER dengan insentif per toko dan MOQ satu kali order.
 - **Stok DT dan intransit**: dari `STOK_GUDANG` (laporan terbaru DT) dan `INTRANSIT` (shipment yang belum di-uncheck) di Sheet pusat. Server menambahkan `stokDt` ke balasan data DT di luar cache payload (cache sendiri 5 menit, fungsi `stokKunjungan_`), tanpa harga atau biaya. Ketuk nama SKU yang stoknya ada untuk melihat kode SKU yang ready. Tanpa laporan stok, halaman menulis "Stok DT belum diupload".
 
