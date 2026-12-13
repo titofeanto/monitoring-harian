@@ -110,20 +110,22 @@ function masuk6_(code, dtWanted) {
 const toko6_ = sc => tokoUntukDt_(stores_(), sc).filter(t => t.channel === CH_6P);
 
 // ---------- GET ----------
-/** Parent SKU -> kunci kategori 6P aktif, dari GS_KAT_PRODUK (sku, category) dan PETA_6P (category -> kategori6). Huruf besar kecil dan spasi tepi diabaikan.
- *  Tidak di-cache: pembacaan dua tab kecil, dan isi PETA_6P berubah saat pemilik mengisinya. */
-function petaSku6_() {
+/** Kode SKU (kolom sku GS_KAT_PRODUK) -> kunci kategori 6P aktif, lewat category dan PETA_6P (category -> kategori6). Huruf besar kecil dan spasi tepi diabaikan.
+ *  Hanya kode yang diminta client (kunci) yang dikembalikan: GS_KAT_PRODUK memuat seluruh hierarki produk, jadi respons tetap kecil. Tanpa kunci: kosong. */
+function petaSku6_(kunci) {
   const norm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
   const aktif = {}; kategori6_().forEach(k => { if (k.aktif) aktif[k.k] = true; });
   const peta = {}; rows6_('PETA_6P').forEach(o => { if (aktif[o.kategori6]) peta[norm(o.category)] = o.kategori6; });
+  const minta = {}; (Array.isArray(kunci) ? kunci : []).slice(0, 5000).forEach(k => { if (typeof k === 'string' && k.length <= 40) minta[k] = true; });
   const sh = pusat_().getSheetByName('GS_KAT_PRODUK'), out = {};
-  if (!sh || !Object.keys(peta).length) return out;
+  if (!sh || !Object.keys(minta).length || !Object.keys(peta).length) return out;
   const v = sh.getDataRange().getValues(), h = v[0] || [], iS = h.indexOf('sku'), iC = h.indexOf('category');
   if (iS < 0 || iC < 0) return out;
-  v.slice(1).forEach(r => { const k = peta[norm(r[iC])], sku = String(r[iS] == null ? '' : r[iS]).trim(); if (k && sku) out[sku] = k; });
+  v.slice(1).forEach(r => { const k = peta[norm(r[iC])], sku = String(r[iS] == null ? '' : r[iS]).trim(); if (k && sku && minta[sku]) out[sku] = k; });
   return out;
 }
-function respondP6_(me, sc, reg, tglWanted) {
+function respondP6_(me, sc, reg, tglWanted, opsi) {
+  opsi = opsi || {};
   const now = nowWit_(), hariIni = now.slice(0, 10), tgl = /^\d{4}-\d{2}-\d{2}$/.test(tglWanted || '') ? tglWanted : hariIni;
   const kat = kategori6_(), boleh = boleh6_(me);
   const penilaian = rows6_('PENILAIAN_6P').filter(o => o.dt_kode === sc.dt_kode && o.tanggal === tgl).map(nilaiOut_);
@@ -131,13 +133,19 @@ function respondP6_(me, sc, reg, tglWanted) {
   const tugas = rows6_('TUGAS_6P').filter(t => t.dt_kode === sc.dt_kode && !/^sstd_/.test(t.kategori) && (tgl6_(t.dibuat_pada) >= batasLama || !t.after_file_id))   // tugas SSTD tampil di bagian SSTD (view=sstd)
     .map(t => tugasOut_(t, now, boleh));
   const lap = rows6_('LAPORAN_6P').find(o => o.dt_kode === sc.dt_kode && o.tanggal === tgl);
-  const out = { mode: 'p6', dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: sc.dts || null, tgl: tgl, hari_ini: hariIni, boleh_nilai: boleh,
+  const out = { mode: 'p6', dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: sc.dts || null, tgl: tgl, hari_ini: hariIni, boleh_nilai: boleh, boleh_spv: bolehNilai_(me),
     kategori: kat.filter(k => k.aktif).map(k => ({ k: k.k, label: k.label, target: k.target })), p6: P6.map(p => ({ k: p, label: P6_LABEL[p] })),
-    kendala: KENDALA_6P.map(k => ({ k: k[0], label: k[1] })), toko: toko6_(sc).map(t => ({ id: t.id, nama: t.nama, area: t.area })),
-    penilaian: penilaian, peta: petaSku6_(), tugas: tugas, laporan: lap ? { dikirim_pada: lap.dikirim_pada } : null };
+    kendala: KENDALA_6P.map(k => ({ k: k[0], label: k[1] })), toko: opsi.tanpaToko ? [] : toko6_(sc).map(t => ({ id: t.id, nama: t.nama, area: t.area })),
+    penilaian: penilaian, peta: petaSku6_(opsi.kunci), tugas: tugas, laporan: lap ? { dikirim_pada: lap.dikirim_pada } : null };
   if (me.peran === 'pusat') out.rekap = rekap6_(reg, now);
   bersihkanHarian6p_();
   return out;
+}
+/** POST muatP6: data 6P untuk Kunjungan Toko (tanpa daftar toko SBA App). kunci = kode SKU/parent yang dicari di peta kategori. */
+function muatP6_(body) {
+  const a = masuk6_(body.code, body.dt); if (a.error) return a;
+  const out = respondP6_(a.me, a.sc, a.reg, String(body.tgl || ''), { kunci: body.kunci, tanpaToko: true });
+  return Object.assign({ masuk: masukOf_(a.me) }, out);
 }
 function nilaiOut_(o) {
   const b = v => String(v).toUpperCase() === 'TRUE';

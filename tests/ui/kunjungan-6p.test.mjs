@@ -66,3 +66,25 @@ test('Simpan tanpa foto menampilkan galat dan tidak mengirim', { skip }, async (
     assert.doesNotMatch(a, /Tersimpan/);
   } finally { srv.close(); }
 });
+
+test('penilaian tersimpan: skor tampil; tugas yang sudah ada dipakai, tidak dibuat dobel; form tugas tetap terbuka setelah memilih penerima', { skip }, async () => {
+  const srv = await startServer(8935, 'light');
+  try {
+    const a = panel(await dom(8935, click(buka + '|' + kat('odol'))));
+    assert.match(a, /skor 3 dari 6/);
+    assert.match(a, /Tugas sudah ada untuk Rina/, 'tugas dari server ditampilkan');
+    assert.match(a, /data-k6salin="[^"]*tok123/);
+    assert.doesNotMatch(a, /data-k6tugas/, 'tidak ada form buat tugas ke dua');
+    const b = panel(await dom(8935, click(buka + '|' + kat('sabun') + '|.k6-tgd > summary|[data-k6pj="sba"]')));
+    assert.match(b, /<details class="k6-tgd"[^>]*\sopen/, 'form tidak menutup sendiri');
+    assert.match(b, /data-k6pj="sba" aria-pressed="true"/);
+  } finally { srv.close(); }
+});
+
+test('facing: SOS dihitung di tempat saat mengetik tanpa menggambar ulang daftar', { skip }, async () => {
+  const srv = await startServer(8936, 'light');
+  try {
+    const a = panel(await dom(8936, click(buka + '|' + kat('sikat') + '|[data-k6f="ul"]|type:12|[data-k6f="tt"]|type:40')));
+    assert.match(a, /SOS 30%/);
+  } finally { srv.close(); }
+});

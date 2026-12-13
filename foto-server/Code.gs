@@ -65,6 +65,7 @@ function doPost(e) {
     if (body.action === 'nilaiFoto') return jsonOut_(nilaiFoto_(body));
     if (body.action === 'unggahPajangan') return jsonOut_(unggahPajangan_(body));
     if (body.action === 'muatPajangan') return jsonOut_(muatPajangan_(body));
+    if (body.action === 'muatP6') return jsonOut_(muatP6_(body));
     if (body.action === 'simpanPenilaian') return jsonOut_(simpanPenilaian_(body));
     if (body.action === 'buatTugas') return jsonOut_(buatTugas_(body));
     if (body.action === 'simpanSstd') return jsonOut_(simpanSstd_(body));

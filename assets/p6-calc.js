@@ -57,14 +57,14 @@
     });
   }
   /** SKU KPI toko -> daftar silang per kategori 6P. items = [{jenis, bp, nama}] (todo-calc.skuSemua). COTC = Product; NPD, NPD Thematic, Market Maker, Banded = Pack.
-   *  peta = {parentSku: kunciKategori6} (server, tab PETA_6P), bpParentSku = {bp: parentSku}. Satu bp dihitung sekali per P. SKU tanpa kategori masuk tanpa. */
+   *  peta = {parentSku: kunciKategori6} (server, tab PETA_6P), bpKunci = {bp: [kunci, ...]} (parent SKU lalu kode SKU anak; kunci pertama yang ada di peta menentukan kategori). Satu bp dihitung sekali per P. SKU tanpa kategori masuk tanpa. */
   const PRODUCT = { COTC: 1 }, PACK = { NPD: 1, THEMATIC: 1, MM: 1, BANDED: 1 };
-  function kelompokSku(items, peta, bpParentSku) {
+  function kelompokSku(items, peta, bpKunci) {
     const kategori = {}, tanpa = [], seen = {};
     (items || []).forEach(x => {
       const p = PRODUCT[x.jenis] ? 'product' : PACK[x.jenis] ? 'pack' : '';
       if (!p) return;
-      const kunci = (peta || {})[(bpParentSku || {})[x.bp]];
+      const ks = ((bpKunci || {})[x.bp] || []).find(k => (peta || {})[k] !== undefined), kunci = ks === undefined ? undefined : peta[ks];
       const id = (kunci || '_') + '|' + p + '|' + x.bp; if (seen[id]) return; seen[id] = 1;
       const sku = { bp: x.bp, nama: x.nama, jenis: x.jenis };
       if (!kunci) { if (!tanpa.some(y => y.bp === x.bp)) tanpa.push(sku); return; }
@@ -77,5 +77,7 @@
     const s = ada instanceof Set ? ada : new Set(ada || []), n = (daftar || []).filter(x => s.has(x.bp)).length, total = (daftar || []).length;
     return { total, ada: n, lolos: total ? n === total : null };
   }
-  window.MHP6Calc = { kelompokSku, skuLolos, P6, LABEL, PANDUAN, facingKurang, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
+  /** Isian draft menang bila sudah diisi (termasuk string kosong atau false); kalau belum, nilai yang tersimpan di server. */
+  const nilaiDraft = (draft, tersimpan) => draft !== undefined ? draft : tersimpan;
+  window.MHP6Calc = { nilaiDraft, kelompokSku, skuLolos, P6, LABEL, PANDUAN, facingKurang, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
 })();

@@ -73,3 +73,13 @@ test('halaman tugas SSTD: bagian yang gagal dari server, tanpa skor 6P', { skip 
     assert.ok(!/Skor saat dinilai|NaN|undefined/.test(m));
   } finally { srv.close(); }
 });
+
+test('akun DT biasa (bukan supervisor) menilai 6P tetapi tidak melihat bagian SSTD', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = await dom('/penilaian.html?fx=dummy-p6-dtnon&sd=dummy-sstd' + k('[data-toko="T01"]'));
+    assert.match(h, /Pilih toko supermarket, lalu nilai 6P per kategori/, '6P boleh dinilai');
+    assert.doesNotMatch(h, /Rekap per kategori, Desember 2026/, 'rekap SSTD tersembunyi');
+    assert.doesNotMatch(h, /Panel Satu/, 'panel SSTD tersembunyi');
+  } finally { srv.close(); }
+});

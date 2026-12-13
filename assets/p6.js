@@ -105,7 +105,7 @@
     if (S.toko && !DATA.toko.some(t => t.id === S.toko)) S.toko = '';
     if (!S.toko && DATA.toko.length === 1) S.toko = DATA.toko[0].id;
     renderTelat(); renderToko(); renderKat(); renderTugas(); renderRekap();
-    document.dispatchEvent(new CustomEvent('p6:state', { detail: { code: CODE, dt: DT, dts: !!DATA.dts, boleh: !!DATA.boleh_nilai, toko: S.toko, ver: VER } }));   // assets/sstd.js menampilkan checklist SSTD di halaman ini
+    document.dispatchEvent(new CustomEvent('p6:state', { detail: { code: CODE, dt: DT, dts: !!DATA.dts, boleh: DATA.boleh_spv === undefined ? !!DATA.boleh_nilai : !!DATA.boleh_spv, toko: S.toko, ver: VER } }));   // assets/sstd.js menampilkan checklist SSTD di halaman ini
   }
 
   /* ---- dialog penilaian ---- */

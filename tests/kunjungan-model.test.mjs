@@ -123,10 +123,10 @@ test('SKU Fokus: insentif per SOQ dari NORMS_SKU, dan hanya qty > 0 bila SOQ tid
   assert.equal(it.soq, 5); assert.equal(it.sisa, 3); assert.equal(it.got, false);
 });
 
-test('bpParentSku: LEVEL-9 ke parent_sku dari master produk, nilai terbanyak; tanpa parent_sku tidak masuk', () => {
+test('bpKunciPeta: LEVEL-9 ke kunci peta kategori 6P (parent_sku, lalu SKUCode), tanpa duplikat; bp tanpa keduanya tidak masuk', () => {
   const m = model({ MASTER_PRODUK: [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku'],
     ['P1', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR1'], ['P1B', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR1'], ['P1C', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR2'],
     ['P2', 'BP-P2', 'PERSONAL CARE', 'Odol', ''], ['F1', 'BP-F1', 'FOODS', 'Kecap', 'PAR9']] });
-  assert.deepEqual(JSON.parse(JSON.stringify(m.bpParentSku)), { 'BP-P1': 'PAR1', 'BP-F1': 'PAR9' });
-  assert.deepEqual(JSON.parse(JSON.stringify(model({}).bpParentSku)), {}, 'master tanpa kolom parent_sku: kosong, tanpa galat');
+  assert.deepEqual(JSON.parse(JSON.stringify(m.bpKunciPeta)), { 'BP-P1': ['PAR1', 'PAR2', 'P1', 'P1B', 'P1C'], 'BP-P2': ['P2'], 'BP-F1': ['PAR9', 'F1'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(model({}).bpKunciPeta['BP-P1'])), ['P1'], 'master tanpa kolom parent_sku: hanya SKUCode');
 });

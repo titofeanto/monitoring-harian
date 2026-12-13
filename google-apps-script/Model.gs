@@ -159,13 +159,14 @@ function buildModel(payload, now) {
 
   /* MASTER_PRODUK */
   const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc'), pBc = tP.col('barcode'), pPb = tP.col('parent_barcode'), pPs = tP.col('parent_sku');
-  const bpParCount = {};   // bp -> {parent_sku: jumlah baris}: untuk bpParentSku (kategori 6P Kunjungan Toko)
+  const bpParCount = {}, bpSkuList = {};   // bp -> {parent_sku: jumlah baris} dan bp -> [SKUCode]: untuk bpKunciPeta (kategori 6P Kunjungan Toko)
   const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {}, bc2sku = {}, pbc2bp = {};
   tP.rows.forEach(r => {
     const sku = str(at(r, pS)), bp = str(at(r, pB)); if (!bp) return;
     if (sku) { sku2base[sku] = bp; (base2skus[bp] = base2skus[bp] || []).push(sku); }
     const bu = toBu(at(r, pU)); if (bu) base2bu[bp] = bu;
     const nm = str(at(r, pN)); if (nm) base2name[bp] = nm;
+    if (sku) { const l = bpSkuList[bp] = bpSkuList[bp] || []; if (l.indexOf(sku) < 0) l.push(sku); }
     const ps = str(at(r, pPs)); if (ps) { const m = bpParCount[bp] = bpParCount[bp] || {}; m[ps] = (m[ps] || 0) + 1; }
     const pd = str(at(r, pPD)); if (pd) { if (sku) sku2par[sku] = pd; const m = base2parCount[bp] = base2parCount[bp] || {}; m[pd] = (m[pd] || 0) + 1; }
     // Barcode produk dan barcode parent -> SKU atau LEVEL-9: Perfect Store (COTC, Market Maker) memantau dengan barcode, insentif Jasper dengan LEVEL-9
@@ -549,7 +550,7 @@ function buildModel(payload, now) {
     sales: payload.sales ? str(payload.sales.kode) : '',
     dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
-    bpParentSku: Object.keys(bpParCount).reduce((o, bp) => { o[bp] = Object.keys(bpParCount[bp]).sort((a, b) => bpParCount[bp][b] - bpParCount[bp][a] || (a < b ? -1 : 1))[0]; return o; }, {}),
+    bpKunciPeta: Object.keys(bpSkuList).reduce((o, bp) => { const par = Object.keys(bpParCount[bp] || {}).sort((a, b) => bpParCount[bp][b] - bpParCount[bp][a] || (a < b ? -1 : 1)); o[bp] = par.concat(bpSkuList[bp].filter(k => par.indexOf(k) < 0)); return o; }, {}),
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
     counts: { extract: tE.rows.length, norms: tN.rows.length, fokus: tF.rows.length, outlet: tO.rows.length, produk: tP.rows.length },

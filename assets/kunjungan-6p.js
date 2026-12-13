@@ -8,7 +8,7 @@
   function muatDraft() { try { S.dr = JSON.parse(localStorage.getItem(lsKey()) || '{}') || {}; } catch (e) { S.dr = {}; } }
   function simpanDraft() { try { localStorage.setItem(lsKey(), JSON.stringify(S.dr)); } catch (e) { /* mode privat atau penuh */ } }
   const key = (toko, k) => toko + ':' + k;
-  const draft = kk => S.dr[kk] || (S.dr[kk] = { sku: {}, n: {}, ul: '', tt: '', kendala: '', terisi: false });
+  const draft = kk => S.dr[kk] || (S.dr[kk] = { sku: {}, n: {}, ul: '', tt: '', terisi: false });
   const P_YT = [['price', 'Price', 'Price tag benar di semua SKU di rak'], ['preposition', 'Preposition', 'Ada CTA, wobbler, atau komunikasi di rak'], ['promo', 'Promo', 'Promo berjalan terlihat pembeli']];
 
   function mulai(ctx) {
@@ -22,7 +22,8 @@
   const nilaiOf = (toko, k) => ((S.data && S.data.penilaian) || []).find(o => o.toko_id === toko && o.kategori === k) || null;
 
   /** Nilai efektif satu P: draft kalau sudah diubah, kalau tidak nilai tersimpan hari ini. */
-  const nVal = (rec, d, p) => d.n[p] !== undefined ? d.n[p] : rec ? rec[p] : undefined;
+  const nVal = (rec, d, p) => window.MHP6Calc.nilaiDraft(d.n[p], rec ? rec[p] : undefined);
+  const kendOf = (rec, d) => window.MHP6Calc.nilaiDraft(d.kendala, rec ? rec.kendala : '');
   const skuSet = (rec, d, bukti) => d.terisi ? d.sku : Object.fromEntries(((rec && rec[bukti] && rec[bukti].ada) || []).map(b => [b, true]));
 
   function seg(p, v, label, cls) {
@@ -39,13 +40,13 @@
   function panelKategori(x, k, grp, M) {
     const kk = key(x.kode, k.k), rec = nilaiOf(x.kode, k.k), d = draft(kk), C = window.MHP6Calc;
     const ul = d.ul !== '' ? d.ul : rec ? String(rec.facing_ul) : '', tt = d.tt !== '' ? d.tt : rec ? String(rec.facing_total) : '';
-    const sos = C.sos(ul, tt), kend = d.kendala || (rec ? rec.kendala : '');
+    const sos = C.sos(ul, tt), kend = kendOf(rec, d);
     const foto = S.foto[kk] ? 'Foto siap dikirim' : rec && rec.file_id ? 'Foto hari ini sudah tersimpan' : 'Ambil foto rak';
     const kendOpts = '<option value="">Tanpa kendala</option>' + ((S.data.kendala) || []).map(o => `<option value="${M.esc(o.k)}"${kend === o.k ? ' selected' : ''}>${M.esc(o.label)}</option>`).join('');
     return blokSku(M, 'product', 'Product', 'OSA SKU COTC', grp.product, rec, d, 'sku_product') + blokSku(M, 'pack', 'Pack', 'OSA NPD, Market Maker, Banded', grp.pack, rec, d, 'sku_pack') +
       P_YT.map(p => `<div class="k6-p"><div class="k6-pt"><b>${p[1]}</b><small>${M.esc(p[2])}</small></div>${seg(p[0], nVal(rec, d, p[0]), p[1])}</div>`).join('') +
       `<div class="k6-p"><div class="k6-pt"><b>Placement</b><small>Facing Unilever dan total facing kategori${k.target != null ? ', target SOS ' + k.target + '%' : ''}</small>` +
-      `<em class="k6-n${sos != null && k.target != null && sos >= k.target ? ' ok' : ''}">${sos != null ? 'SOS ' + String(sos).replace('.', ',') + '%' : 'SOS -'}</em></div>` +
+      `<em class="k6-n${sos != null && k.target != null && sos >= k.target ? ' ok' : ''}" data-k6sos="${k.target == null ? '' : k.target}">${sos != null ? 'SOS ' + String(sos).replace('.', ',') + '%' : 'SOS -'}</em></div>` +
       `<div class="k6-f"><label>Facing Unilever<input type="text" inputmode="numeric" data-k6f="ul" value="${M.esc(ul)}" autocomplete="off"></label><label>Total facing<input type="text" inputmode="numeric" data-k6f="tt" value="${M.esc(tt)}" autocomplete="off"></label></div></div>` +
       `<div class="k6-p"><label class="k6-lb">Kendala<select data-k6kend>${kendOpts}</select></label></div>` +
       `<div class="k6-p"><label class="btn plain k6-ft">${foto}<input type="file" accept="image/*" capture="environment" data-k6foto hidden></label></div>` +
@@ -54,9 +55,11 @@
       (rec ? `<p class="k6-ok">Tersimpan hari ini, skor ${rec.skor} dari 6</p>` + (rec.skor < 6 ? tugasForm(x, k, kk, M) : '') : '');
   }
   function tugasForm(x, k, kk, M) {
+    const ada = ((S.data && S.data.tugas) || []).find(o => o.toko_id === x.kode && o.kategori === k.k && o.token);
+    if (ada) return `<div class="k6-tg"><p class="k6-ok">Tugas sudah ada untuk ${M.esc(ada.penerima_nama)}, ${M.esc(ada.status || 'baru')}</p><button type="button" class="btn plain" data-k6salin="${M.esc(new URL('tugas.html?t=' + encodeURIComponent(ada.token), location.href).href)}">Salin link tugas</button></div>`;
     const t = S.tugas[kk] || {};
     if (t.link) return `<div class="k6-tg"><p class="k6-ok">Tugas dibuat untuk ${M.esc(t.nama)}</p><button type="button" class="btn plain" data-k6salin="${M.esc(t.link)}">Salin link tugas</button></div>`;
-    return `<details class="k6-tgd"><summary>Buat tugas perombakan</summary><div class="k6-tg"><div class="st-seg two" role="group" aria-label="Penerima"><button type="button" data-k6pj="salesman" aria-pressed="${t.jenis !== 'sba'}">Salesman</button><button type="button" data-k6pj="sba" aria-pressed="${t.jenis === 'sba'}">SBA</button></div>` +
+    return `<details class="k6-tgd" data-k6o="tg:${M.esc(kk)}"${S.openK.has('tg:' + kk) ? ' open' : ''}><summary>Buat tugas perombakan</summary><div class="k6-tg"><div class="st-seg two" role="group" aria-label="Penerima"><button type="button" data-k6pj="salesman" aria-pressed="${t.jenis !== 'sba'}">Salesman</button><button type="button" data-k6pj="sba" aria-pressed="${t.jenis === 'sba'}">SBA</button></div>` +
       `<label class="k6-lb">Nama penerima<input type="text" data-k6pn value="${M.esc(t.nama || '')}" autocomplete="off"></label><p class="lg-err k6-e" role="alert">${M.esc(t.err || '')}</p><button type="button" class="btn main" data-k6tugas>Buat tugas</button></div></details>`;
   }
   /** Galat gambar satu kategori tidak boleh menjatuhkan seluruh daftar toko. */
@@ -70,12 +73,12 @@
       const aktif = (S.data.kategori || []), n = aktif.filter(k => nilaiOf(x.kode, k.k)).length;
       ringkas = `${n} dari ${aktif.length} kategori dinilai hari ini`;
       if (buka) {
-        const g = window.MHP6Calc.kelompokSku(items(x), S.data.peta, ctx.model.bpParentSku);
+        const g = window.MHP6Calc.kelompokSku(items(x), S.data.peta, ctx.model.bpKunciPeta);
         isi = aktif.map(k => {
           const grp = g.kategori[k.k] || { product: [], pack: [] }, rec = nilaiOf(x.kode, k.k), kk = key(x.kode, k.k), bk = S.openK.has(kk);
           const jml = grp.product.length + grp.pack.length;
           return `<details class="k6-k" data-k6k="${M.esc(kk)}"${bk ? ' open' : ''}><summary><span>${M.esc(k.label)}</span><em>${rec ? 'skor ' + rec.skor + ' dari 6' : jml ? jml + ' SKU' : 'belum dinilai'}</em></summary>${bk ? aman(() => panelKategori(x, k, grp, M), M) : ''}</details>`;
-        }).join('') + (g.tanpa.length ? `<details class="k6-tanpa"><summary>${M.idn.format(g.tanpa.length)} SKU KPI belum terpetakan ke kategori 6P</summary><ul class="kj-l">${g.tanpa.map(s => `<li>${M.esc(s.nama || s.bp)}</li>`).join('')}</ul></details>` : '');
+        }).join('') + (g.tanpa.length ? `<details class="k6-tanpa" data-k6o="tn:${M.esc(x.kode)}"${S.openK.has('tn:' + x.kode) ? ' open' : ''}><summary>${M.idn.format(g.tanpa.length)} SKU KPI belum terpetakan ke kategori 6P</summary><ul class="kj-l">${g.tanpa.map(s => `<li>${M.esc(s.nama || s.bp)}</li>`).join('')}</ul></details>` : '');
       }
     } else if (S.load === 'gagal') { ringkas = 'gagal dimuat'; isi = `<p class="td-miss">${M.esc(S.err)}</p><button type="button" class="btn plain" data-k6retry>Coba lagi</button>`; }
     else ringkas = 'memuat…';
@@ -88,6 +91,7 @@
   const repaint = () => { if (S.ctx) S.ctx.repaint(); };
   document.addEventListener('toggle', e => {
     const d = e.target; if (!S.ctx || !d.classList) return;
+    if (d.dataset && d.dataset.k6o) { if (d.open) S.openK.add(d.dataset.k6o); else S.openK.delete(d.dataset.k6o); return; }
     const him = d.classList.contains('k6') ? [S.open, d.dataset.k6] : d.classList.contains('k6-k') ? [S.openK, d.dataset.k6k] : null;
     if (!him) return;
     const ada = him[0].has(him[1]);
@@ -96,8 +100,8 @@
   }, true);
   async function simpan(kk, x) {
     const ctx = S.ctx, M = ctx.M, C = window.MHP6Calc, k = S.data.kategori.find(o => o.k === kk.split(':')[1]), rec = nilaiOf(x.kode, k.k), d = draft(kk);
-    const g = C.kelompokSku(items(x), S.data.peta, ctx.model.bpParentSku), grp = g.kategori[k.k] || { product: [], pack: [] };
-    const body = { toko: x.kode, kategori: k.k, kendala: d.kendala || (rec ? rec.kendala : '') };
+    const g = C.kelompokSku(items(x), S.data.peta, ctx.model.bpKunciPeta), grp = g.kategori[k.k] || { product: [], pack: [] };
+    const body = { toko: x.kode, kategori: k.k, kendala: kendOf(rec, d) };
     const set = b => skuSet(rec, d, b);
     ['product', 'pack'].forEach(p => {
       const daftar = grp[p], b = p === 'product' ? 'sku_product' : 'sku_pack';
@@ -147,14 +151,22 @@
   document.addEventListener('input', e => {
     if (!S.ctx || !S.ctx.el.contains(e.target)) return;
     const t = e.target, kk = dari(t);
-    if (t.dataset.k6f) { draft(kk)[t.dataset.k6f] = t.value.replace(/\D/g, '').slice(0, 4); simpanDraft(); }
+    if (t.dataset.k6f) {
+      const v = draft(kk)[t.dataset.k6f] = t.value.replace(/\D/g, '').slice(0, 4); simpanDraft();
+      if (t.value !== v) t.value = v;
+      const blok = t.closest('.k6-p'), em = blok && blok.querySelector('[data-k6sos]');
+      if (em) {   // SOS dihitung di tempat: gambar ulang daftar akan menutup keyboard HP
+        const f = n => { const i = blok.querySelector('[data-k6f="' + n + '"]'); return i ? i.value : ''; }, sos = window.MHP6Calc.sos(f('ul'), f('tt')), tg = em.dataset.k6sos;
+        em.textContent = sos != null ? 'SOS ' + String(sos).replace('.', ',') + '%' : 'SOS -';
+        em.classList.toggle('ok', sos != null && tg !== '' && sos >= +tg);
+      }
+    }
     else if (t.dataset.k6pn !== undefined) { (S.tugas[kk] = S.tugas[kk] || {}).nama = t.value; }
   });
   document.addEventListener('change', async e => {
     if (!S.ctx || !S.ctx.el.contains(e.target)) return;
     const t = e.target, kk = dari(t);
     if (t.dataset.k6kend !== undefined) { draft(kk).kendala = t.value; simpanDraft(); return; }
-    if (t.dataset.k6f) { repaint(); return; }
     if (t.dataset.k6foto !== undefined) {
       const f = t.files && t.files[0]; t.value = '';
       if (!f || !window.MHKecil) return;

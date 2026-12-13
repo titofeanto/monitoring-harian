@@ -241,18 +241,30 @@ test('bukti SKU: total 0 atau tidak ada memakai nilai kiriman; kode ganda dihitu
   assert.equal(nilai(c, { sku_pack: { ada: [], total: -1 } }).error, 'bad_request', 'total negatif');
 });
 
-test('peta SKU ke kategori 6P: parent SKU lewat category GS_KAT_PRODUK dan PETA_6P; tanpa baris peta atau kategori nonaktif tidak masuk', () => {
+const muat6 = (c, o = {}) => post(c, Object.assign({ action: 'muatP6', code: 'kT' }, o));
+test('muatP6: peta hanya untuk kunci yang diminta (SKU anak atau parent), lewat category GS_KAT_PRODUK dan PETA_6P; tanpa baris peta atau kategori nonaktif tidak masuk', () => {
   const c = setup();
-  c.tabs.GS_KAT_PRODUK = [['sku', 'category', 'brand', 'division'], ['700011', 'Cat A', 'b', 'd'], ['700012', ' CAT B ', 'b', 'd'], ['700013', 'Cat C', 'b', 'd'], ['700014', 'cat a', 'b', 'd']];
+  c.tabs.GS_KAT_PRODUK = [['sku', 'category', 'brand', 'division'], ['700011', 'Cat A', 'b', 'd'], ['700012', ' CAT B ', 'b', 'd'], ['700013', 'Cat C', 'b', 'd'], ['700014', 'cat a', 'b', 'd'], ['700015', 'Cat A', 'b', 'd']];
   c.tabs.PETA_6P = [['category', 'kategori6'], ['cat a', 'sabun'], ['Cat B', 'teh'], ['Cat X', 'odol']];
-  const v = get(c, { view: 'p6', code: 'kT' });
-  assert.deepEqual(v.peta, { 700011: 'sabun', 700014: 'sabun' }, 'Cat B menuju kategori nonaktif, Cat C tanpa baris peta');
+  const v = muat6(c, { kunci: ['700011', '700012', '700013', '700014', 'tidak-ada'] });
+  assert.deepEqual(v.peta, { 700011: 'sabun', 700014: 'sabun' }, 'Cat B menuju kategori nonaktif, Cat C tanpa baris peta, 700015 tidak diminta');
+  assert.equal(v.boleh_nilai, true);
 });
 
-test('peta SKU: GS_KAT_PRODUK atau PETA_6P kosong menghasilkan peta kosong tanpa galat; PETA_6P dibuat otomatis', () => {
+test('muatP6: tanpa kunci atau tab kosong menghasilkan peta kosong; tidak memanggil daftar toko SBA App; PETA_6P dibuat otomatis; akun salesman ditolak', () => {
+  const c = setup();
+  c.UrlFetchApp.fetch = () => { throw new Error('SBA App tidak boleh dipanggil'); };
+  assert.deepEqual(muat6(c).peta, {});
+  assert.deepEqual(muat6(c, { kunci: ['1'] }).peta, {});
+  assert.deepEqual(c.tabs.PETA_6P, [['category', 'kategori6']], 'tab dibuat dengan header');
+  assert.equal(muat6(c, { code: 'kSALES' }).error, 'invalid_code');
+  assert.equal(muat6(c, { code: 'kSS', dt: '15241000' }).error, 'forbidden', 'DT lain');
+});
+
+test('view p6 (halaman Penilaian 6P lama) tidak membawa peta; boleh_spv hanya untuk supervisor dan pusat', () => {
   const c = setup();
   assert.deepEqual(get(c, { view: 'p6', code: 'kT' }).peta, {});
-  assert.deepEqual(c.tabs.PETA_6P, [['category', 'kategori6']], 'tab dibuat dengan header');
+  assert.deepEqual([get(c, { view: 'p6', code: 'kT' }).boleh_spv, get(c, { view: 'p6', code: 'kTS' }).boleh_spv, get(c, { view: 'p6', code: 'kP' }).boleh_spv], [false, true, true]);
 });
 
 test('buang6pLama: tanpa konfirmasi BUANG tidak mengubah apa pun', () => {

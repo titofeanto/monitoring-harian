@@ -27,10 +27,11 @@ const P6X = new URLSearchParams(location.search).get('p6');
 const SDX = new URLSearchParams(location.search).get('sd');
 // ?br=<fixture>: balasan POST muatBrief (dialog Brief Jasper) memakai fixture itu; tanpa ?br= balasannya galat.
 const BRX = new URLSearchParams(location.search).get('br');
+const P6F = (u, o) => P6X && o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"muatP6"') >= 0 ? of('/tests/ui/fixtures/' + (P6X === 'kunj' ? 'dummy-p6-kunj' : 'dummy-p6') + '.json') : null;
 const BRF = (u, o) => o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"muatBrief"') >= 0 ? (BRX ? of('/tests/ui/fixtures/' + BRX + '.json') : Promise.resolve(new Response(JSON.stringify({ error: 'unknown_action' })))) : null;
 const SDF = u => /[?&]view=sstd(&|$)/.test(String(u)) ? (SDX ? of('/tests/ui/fixtures/' + SDX + '.json') : Promise.resolve(new Response(JSON.stringify({ error: 'unknown_view' })))) : null;
 const FETCH0 = (u, o) => String(u).includes('sku-lmt-spm.json') ? of('/tests/ui/fixtures/dummy-sku.json') : !String(u).includes('script.google.com') ? of(u, o) : P6X && /[?&]view=p6img/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6img.json') : P6X && /[?&]view=p6&/.test(String(u)) ? of('/tests/ui/fixtures/' + (P6X === 'kunj' ? 'dummy-p6-kunj' : 'dummy-p6') + '.json') : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
-window.fetch = (u, o) => BRF(u, o) || SDF(u) || FETCH0(u, o);
+window.fetch = (u, o) => P6F(u, o) || BRF(u, o) || SDF(u) || FETCH0(u, o);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
 // Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus ("key:ctrl+k" atau "key:meta+k" dengan pengubah). Langkah "type:teks" mengisi kolom yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');
@@ -43,7 +44,7 @@ if (CLICK) { const steps = CLICK.split('|'); let i = 0, n = 0; const t = setInte
   if (st.indexOf('key:') === 0) { const p = st.slice(4).split('+'), k = p.pop(); (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: p.includes('ctrl'), metaKey: p.includes('meta'), bubbles: true })); i++; n = 0; return; }
   if (st.indexOf('type:') === 0) { const a = document.activeElement; if (a && a.tagName === 'INPUT') { a.value = st.slice(5); a.dispatchEvent(new Event('input', { bubbles: true })); i++; n = 0; } else if (++n > 40) clearInterval(t); return; }
   const el = document.querySelector(st);
-  if (el && el.getClientRects().length) { el.click(); i++; n = 0; } else if (++n > 40) clearInterval(t);
+  if (el && el.getClientRects().length) { if (el.tagName === 'INPUT' && el.focus) el.focus(); el.click(); i++; n = 0; } else if (++n > 40) clearInterval(t);
 }, 200); }
 // ?set=<id>=<nilai>|<id>=<nilai>: isi <select> itu (berurutan) dan kirim peristiwa change, untuk menguji filter.
 const SET = new URLSearchParams(location.search).get('set');
