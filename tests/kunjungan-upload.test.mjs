@@ -59,12 +59,15 @@ test('parsePH: header di baris 4, kolom SKU CODE, BRAND, CATEGORY, DIVISION; SKU
   const rows = [['ULI Product Hierarchy'], ['Last updated: 24-November-2026'], [], hdr, ...data, ['TOTAL', '', ''], [' ', 'x']];
   const f = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => rows } }, v => v == null ? '' : String(v));
   const p = f({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
-  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM', 'L0', 'bp', 'FOODS', '', '']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2); assert.equal(p.tanggal, '2026-11-24');
+  assert.equal(p.rows.length, 1200); assert.deepEqual(plain(p.rows[0]), ['20000000', 'BANGO', 'SKIN CARE', 'FOODS & ICE CREAM', 'L0', 'bp', 'FOODS', '', '', '', '']); assert.equal(p.kategori, 2); assert.equal(p.brand, 2); assert.equal(p.tanggal, '2026-11-24');
   const tanpa = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['ULI Product Hierarchy'], ['tanpa tanggal'], [], hdr, ...data] } }, v => v == null ? '' : String(v))({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
   assert.equal(tanpa.tanggal, '', 'tanggal tidak terbaca = kosong, upload tetap jalan');
   const hdrP = hdr.concat(['Parent SKU', 'Parent SKU Description']), dataP = data.map((r, i) => r.concat([String(65000000 + i), 'PARENT ' + i]));
   const pp = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['ULI Product Hierarchy'], [], [], hdrP, ...dataP] } }, v => v == null ? '' : String(v))({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
-  assert.deepEqual(plain(pp.rows[3]).slice(7), ['65000003', 'PARENT 3'], 'Parent SKU dan Parent SKU Description terbaca');
+  assert.deepEqual(plain(pp.rows[3]).slice(7, 9), ['65000003', 'PARENT 3'], 'Parent SKU dan Parent SKU Description terbaca');
+  const hdrB = hdrP.concat(['Product (PC)', 'Parent Product Barcode']), dataB = dataP.map((r, i) => r.concat(['89900' + i, '89911' + i]));
+  const pb = new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['ULI Product Hierarchy'], [], [], hdrB, ...dataB] } }, v => v == null ? '' : String(v))({ Sheets: { 'ID PH': {} }, SheetNames: ['ID PH'] });
+  assert.deepEqual(plain(pb.rows[3]).slice(9, 11), ['899003', '899113'], 'barcode produk dan barcode parent terbaca');
   assert.throws(() => new Function('XLSX', 'xstr', src + '; return parsePH;')({ utils: { sheet_to_json: () => [['A'], ['B']] } }, v => String(v))({ Sheets: {}, SheetNames: ['x'] }), /bukan file ULI/);
 });
 
@@ -144,23 +147,35 @@ test('Product Hierarchy: satu file jadi GS_KAT_PRODUK dan MASTER_PRODUK (BU = SU
   const h = gs.produkHierBaris_([['100', 'ROYCO', 'COOKING AIDS', 'FOODS & ICE CREAM', 'L1', 'ROYCO BOUILLON 6X9G', 'FOODS'], ['100', 'X', 'X', 'X', 'LX', 'X', 'X'], ['200', 'SUNLIGHT', 'HOME & HYGIENE', 'HOME CARE', '', 'TANPA L9', 'HOME CARE'], ['', 'A', 'B', 'C', 'L', 'p', 's'],
     [300, 'POND', 'SKIN CARE', 'BEAUTY & WELLBEING', 'L3', "POND'S", 'BEAUTY & WELLBEING']]);
   assert.deepEqual(plain(h.kat), [['100', 'COOKING AIDS', 'ROYCO', 'FOODS & ICE CREAM'], ['200', 'HOME & HYGIENE', 'SUNLIGHT', 'HOME CARE'], ['300', 'SKIN CARE', 'POND', 'BEAUTY & WELLBEING']]);
-  assert.deepEqual(plain(h.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '', ''], ['300', 'L3', 'BEAUTY & WELLBEING', "POND'S", '', '']], 'urutan kolom MASTER_PRODUK: SKUCode, LEVEL-9, BU, nama_basepack, parent_sku, parent_desc (kosong bila file tanpa kolom parent)');
+  assert.deepEqual(plain(h.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '', '', '', ''], ['300', 'L3', 'BEAUTY & WELLBEING', "POND'S", '', '', '', '']], 'urutan kolom MASTER_PRODUK: SKUCode, LEVEL-9, BU, nama_basepack, parent_sku, parent_desc, barcode, parent_barcode (kosong bila file tanpa kolom itu)');
   const p = gs.produkHierBaris_([['100', 'ROYCO', 'COOKING AIDS', 'FOODS & ICE CREAM', 'L1', 'ROYCO BOUILLON 6X9G', 'FOODS', 65740061, 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)']]);
-  assert.deepEqual(plain(p.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '65740061', 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)']], 'parent SKU dan deskripsinya ikut ke master');
+  assert.deepEqual(plain(p.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '65740061', 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)', '', '']], 'parent SKU dan deskripsinya ikut ke master');
   const SPECS = vm.runInContext('SPECS', gs);
   assert.ok(!SPECS.some(x => x.key === 'MASTER_PRODUK'), 'kotak Master Produk terpisah sudah dihapus');
 });
 
-test('skuKpiHitung_ dan skuKpiStatus_: flag yang sudah dan belum ada, waktu upload per flag, SKU Fokus dari kotak lama', () => {
-  const aoa = [['jenis', 'channel', 'LEVEL-9'], ['COTC', 'A', '1'], ['cotc', 'A', '2'], ['Market Maker', 'A', '3'], ['SKU Fokus', 'A', '4'], ['aneh', 'A', '5'], ['', 'A', '6']];
-  const c = plain(gs.skuKpiHitung_(aoa)); assert.deepEqual(c, { COTC: 2, MM: 1, FOKUS: 1 });
+test('skuKpiHitung_ dan skuKpiStatus_: flag yang sudah dan belum ada, waktu per flag, SKU Fokus lama, NPD Jasper dan Thematic dari SKU_NPD', () => {
+  const aoa = [['jenis', 'channel', 'LEVEL-9'], ['COTC', 'A', '1'], ['cotc', 'A', '2'], ['Market Maker', 'A', '3'], ['NPD', 'A', '3b'], ['SKU Fokus', 'A', '4'], ['aneh', 'A', '5'], ['', 'A', '6']];
+  const c = plain(gs.skuKpiHitung_(aoa)); assert.deepEqual(c, { COTC: 2, MM: 2, FOKUS: 1 }, 'NPD lama dihitung Market Maker');
   assert.deepEqual(plain(gs.skuKpiHitung_([])), {}); assert.deepEqual(plain(gs.skuKpiHitung_([['x'], ['COTC']])), {}, 'tanpa kolom jenis');
   const ts = vm.runInContext('new Date(Date.UTC(2026, 11, 12, 6, 30))', gs);
-  const st = plain(gs.skuKpiStatus_(c, { 'SKU_KPI:COTC': { ts: ts } }, 0));
-  assert.deepEqual(st.flags.map(f => [f.key, f.rows, f.ada, f.ts]), [['COTC', 2, true, Date.UTC(2026, 11, 12, 6, 30)], ['NPD', 0, false, null], ['MM', 1, true, null], ['BANDED', 0, false, null], ['FOKUS', 1, true, null]]);
-  assert.equal(st.level, 'amber'); assert.deepEqual(st.belum, ['NPD', 'Banded']); assert.equal(st.text, 'Terisi 3 dari 5 flag (4 baris). Belum ada: NPD, Banded');
-  const lengkap = plain(gs.skuKpiStatus_({ COTC: 1, NPD: 1, MM: 1, BANDED: 1, FOKUS: 1 }, {}, 0)); assert.equal(lengkap.level, 'green'); assert.equal(lengkap.text, 'Terisi 5 dari 5 flag (5 baris)');
-  const lama = plain(gs.skuKpiStatus_({ COTC: 1 }, {}, 12)); assert.equal(lama.flags[4].ada, true); assert.equal(lama.flags[4].via, 'SKU_FOKUS'); assert.deepEqual(lama.belum, ['NPD', 'Market Maker', 'Banded']);
-  assert.equal(plain(gs.skuKpiStatus_({}, {}, 0)).level, 'red');
+  const st = plain(gs.skuKpiStatus_(c, { 'SKU_KPI:COTC': { ts: ts } }, 0, { NPD: 0, THEMATIC: 0 }));
+  assert.deepEqual(st.flags.map(f => [f.key, f.rows, f.ada, f.opsional]), [['COTC', 2, true, false], ['MM', 2, true, false], ['BANDED', 0, false, false], ['FOKUS', 1, true, false], ['NPD', 0, false, false], ['THEMATIC', 0, false, true]]);
+  assert.equal(st.flags[0].ts, Date.UTC(2026, 11, 12, 6, 30));
+  assert.equal(st.level, 'amber'); assert.deepEqual(st.belum, ['Banded', 'NPD insentif Jasper']);
+  assert.equal(st.text, 'Terisi 3 dari 5 flag (5 baris SKU KPI). Belum ada: Banded, NPD insentif Jasper. NPD Thematic tidak ada (opsional)');
+  const lengkap = plain(gs.skuKpiStatus_({ COTC: 1, MM: 1, BANDED: 1, FOKUS: 1 }, { SKU_NPD: { ts: ts } }, 0, { NPD: 30, THEMATIC: 4 }));
+  assert.equal(lengkap.level, 'green'); assert.equal(lengkap.text, 'Terisi 5 dari 5 flag (4 baris SKU KPI). NPD Thematic ada');
+  assert.equal(lengkap.flags[4].ts, Date.UTC(2026, 11, 12, 6, 30), 'waktu NPD Jasper dari log kotak Daftar NPD Jasper'); assert.equal(lengkap.flags[5].rows, 4);
+  assert.equal(plain(gs.skuKpiStatus_({ COTC: 1, MM: 1, BANDED: 1, FOKUS: 1 }, {}, 0, { NPD: 3, THEMATIC: 0 })).level, 'green', 'thematic opsional: tidak ada bukan masalah');
+  const lama = plain(gs.skuKpiStatus_({ COTC: 1 }, {}, 12, null)); assert.equal(lama.flags[3].ada, true); assert.equal(lama.flags[3].via, 'SKU_FOKUS'); assert.deepEqual(lama.belum, ['Market Maker', 'Banded', 'NPD insentif Jasper']);
+  assert.equal(plain(gs.skuKpiStatus_({}, {}, 0, null)).level, 'red');
+  assert.equal(plain(gs.skuKpiStatus_({ THEMATIC: 2 }, {}, 0, null)).level, 'amber', 'hanya thematic dari SKU_KPI: bukan merah');
   assert.match(fs.readFileSync(new URL('../upload-tool/Code.gs', import.meta.url), 'utf8'), /recordLog_\(ss, 'SKU_KPI:' \+ j,/, 'waktu upload dicatat per flag');
+});
+
+test('skuNpdHitung_: NPD dan thematic (BIG BETS) per periode aktif', () => {
+  const aoa = [['bulan', 'jenis', 'subtype', 'LEVEL-9'], ['2026-12', 'NPD', 'A', '1'], ['2026-12', 'NPD', 'B', '2'], ['2026-12', 'BIG BETS', 'A', '3'], ['2026-11', 'BIG BETS', 'A', '4'], ['2026-12', 'LAIN', 'A', '5']];
+  assert.deepEqual(plain(gs.skuNpdHitung_(aoa, '2026-12')), { NPD: 2, THEMATIC: 1 });
+  assert.deepEqual(plain(gs.skuNpdHitung_(aoa, '2026-11')), { NPD: 0, THEMATIC: 1 }); assert.deepEqual(plain(gs.skuNpdHitung_([], '2026-12')), { NPD: 0, THEMATIC: 0 });
 });

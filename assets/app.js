@@ -162,14 +162,16 @@ function buildModel(payload, now) {
   });
 
   /* MASTER_PRODUK */
-  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc');
-  const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {};
+  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc'), pBc = tP.col('barcode'), pPb = tP.col('parent_barcode');
+  const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {}, bc2sku = {}, pbc2bp = {};
   tP.rows.forEach(r => {
     const sku = str(at(r, pS)), bp = str(at(r, pB)); if (!bp) return;
     if (sku) { sku2base[sku] = bp; (base2skus[bp] = base2skus[bp] || []).push(sku); }
     const bu = toBu(at(r, pU)); if (bu) base2bu[bp] = bu;
     const nm = str(at(r, pN)); if (nm) base2name[bp] = nm;
     const pd = str(at(r, pPD)); if (pd) { if (sku) sku2par[sku] = pd; const m = base2parCount[bp] = base2parCount[bp] || {}; m[pd] = (m[pd] || 0) + 1; }
+    // Barcode produk dan barcode parent -> SKU atau LEVEL-9: Perfect Store (COTC, Market Maker) memantau dengan barcode, insentif Jasper dengan LEVEL-9
+    const bcode = str(at(r, pBc)), pb = str(at(r, pPb)); if (bcode && sku && !bc2sku[bcode]) bc2sku[bcode] = sku; if (pb) { const l = pbc2bp[pb] = pbc2bp[pb] || []; if (l.indexOf(bp) < 0) l.push(bp); }
   });
   /* Nama SKU di Kunjungan Toko = Parent SKU Description dari Product Hierarchy (kolom parent_desc di MASTER_PRODUK). Satu LEVEL-9 bisa punya beberapa parent: yang paling banyak SKU-nya dipakai. */
   Object.keys(base2parCount).forEach(bp => { const m = base2parCount[bp]; base2pname[bp] = Object.keys(m).reduce((a, k) => (m[k] > m[a] ? k : a)); });
@@ -449,14 +451,32 @@ function buildModel(payload, now) {
   const KC = typeof window !== 'undefined' ? window.MHKunjCalc : null;
   const kpiRows = [];
   const tKp = table(T.SKU_KPI), kpJ = tKp.col('jenis'), kpC = tKp.col('channel'), kpB = tKp.col('LEVEL-9', 'basepack'), kpN = tKp.col('nama', 'nama_basepack'), kpS = tKp.col('berlaku_sd', 'berlaku s/d');
+  /* Kolom LEVEL-9 di SKU_KPI boleh berisi kode LEVEL-9 atau barcode. Urutan: LEVEL-9 yang dikenal (ada di Master Produk) dulu, lalu barcode produk (SKU -> LEVEL-9),
+     lalu barcode parent (semua LEVEL-9 di bawah parent itu). Nilai tak dikenal dipakai apa adanya. Barcode yang jatuh ke LEVEL-9 yang sama dengan SKU lain dihitung sebagai LEVEL-9 itu. */
+  const kenalBp = v => !!(base2skus[v] || base2name[v] || base2pname[v]);
+  const resolveBp = v => {
+    if (kenalBp(v)) return [{ bp: v, nama: '' }];
+    const sk = bc2sku[v]; if (sk && sku2base[sk]) return [{ bp: sku2base[sk], nama: sku2par[sk] || '' }];
+    if (pbc2bp[v] && pbc2bp[v].length) return pbc2bp[v].map(b => ({ bp: b, nama: '' }));
+    return [{ bp: v, nama: '' }];
+  };
+  let kpiBarcode = 0, kpiTakDikenal = 0;
   if (KC) {
     let kpSalah = 0;
     tKp.rows.forEach(r => {
-      const j = KC.jenisOf(at(r, kpJ)), ch = str(at(r, kpC)), bp = str(at(r, kpB)); if (!ch && !bp) return;
-      if (!j || !ch || !bp) { kpSalah++; return; }
-      kpiRows.push({ jenis: j, ch, bp, nama: base2pname[bp] || base2name[bp] || str(at(r, kpN)) || bp, sd: isoOf(at(r, kpS)) });
+      const j = KC.jenisOf(at(r, kpJ)), ch = str(at(r, kpC)), bp0 = str(at(r, kpB)); if (!ch && !bp0) return;
+      if (!j || !ch || !bp0) { kpSalah++; return; }
+      const res = resolveBp(bp0); if (!kenalBp(bp0)) { if (res[0].bp !== bp0) kpiBarcode++; else kpiTakDikenal++; }
+      res.forEach(x => kpiRows.push({ jenis: j, ch, bp: x.bp, nama: x.nama || base2pname[x.bp] || base2name[x.bp] || str(at(r, kpN)) || x.bp, sd: isoOf(at(r, kpS)) }));
     });
     if (kpSalah) warn.push(`${idn.format(kpSalah)} baris SKU_KPI dilewati: jenis, channel, atau LEVEL-9 kosong atau jenis tidak dikenal.`);
+    if (kpiBarcode) note.push(`${idn.format(kpiBarcode)} baris SKU_KPI berisi barcode dan dipetakan ke LEVEL-9 lewat Master Produk.`);
+    if (kpiTakDikenal && tP.rows.length) note.push(`${idn.format(kpiTakDikenal)} baris SKU_KPI berisi nilai yang tidak dikenal sebagai LEVEL-9 maupun barcode (cek Master Produk atau upload ulang Product Hierarchy).`);
+    // NPD insentif Jasper (reguler) dan NPD Thematic dari daftar SKU_NPD bulan ini: jadi flag NPD dan NPD Thematic per tipe toko, tanpa daftar terpisah.
+    Object.keys(npdBySub).forEach(sub => npdBySub[sub].forEach(it => {
+      const j = it.jenis === 'BIG BETS' ? 'THEMATIC' : it.jenis === 'NPD' ? 'NPD' : ''; if (!j) return;
+      kpiRows.push({ jenis: j, ch: sub, bp: it.bp, nama: base2pname[it.bp] || base2name[it.bp] || it.bp, sd: '' });
+    }));
     if (!kpiRows.some(x => x.jenis === 'FOKUS')) tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) kpiRows.push({ jenis: 'FOKUS', ch, bp, nama: base2pname[bp] || base2name[bp] || bp, sd: '' }); });
   }
   const trendOut = {}, tTr = table(T.TREND_OUTLET), trO = tTr.col('outlet'), trB = tTr.col('bulan'), trS = tTr.col('sku');

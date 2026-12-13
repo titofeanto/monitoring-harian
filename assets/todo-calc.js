@@ -7,7 +7,7 @@
    - lewat    : T bukan bulan data, jadi tidak dibandingkan. */
 (function () {
   const TUGAS = [['pajangan', 'Rapikan pajangan'], ['stok', 'Cek stok toko'], ['harga', 'Cek harga di rak'], ['promo', 'Komunikasikan promo']];
-  const JENIS = ['COTC', 'NPD', 'MM', 'BANDED', 'FOKUS'];
+  const JENIS = ['COTC', 'NPD', 'THEMATIC', 'MM', 'BANDED', 'FOKUS'];
   const kunci = (t, toko) => t + '|' + toko;
 
   /** SKU KPI toko yang belum masuk bulan ini, urut jenis. key = JENIS:kode produk dasar. */

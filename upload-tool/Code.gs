@@ -82,11 +82,11 @@ const SPECS = [
     required: [['channel'], ['LEVEL-9']], textCols: [['LEVEL-9']],
   },
   {
-    // Halaman Kunjungan Toko. Jenis ditulis seragam (COTC, NPD, MM, BANDED, FOKUS) lewat adaptSkuKpi_, jadi upsert per jenis:
-    // file yang hanya berisi SKU Fokus tidak menghapus COTC, NPD, Market Maker, dan Banded.
+    // Halaman Kunjungan Toko. Jenis ditulis seragam (COTC, MM, BANDED, FOKUS, THEMATIC) lewat adaptSkuKpi_, jadi upsert per jenis:
+    // file yang hanya berisi SKU Fokus tidak menghapus COTC, Market Maker, dan Banded. NPD (Perfect Store) = Market Maker.
     key: 'SKU_KPI', label: 'Daftar SKU KPI', group: 'ref', kind: 'ref', mode: 'upsert', accept: '.xlsx,.csv',
-    desc: 'COTC, NPD, Market Maker, Banded, dan SKU Fokus per channel (Outlet Type) atau sub-type toko. Kolom jenis, channel, LEVEL-9; nama dan berlaku_sd boleh kosong. Hanya jenis yang ada di file yang diganti, jenis lain tetap. Baris sub-type mengalahkan baris type untuk jenis yang sama.',
-    required: [['jenis'], ['channel'], ['LEVEL-9', 'Basepack']], upsertCol: ['jenis'], textCols: [['LEVEL-9', 'Basepack']],
+    desc: 'COTC, Market Maker (NPD Perfect Store disebut Market Maker), Banded, SKU Fokus, dan NPD Thematic per channel (Outlet Type) atau sub-type toko. Kolom jenis, channel, dan LEVEL-9; nama dan berlaku_sd boleh kosong. Kolom LEVEL-9 boleh berisi kode LEVEL-9 (insentif Jasper) atau barcode (Perfect Store): dikenali otomatis per baris lewat Master Produk, jadi upload Product Hierarchy dulu. NPD insentif Jasper (reguler dan thematic) datang dari kotak Daftar NPD Jasper. Hanya jenis yang ada di file yang diganti, jenis lain tetap. Baris sub-type mengalahkan baris type untuk jenis yang sama.',
+    required: [['jenis'], ['channel'], ['LEVEL-9', 'Basepack', 'Barcode']], upsertCol: ['jenis'], textCols: [['LEVEL-9', 'Basepack', 'Barcode']],
   },
   {
     // Daftar NPD insentif Jasper per bulan. File DT SKU Distribution (satu sheet per bulan, contoh DEC-26) diubah dulu oleh adaptSkuNpd_
@@ -230,31 +230,42 @@ function factsFromRows_(rows, spec) {
   return f;
 }
 
-// ---- Daftar SKU KPI: status per flag (COTC, NPD, Market Maker, Banded, SKU Fokus) ----
+// ---- Daftar SKU KPI: status per flag (COTC, Market Maker, Banded, SKU Fokus; NPD dan NPD Thematic insentif Jasper dari kotak Daftar NPD Jasper) ----
 // Satu upload hanya mengganti jenis yang ada di file, jadi waktu upload dicatat per flag di log dengan kunci 'SKU_KPI:<JENIS>'.
-const SKU_KPI_FLAGS = [['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
-/** Pure. aoa = isi tab SKU_KPI (baris 1 = header) -> { JENIS: jumlah baris }. Jenis dibakukan lewat jenisKpi_ (sama dengan adaptSkuKpi_). */
+const SKU_KPI_FLAGS = [['COTC', 'COTC'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
+/** Pure. aoa = isi tab SKU_KPI (baris 1 = header) -> { JENIS: jumlah baris }. Jenis dibakukan lewat jenisKpi_ (sama dengan adaptSkuKpi_; NPD lama dihitung Market Maker). */
 function skuKpiHitung_(aoa) {
   const out = {}; if (!aoa || aoa.length < 2) return out;
   const c = colIdx_(aoa[0].map(x => String(x).trim()), ['jenis']); if (c < 0) return out;
   aoa.slice(1).forEach(r => { const j = jenisKpi_(r[c]); if (j) out[j] = (out[j] || 0) + 1; });
   return out;
 }
+/** Pure. aoa = isi tab SKU_NPD, periode = 'YYYY-MM' -> { NPD: n, THEMATIC: n } (baris periode itu; BIG BETS = thematic). */
+function skuNpdHitung_(aoa, periode) {
+  const out = { NPD: 0, THEMATIC: 0 }; if (!aoa || aoa.length < 2) return out;
+  const h = aoa[0].map(x => String(x).trim()), cB = colIdx_(h, ['bulan']), cJ = colIdx_(h, ['jenis']); if (cB < 0 || cJ < 0) return out;
+  aoa.slice(1).forEach(r => { if (periode && normPeriode_(r[cB]) !== periode) return; const j = String(r[cJ]).trim().toUpperCase(); if (j === 'BIG BETS') out.THEMATIC++; else if (j === 'NPD') out.NPD++; });
+  return out;
+}
 /**
- * Pure. counts = hasil skuKpiHitung_, logMap = hasil readLogMap_, fokusRows = jumlah baris tab SKU_FOKUS (SKU Fokus lama dipakai bila SKU_KPI tidak punya jenis FOKUS).
- * Hasil { flags: [{ key, label, rows, ts (ms atau null), ada, via }], ada: n, belum: [label], level, text }.
+ * Pure. counts = hasil skuKpiHitung_, logMap = hasil readLogMap_, fokusRows = jumlah baris tab SKU_FOKUS (SKU Fokus lama dipakai bila SKU_KPI tidak punya jenis FOKUS),
+ * npd = hasil skuNpdHitung_ untuk periode aktif (atau null bila tab tidak ada). NPD (insentif Jasper) wajib; NPD Thematic opsional, tidak setiap bulan ada.
+ * Hasil { flags: [{ key, label, rows, ts (ms atau null), ada, via, opsional }], ada: n, belum: [label], level, text }.
  */
-function skuKpiStatus_(counts, logMap, fokusRows) {
+function skuKpiStatus_(counts, logMap, fokusRows, npd) {
   const flags = SKU_KPI_FLAGS.map(f => {
     const n = counts[f[0]] || 0, lg = logMap['SKU_KPI:' + f[0]], via = !n && f[0] === 'FOKUS' && fokusRows > 0 ? 'SKU_FOKUS' : '';
-    return { key: f[0], label: f[1], rows: n, ts: lg && lg.ts ? lg.ts.getTime() : null, ada: n > 0 || !!via, via: via };
+    return { key: f[0], label: f[1], rows: n, ts: lg && lg.ts ? lg.ts.getTime() : null, ada: n > 0 || !!via, via: via, opsional: false };
   });
-  const belum = flags.filter(f => !f.ada).map(f => f.label), ada = flags.length - belum.length, total = flags.reduce((a, f) => a + f.rows, 0);
-  if (!ada) return { flags: flags, ada: 0, belum: belum, level: 'red', text: 'Belum ada daftar flag yang diupload' };
+  const nl = logMap['SKU_NPD'], nts = nl && nl.ts ? nl.ts.getTime() : null, nn = (npd && npd.NPD) || 0, nt = ((npd && npd.THEMATIC) || 0) + (counts.THEMATIC || 0);
+  flags.push({ key: 'NPD', label: 'NPD insentif Jasper', rows: nn, ts: nts, ada: nn > 0, via: 'SKU_NPD', opsional: false });
+  flags.push({ key: 'THEMATIC', label: 'NPD Thematic', rows: nt, ts: counts.THEMATIC ? ((logMap['SKU_KPI:THEMATIC'] || {}).ts ? logMap['SKU_KPI:THEMATIC'].ts.getTime() : null) : nts, ada: nt > 0, via: counts.THEMATIC ? '' : 'SKU_NPD', opsional: true });
+  const wajib = flags.filter(f => !f.opsional), belum = wajib.filter(f => !f.ada).map(f => f.label), ada = wajib.length - belum.length;
+  const total = flags.reduce((a, f) => a + (f.via === 'SKU_NPD' ? 0 : f.rows), 0), thematic = flags[flags.length - 1];
+  if (!ada && !thematic.ada) return { flags: flags, ada: 0, belum: belum, level: 'red', text: 'Belum ada daftar flag yang diupload' };
   return { flags: flags, ada: ada, belum: belum, level: belum.length ? 'amber' : 'green',
-    text: 'Terisi ' + ada + ' dari ' + flags.length + ' flag (' + total + ' baris)' + (belum.length ? '. Belum ada: ' + belum.join(', ') : '') };
+    text: 'Terisi ' + ada + ' dari ' + wajib.length + ' flag (' + total + ' baris SKU KPI)' + (belum.length ? '. Belum ada: ' + belum.join(', ') : '') + (thematic.ada ? '. NPD Thematic ada' : '. NPD Thematic tidak ada (opsional)') };
 }
-
 /**
  * Indikator satu kotak. f = fakta tab sekarang, log = catatan upload terakhir lewat tool (atau null),
  * ctx = {today, expected, periode, config:{ngdms_tanggal_data}}.
@@ -453,7 +464,7 @@ function getStatus(dtKode) {
     const lg = logMap[spec.key] || null;
     let st = statusFor_(spec, f, lg, ctx), flags = null;
     if (spec.key === 'SKU_KPI' && f.exists && f.headerOk && f.rows > 0) {
-      const fs = skuKpiStatus_(skuKpiHitung_(ss.getSheetByName('SKU_KPI').getDataRange().getValues()), logMap, readFacts_(ss, SPECS.filter(x => x.key === 'SKU_FOKUS')[0] || { key: 'SKU_FOKUS' }).rows);
+      const npdSh = ss.getSheetByName('SKU_NPD'), fs = skuKpiStatus_(skuKpiHitung_(ss.getSheetByName('SKU_KPI').getDataRange().getValues()), logMap, readFacts_(ss, SPECS.filter(x => x.key === 'SKU_FOKUS')[0] || { key: 'SKU_FOKUS' }).rows, skuNpdHitung_(npdSh ? npdSh.getDataRange().getValues() : [], ctx.periode));
       flags = fs.flags; st = { level: fs.level, text: fs.text };
     }
     return {
@@ -563,6 +574,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     const warnings = uploadWarnings_(spec, nw, prev, ctx, spec.needsDate ? dateStr : '', prevLog);
     catatanNorms.forEach(c => warnings.push(c));
     catatanNpd.forEach(c => warnings.push(c));
+    if (key === 'SKU_KPI') skuKpiKenali_(ss, rows).forEach(c => warnings.push(c));
     if (spec.kind === 'report') {
       const rp = reportPeriod_(rows, picked.header.rowIdx);
       if (rp && ctx.periode && rp !== ctx.periode) warnings.push('Report berisi periode ' + fmtPeriodeID_(rp) + ', sedangkan CONFIG periode ' + fmtPeriodeID_(ctx.periode) + '.');
@@ -570,7 +582,8 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
 
     backupTab_(ss, spec.key, prevLog);
     let written;
-    if (spec.mode === 'upsert') written = upsertByPeriode_(ss, spec, rows, nw.periodes);
+    // Jenis NPD lama (Perfect Store) sudah jadi Market Maker: baris NPD yang tersisa di tab ikut diganti supaya tidak ada daftar ganda.
+    if (spec.mode === 'upsert') written = upsertByPeriode_(ss, spec, rows, key === 'SKU_KPI' ? nw.periodes.concat(['NPD']) : nw.periodes);
     else written = writeTab_(ss, spec, rows, isCsv);
 
     let compare = '';
@@ -1840,16 +1853,42 @@ function readTextTab_(ss, name, header) {
 /** Jenis SKU KPI ke bentuk baku. Sama dengan jenisOf di assets/kunjungan-calc.js. Tidak dikenal = ''. */
 function jenisKpi_(v) {
   const t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase().replace(/^SKU\s+/, '');
-  if (t === 'COTC' || t === 'NPD') return t;
-  if (t === 'MM' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
+  if (t === 'COTC') return t;
+  // NPD di Perfect Store dinamai Market Maker (keputusan pemilik 2026-12-14): jenis NPD lama dibaca sebagai MM. NPD Jasper (insentif) datang dari kotak Daftar NPD Jasper.
+  if (t === 'MM' || t === 'NPD' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
   if (t === 'BANDED' || t === 'BANDED PACK') return 'BANDED';
   if (t === 'FOKUS' || t === 'FOCUS') return 'FOKUS';
+  if (t === 'THEMATIC' || t === 'NPD THEMATIC' || t === 'BIG BETS' || t === 'BIG BET') return 'THEMATIC';
   return '';
 }
+/**
+ * Pure. rows = hasil adaptSkuKpi_ (kolom LEVEL-9 berisi LEVEL-9 atau barcode), master = isi tab MASTER_PRODUK (baris 1 = header, boleh kosong).
+ * Hasil: daftar peringatan (teks) tentang nilai yang tidak dikenal sebagai LEVEL-9 maupun barcode. Kolom barcode di Master Produk (dari Product Hierarchy) wajib
+ * ada supaya barcode bisa dipetakan; bila belum ada tetapi file berisi barcode, peringatannya menyuruh upload ulang Product Hierarchy.
+ */
+function skuKpiKenali_(ss, rows, masterAoa) {
+  const out = [], master = masterAoa || (ss && ss.getSheetByName('MASTER_PRODUK') ? ss.getSheetByName('MASTER_PRODUK').getDataRange().getValues() : []);
+  if (!master.length || !rows || rows.length < 2) return out;
+  const mh = master[0].map(x => String(x).trim()), cL = mh.indexOf('LEVEL-9'), cB = mh.indexOf('barcode'), cP = mh.indexOf('parent_barcode');
+  const l9 = {}, bc = {}; master.slice(1).forEach(r => { if (cL >= 0) l9[String(r[cL]).trim()] = 1; if (cB >= 0 && String(r[cB]).trim()) bc[String(r[cB]).trim()] = 1; if (cP >= 0 && String(r[cP]).trim()) bc[String(r[cP]).trim()] = 1; });
+  const h = rows[0].map(x => String(x).trim()), c = h.indexOf('LEVEL-9'); if (c < 0) return out;
+  const seen = {}, tidak = []; let nL = 0, nB = 0;
+  rows.slice(1).forEach(r => { const v = String(r[c]).trim(); if (!v || seen[v]) return; seen[v] = 1; if (l9[v]) nL++; else if (bc[v]) nB++; else tidak.push(v); });
+  if (nB) out.push(nB + ' nilai dikenali sebagai barcode dan dipetakan ke LEVEL-9 lewat Master Produk.');
+  if (tidak.length) {
+    const angka = tidak.filter(v => /^\d{8,14}$/.test(v)).length;
+    out.push(tidak.length + ' nilai tidak dikenali sebagai LEVEL-9 maupun barcode, SKU itu tidak tampil di Kunjungan Toko. Contoh: ' + tidak.slice(0, 3).join(', ') + '.' + (cB < 0 && angka ? ' Master Produk belum punya kolom barcode: upload ulang Product Hierarchy.' : ''));
+  }
+  return out;
+}
+
 /** rows = header + data (header di baris 1). Jenis dibakukan; baris tanpa jenis, channel, atau LEVEL-9 dibuang; jenis tak dikenal menggagalkan upload. */
 function adaptSkuKpi_(rows) {
-  const h = rows[0].map(c => String(c).trim()), j = colIdx_(h, ['jenis']), c = colIdx_(h, ['channel']), b = colIdx_(h, ['LEVEL-9', 'Basepack']);
-  const salah = {}, out = [rows[0]];
+  // Kolom LEVEL-9 boleh berisi kode LEVEL-9 (basepack) atau barcode, dan boleh diberi judul "LEVEL-9", "Basepack", atau "Barcode": judulnya dibakukan jadi LEVEL-9,
+  // artinya (LEVEL-9 atau barcode) dikenali per baris oleh halaman (assets/app.js) lewat Master Produk.
+  const h = rows[0].map(c => String(c).trim()), j = colIdx_(h, ['jenis']), c = colIdx_(h, ['channel']), b = colIdx_(h, ['LEVEL-9', 'Basepack', 'Barcode']);
+  const salah = {}, hdr = rows[0].slice(); hdr[b] = 'LEVEL-9';
+  const out = [hdr];
   rows.slice(1).forEach(r => {
     const ch = String(r[c] === null || r[c] === undefined ? '' : r[c]).trim(), bp = String(r[b] === null || r[b] === undefined ? '' : r[b]).trim();
     if (!ch || !bp) return;
@@ -1858,7 +1897,7 @@ function adaptSkuKpi_(rows) {
     const x = r.slice(); x[j] = k; x[c] = ch; x[b] = bp; out.push(x);
   });
   const s = Object.keys(salah);
-  if (s.length) throw new Error('Kolom jenis tidak dikenal: ' + s.slice(0, 5).join(', ') + '. Pakai COTC, NPD, Market Maker, Banded, atau SKU Fokus. Upload dibatalkan, data tidak diubah.');
+  if (s.length) throw new Error('Kolom jenis tidak dikenal: ' + s.slice(0, 5).join(', ') + '. Pakai COTC, Market Maker (NPD lama dibaca Market Maker), Banded, SKU Fokus, atau NPD Thematic. Upload dibatalkan, data tidak diubah.');
   return out;
 }
 
@@ -1868,10 +1907,10 @@ function adaptSkuKpi_(rows) {
 // dijumlah per toko x brand x bulan ke GS_KAT_BULAN. Hanya bulan yang sudah tutup; bulan berjalan belum lengkap jadi dilewati.
 const KAT_PRODUK_TAB = 'GS_KAT_PRODUK', KAT_PRODUK_HEADER = ['sku', 'category', 'brand', 'division'];
 const KAT_BULAN_TAB = 'GS_KAT_BULAN', KAT_BULAN_HEADER = ['periode', 'dist_kode', 'outlet_kode', 'division', 'category', 'brand', 'gsv', 'outlet_nama', 'channel'];
-const MASTER_PRODUK_HEADER = ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc'];
+const MASTER_PRODUK_HEADER = ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc', 'barcode', 'parent_barcode'];
 /**
- * Pure. rows = [[sku, brand, category, division, level9, basepack, subdivision, parentSku, parentDesc]] dari halaman upload (file ULI Product Hierarchy; dua kolom terakhir boleh kosong).
- * Hasil: baris GS_KAT_PRODUK (sku, category, brand, division) dan baris MASTER_PRODUK (SKUCode, LEVEL-9, BU = SUB DIVISION2, nama_basepack, parent_sku, parent_desc).
+ * Pure. rows = [[sku, brand, category, division, level9, basepack, subdivision, parentSku, parentDesc, barcode, parentBarcode]] dari halaman upload (file ULI Product Hierarchy; empat kolom terakhir boleh kosong).
+ * Hasil: baris GS_KAT_PRODUK (sku, category, brand, division) dan baris MASTER_PRODUK (SKUCode, LEVEL-9, BU = SUB DIVISION2, nama_basepack, parent_sku, parent_desc, barcode = Product (PC), parent_barcode).
  * SKU dobel dan SKU tanpa kode dibuang; MASTER_PRODUK hanya untuk baris yang punya LEVEL-9.
  */
 function produkHierBaris_(rows) {
@@ -1880,7 +1919,7 @@ function produkHierBaris_(rows) {
     const t = i => String(r[i] === null || r[i] === undefined ? '' : r[i]).trim(), sku = t(0);
     if (!sku || seen[sku]) return; seen[sku] = 1;
     kat.push([sku, t(2), t(1), t(3)]);
-    if (t(4)) master.push([sku, t(4), t(6), t(5), t(7), t(8)]);
+    if (t(4)) master.push([sku, t(4), t(6), t(5), t(7), t(8), t(9), t(10)]);
   });
   return { kat: kat, master: master };
 }

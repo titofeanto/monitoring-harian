@@ -475,11 +475,13 @@ function trimProduk_(produk, users, skuUsed) {
   users.forEach(t => {
     if (!t.length) return;
     const i = t[0].map(h => String(h).trim()).indexOf('LEVEL-9');
-    if (i >= 0) t.slice(1).forEach(r => { used[String(r[i]).trim()] = true; });
+    if (i >= 0) t.slice(1).forEach(r => { const v = String(r[i]).trim(); if (v) used[v] = true; });
   });
-  const j = produk[0].map(h => String(h).trim()).indexOf('LEVEL-9'), k = produk[0].map(h => String(h).trim()).indexOf('SKUCode');
+  const hd = produk[0].map(h => String(h).trim()), j = hd.indexOf('LEVEL-9'), k = hd.indexOf('SKUCode'), cb = hd.indexOf('barcode'), cp = hd.indexOf('parent_barcode');
   if (j < 0) return produk;
-  return [produk[0]].concat(produk.slice(1).filter(r => used[String(r[j]).trim()] || (skuUsed && k >= 0 && skuUsed[String(r[k]).trim()])));
+  // Kolom LEVEL-9 di daftar SKU boleh berisi barcode (Perfect Store): baris master yang barcode atau parent barcode-nya dipakai ikut disimpan supaya halaman bisa memetakannya ke LEVEL-9.
+  const bc = v => !!((cb >= 0 && String(v[cb]).trim() && used[String(v[cb]).trim()]) || (cp >= 0 && String(v[cp]).trim() && used[String(v[cp]).trim()]));
+  return [produk[0]].concat(produk.slice(1).filter(r => used[String(r[j]).trim()] || (skuUsed && k >= 0 && skuUsed[String(r[k]).trim()]) || bc(r)));
 }
 
 /** Tab CONFIG: kolom key dan value, header di baris 1. */

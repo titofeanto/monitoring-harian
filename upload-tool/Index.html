@@ -94,6 +94,7 @@
   .kf-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
   .kf-r > span:first-child { font-weight: 500; } .kf-r > span:nth-child(2) { color: var(--ink2); text-align: right; } .kf-r small { grid-column: 1 / -1; font-size: 12px; color: var(--ink3); }
   .kf-r.ok > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  .kf-r.op > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line); }
   .kf-r.no > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--amb); } .kf-r.no > span:nth-child(2) { color: var(--warn); font-weight: 500; }
   .ask { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } #pre-JUL + .ask { padding: 12px 0 0; border: 0; } .ask div { display: flex; gap: 8px; margin-top: 12px; } .ask .go { margin: 0; } .ask .no { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; }
   details.set { margin-top: 12px; border-top: 1px solid var(--line); } details.set > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-size: 13px; font-weight: 500; } details.set > summary::-webkit-details-marker { display: none; } details.set > summary::after { content: ""; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--ink2); border-bottom: 1.5px solid var(--ink2); transform: rotate(-45deg); } details.set[open] > summary::after { transform: rotate(45deg); }
@@ -268,13 +269,13 @@
     var ws = wb.Sheets['ID PH'] || wb.Sheets[wb.SheetNames[0]], rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }), h = -1, hd = [];
     for (var i = 0; i < Math.min(rows.length, 12); i++) { hd = rows[i].map(function (v) { return xstr(v).toUpperCase().trim(); }); if (hd.indexOf('SKU CODE') >= 0 && hd.indexOf('LEVEL-9') >= 0) { h = i; break; } }
     if (h < 0) throw new Error('Header SKU CODE dan LEVEL-9 tidak ditemukan. Ini bukan file ULI Product Hierarchy.');
-    var cS = hd.indexOf('SKU CODE'), cB = hd.indexOf('BRAND'), cC = hd.indexOf('CATEGORY'), cD = hd.indexOf('DIVISION'), cL = hd.indexOf('LEVEL-9'), cP = hd.indexOf('BASEPACK'), cU = hd.indexOf('SUB DIVISION2'), cPS = hd.indexOf('PARENT SKU'), cPD = hd.indexOf('PARENT SKU DESCRIPTION');
+    var cS = hd.indexOf('SKU CODE'), cB = hd.indexOf('BRAND'), cC = hd.indexOf('CATEGORY'), cD = hd.indexOf('DIVISION'), cL = hd.indexOf('LEVEL-9'), cP = hd.indexOf('BASEPACK'), cU = hd.indexOf('SUB DIVISION2'), cPS = hd.indexOf('PARENT SKU'), cPD = hd.indexOf('PARENT SKU DESCRIPTION'), cBC = hd.indexOf('PRODUCT (PC)'), cPB = hd.indexOf('PARENT PRODUCT BARCODE');
     if (cB < 0 || cC < 0 || cD < 0 || cP < 0 || cU < 0) throw new Error('Kolom BRAND, CATEGORY, DIVISION, BASEPACK, atau SUB DIVISION2 tidak ada di file.');
     var out = [], kt = {}, br = {};
     for (var j = h + 1; j < rows.length; j++) {
       var r = rows[j], sku = xstr(r[cS]).trim(); if (!/^\d+$/.test(sku)) continue;
       var b = xstr(r[cB]).trim(), c = xstr(r[cC]).trim(), d = xstr(r[cD]).trim(); kt[c] = 1; br[b] = 1;
-      out.push([sku, b, c, d, xstr(r[cL]).trim(), xstr(r[cP]).trim(), xstr(r[cU]).trim(), cPS < 0 ? '' : xstr(r[cPS]).trim(), cPD < 0 ? '' : xstr(r[cPD]).trim()]);
+      out.push([sku, b, c, d, xstr(r[cL]).trim(), xstr(r[cP]).trim(), xstr(r[cU]).trim(), cPS < 0 ? '' : xstr(r[cPS]).trim(), cPD < 0 ? '' : xstr(r[cPD]).trim(), cBC < 0 ? '' : xstr(r[cBC]).trim(), cPB < 0 ? '' : xstr(r[cPB]).trim()]);
     }
     if (out.length < 1000) throw new Error('Hanya ' + out.length + ' SKU terbaca. File tampaknya tidak lengkap.');
     /* Baris judul di atas header: "Last updated: 24-November-2026". */
@@ -405,13 +406,18 @@
     if (key === 'SKU_KPI') {
       /* Satu file untuk semua jenis. Baris contoh; ganti dengan daftar dari HO. Channel = Outlet Type atau sub-type di Outlet Master. */
       XLSX.utils.book_append_sheet(wb, S([['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd'],
-        ['COTC', 'LOCAL MINIS', 'CONTOHBP0000000001', 'CONTOH PRODUK 1', ''],
-        ['NPD', 'LOCAL SPM', 'CONTOHBP0000000002', 'CONTOH PRODUK BARU', '2026-12-31'],
-        ['Market Maker', 'COSMETIC EXPERT TRADITIONAL', 'CONTOHBP0000000003', 'CONTOH KHUSUS SUB-TYPE', ''],
-        ['Banded', 'LOCAL MINIS', 'CONTOHBP0000000004', 'CONTOH BANDED', ''],
-        ['SKU Fokus', 'LOCAL SUPERMARKET', 'CONTOHBP0000000005', 'CONTOH FOKUS', '']]), 'SKU_KPI');
-      XLSX.utils.book_append_sheet(wb, S([['Cara isi'], ['jenis: COTC, NPD, Market Maker, Banded, atau SKU Fokus.'], ['channel: Outlet Type Desc (berlaku untuk semua sub-type) atau Outlet sub-Type Description (khusus sub-type itu).'],
-        ['Untuk jenis yang sama, baris sub-type mengalahkan baris type.'], ['LEVEL-9: kode basepack, sama dengan Master Produk.'], ['nama dan berlaku_sd boleh kosong. Baris lewat berlaku_sd tidak dihitung.'],
+        ['COTC', 'LOCAL MINIS', '8999999000011', 'CONTOH COTC (BARCODE PERFECT STORE)', ''],
+        ['Market Maker', 'LOCAL SPM', '8999999000028', 'CONTOH MARKET MAKER (BARCODE)', '2026-12-31'],
+        ['Market Maker', 'COSMETIC EXPERT TRADITIONAL', 'CONTOHBP0000000003', 'CONTOH KHUSUS SUB-TYPE (LEVEL-9)', ''],
+        ['Banded', 'LOCAL MINIS', '8999999000042', 'CONTOH BANDED', ''],
+        ['SKU Fokus', 'LOCAL SUPERMARKET', 'CONTOHBP0000000005', 'CONTOH FOKUS (LEVEL-9)', ''],
+        ['NPD Thematic', 'LOCAL SPM', 'CONTOHBP0000000006', 'CONTOH THEMATIC (LEVEL-9), opsional', '']]), 'SKU_KPI');
+      XLSX.utils.book_append_sheet(wb, S([['Cara isi'], ['jenis: COTC, Market Maker, Banded, SKU Fokus, atau NPD Thematic (opsional). NPD di Perfect Store disebut Market Maker; tulisan NPD lama dibaca Market Maker.'],
+        ['channel: Outlet Type Desc (berlaku untuk semua sub-type) atau Outlet sub-Type Description (khusus sub-type itu).'],
+        ['Untuk jenis yang sama, baris sub-type mengalahkan baris type.'],
+        ['LEVEL-9: boleh berisi kode LEVEL-9 (basepack, insentif Jasper) atau barcode (Perfect Store: COTC, Market Maker). Dikenali otomatis per baris lewat Master Produk, jadi upload Product Hierarchy dulu. Judul kolom boleh LEVEL-9, Basepack, atau Barcode.'],
+        ['NPD insentif Jasper (reguler dan thematic) datang dari kotak Daftar NPD Jasper, bukan dari file ini.'],
+        ['nama dan berlaku_sd boleh kosong. Baris lewat berlaku_sd tidak dihitung.'],
         ['Upload hanya mengganti jenis yang ada di file. Contoh: file berisi SKU Fokus saja tidak mengubah COTC.']]), 'Cara isi');
       return { wb: wb, name: 'contoh-daftar-sku-kpi.xlsx' };
     }
@@ -702,8 +708,10 @@
     var same = per.every(function (r) { return JSON.stringify(r.flags) === JSON.stringify(per[0].flags); }) && per.length === DTS.length;
     var one = function (nm, fl) {
       return '<div class="kf-dt"><b>' + esc(nm) + '</b>' + fl.map(function (f) {
-        return '<div class="kf-r ' + (f.ada ? 'ok' : 'no') + '"><span>' + esc(f.label) + '</span><span>' + (f.ada ? (f.rows ? nf(f.rows) + ' baris' : 'dari kotak SKU Fokus') : 'belum diupload') + '</span>' +
-          (f.ts ? '<small>Upload terakhir ' + esc(waktu(f.ts)) + '</small>' : f.ada ? '<small>Waktu upload tidak tercatat (diisi sebelum pencatatan per flag)</small>' : '<small>Upload file yang berisi flag ini</small>') + '</div>';
+        var npd = f.via === 'SKU_NPD', cls = f.ada ? 'ok' : f.opsional ? 'op' : 'no';
+        var kanan = f.ada ? (f.rows ? nf(f.rows) + (npd ? ' SKU' : ' baris') : 'dari kotak SKU Fokus') : f.opsional ? 'tidak ada bulan ini' : 'belum diupload';
+        var kecil = f.ts ? 'Upload terakhir ' + waktu(f.ts) + (npd ? ' (kotak Daftar NPD Jasper)' : '') : f.ada ? 'Waktu upload tidak tercatat (diisi sebelum pencatatan per flag)' : f.opsional ? 'Opsional, tidak setiap bulan ada. Ada di kotak Daftar NPD Jasper bila bulan itu punya NPD Thematic' : npd ? 'Upload di kotak Daftar NPD Jasper' : 'Upload file yang berisi flag ini';
+        return '<div class="kf-r ' + cls + '"><span>' + esc(f.label) + '</span><span>' + esc(kanan) + '</span><small>' + esc(kecil) + '</small></div>';
       }).join('') + '</div>';
     };
     return '<div class="kf" id="kf-' + id + '">' + (same ? one('Semua DT', per[0].flags) : per.map(function (r) { return one(r.nm, r.flags); }).join('')) + '</div>';

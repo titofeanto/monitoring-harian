@@ -232,6 +232,13 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Daftar SKU KPI: barcode, Market Maker, NPD Thematic (2026-12)
+
+- **Kolom LEVEL-9 fleksibel.** Boleh berisi kode LEVEL-9 (basepack, dipakai insentif Jasper) atau barcode (dipakai Perfect Store untuk COTC dan Market Maker); judul kolom boleh `LEVEL-9`, `Basepack`, atau `Barcode`. Tool upload membakukan judulnya jadi `LEVEL-9`, dan halaman (`assets/app.js`, `resolveBp`) mengenali tiap baris: LEVEL-9 yang ada di Master Produk, lalu barcode produk (`barcode` = Product (PC) di Product Hierarchy), lalu barcode parent (`parent_barcode`, semua LEVEL-9 di bawah parent itu). Nilai yang tidak dikenal dilaporkan sebagai peringatan saat upload dan catatan di halaman. **Upload ulang Product Hierarchy** supaya kolom `barcode` dan `parent_barcode` terisi di Master Produk. Barcode dipetakan ke LEVEL-9 SKU-nya, jadi pembelian kemasan lain di LEVEL-9 yang sama ikut terbaca (pendekatan).
+- **NPD Perfect Store = Market Maker.** Jenis `NPD` di file SKU KPI dibaca `Market Maker`, baris `NPD` lama di tab diganti saat upload berikutnya.
+- **NPD (insentif Jasper) dan NPD Thematic** menjadi flag di Kunjungan Toko langsung dari tab `SKU_NPD` bulan itu (NPD reguler Rp 2.000, thematic Rp 5.000 per MOQ). Flag thematic hanya muncul pada bulan yang punya baris `BIG BETS`; file SKU KPI juga boleh memuat jenis `NPD Thematic`.
+- Urutan flag: SKU Fokus, NPD, NPD Thematic, COTC, Market Maker, Banded.
+
 ## Tool upload: status per flag di Daftar SKU KPI (2026-12)
 
 Kotak **Daftar SKU KPI** menampilkan lima flag (COTC, NPD, Market Maker, Banded, SKU Fokus): sudah atau belum diupload, jumlah baris, dan waktu upload terakhir per flag (WIT). Satu upload hanya mengganti jenis yang ada di file, jadi waktunya dicatat per flag di tab log `(Log) Riwayat Upload` dengan kunci `SKU_KPI:<JENIS>`. Flag yang belum ada membuat kotak berwarna kuning dan teks ringkasnya menyebut "Belum ada: ...". SKU Fokus dianggap ada juga bila kotak SKU Fokus lama (tab `SKU_FOKUS`) terisi. Flag yang diupload sebelum pencatatan ini muncul dengan keterangan "waktu upload tidak tercatat" sampai diupload lagi.

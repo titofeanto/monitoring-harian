@@ -30,8 +30,8 @@
   const todoAktif = () => !!(CTX && CTX.todo && CTX.todo.kode && window.MHTodoCalc && window.MHTodoStore && (who() || {}).peran === 'sales');
   /* Tanggal kunjungan = hari ini menurut WIT. ?tgl=YYYY-MM-DD mengunci tanggal untuk uji. */
   const tglIni = () => new URLSearchParams(location.search).get('tgl') || new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
-  /* Urutan flagging: SKU Fokus dulu, lalu COTC, NPD, Market Maker, Banded. */
-  const SKU_JENIS = [['FOKUS', 'SKU Fokus'], ['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded']];
+  /* Urutan flagging: SKU Fokus dulu, lalu NPD dan NPD Thematic (insentif Jasper), COTC, Market Maker, Banded. */
+  const SKU_JENIS = [['FOKUS', 'SKU Fokus'], ['NPD', 'NPD'], ['THEMATIC', 'NPD Thematic'], ['COTC', 'COTC'], ['MM', 'Market Maker'], ['BANDED', 'Banded']];
   const BU_LABEL = { FO: 'Foods', HC: 'Home Care', PC: 'Personal Care', BW: 'Beauty & Wellbeing', IC: 'Ice Cream' };
   const judul = v => BU_LABEL[String(v).toUpperCase()] || String(v || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   function tdSimpan() { window.MHTodoStore.simpan(TD.key, TD.state); window.MHTodoStore.simpanFoto(TD.key, TD.fo); }

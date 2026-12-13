@@ -9,18 +9,20 @@
      hari kunjungannya digeser 3 hari (Senin dengan Kamis). */
 (function () {
   const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const JENIS = [['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
+  // Flag: NPD dan NPD Thematic = daftar insentif Jasper (SKU_NPD); COTC, Market Maker, Banded = Perfect Store (SKU_KPI); SKU Fokus = SKU_KPI atau SKU_FOKUS.
+  const JENIS = [['COTC', 'COTC'], ['NPD', 'NPD'], ['THEMATIC', 'NPD Thematic'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
   const JENIS_LBL = Object.fromEntries(JENIS);
   const up = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
 
-  /** Jenis dari teks bebas file: "Market Maker", "MM", "sku fokus", "Banded" ... ; tidak dikenal = ''. */
+  /** Jenis dari teks bebas file SKU_KPI: "Market Maker", "MM", "sku fokus", "Banded", "NPD Thematic" ...; tidak dikenal = ''.
+      NPD di Perfect Store dinamai Market Maker (keputusan pemilik 2026-12-14), jadi "NPD" dibaca MM. Flag NPD (insentif Jasper) hanya datang dari SKU_NPD. */
   function jenisOf(v) {
     const t = up(v).replace(/^SKU\s+/, '');
     if (t === 'COTC') return 'COTC';
-    if (t === 'NPD') return 'NPD';
-    if (t === 'MM' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
+    if (t === 'MM' || t === 'NPD' || t === 'MARKET MAKER' || t === 'MARKET MAKING') return 'MM';
     if (t === 'BANDED' || t === 'BANDED PACK') return 'BANDED';
     if (t === 'FOKUS' || t === 'FOCUS') return 'FOKUS';
+    if (t === 'THEMATIC' || t === 'NPD THEMATIC' || t === 'BIG BETS' || t === 'BIG BET') return 'THEMATIC';
     return '';
   }
 
