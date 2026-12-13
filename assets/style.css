@@ -2436,3 +2436,23 @@ body.fab-on{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 :root[data-theme="dark"] .qn-scrim{background:rgba(0,0,0,.45)}
 :root[data-theme="dark"] .qn-i[aria-current="page"],.qn-dark-x{background:rgba(255,255,255,.1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qn-i[aria-current="page"]{background:rgba(255,255,255,.1)}}
+
+/* Brief Jasper (assets/brief.js): dialog baca halaman brief per peran */
+dialog.brf{width:min(900px,100%);max-width:100%;height:100%;max-height:100%;margin:0 0 0 auto;padding:0;border:0;border-radius:16px 0 0 16px;background:var(--surface);color:var(--ink);overflow:hidden}
+dialog.brf[open]{display:flex;flex-direction:column}
+dialog.brf::backdrop{background:rgba(15,23,42,.45)}
+@media (max-width:560px){dialog.brf{border-radius:0}}
+.brf-h{display:flex;align-items:center;gap:8px;padding:12px 8px 12px 16px;border-bottom:1px solid var(--line)}
+.brf-t{flex:1;min-width:0}.brf-t h2{margin:0;font-size:16px;font-weight:600}.brf-t p{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
+.brf-zm,.brf-x{flex:none;min-height:44px;border:0;border-radius:10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.brf-zm{padding:0 14px}.brf-zm[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+.brf-x{width:44px;display:grid;place-items:center;background:none}.brf-x svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.brf-tabs{display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+.brf-tabs[hidden]{display:none}
+.brf-tabs button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.brf-tabs button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}.brf-tabs button.z{opacity:.5}
+.brf-b{flex:1;overflow:auto;padding:12px 16px 24px;background:var(--bg);-webkit-overflow-scrolling:touch}
+.brf-p{margin:0 0 16px}.brf-p img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.brf-p figcaption{margin-top:4px;font-size:12px;color:var(--ink-3)}
+.brf-b.zoom .brf-p{width:220%}
+.brf-i{margin:16px 0;font-size:14px;color:var(--ink-2)}

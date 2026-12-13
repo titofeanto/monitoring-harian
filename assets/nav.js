@@ -28,13 +28,14 @@
   const GROUPS = [
     { t: 'Umum', items: [['rank', 'Ranking', 'trophy', 'ranking.html'], ['kategori', 'Dashboard Performa', 'grid', 'kategori.html']] },   // terlihat di semua halaman, terbuka untuk akun mana pun
     { t: 'Great Sales', p: 'gs', file: 'great-sales.html', items: [['skor', 'Skor', 'gauge'], ['fop', 'Weekly FOP', 'cal'], ['banded', 'Banded', 'box'], ['asrt', 'Assortment', 'layers'], ['ps', 'Perfect Store', 'store'], ['toko', 'Toko', 'pin']] },
-    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['lap', 'Laporan', 'list'], ['sim', 'Simulator', 'sim'], ['fruit', 'Tambah Insentifku', 'target'], ['kunj', 'Kunjungan Toko', 'pin']] },
+    { t: 'Monitoring Harian', p: 'mon', file: 'index.html', items: [['ring', 'Ringkasan', 'chart'], ['jas', 'Jasper Saya', 'me'], ['lap', 'Laporan', 'list'], ['sim', 'Simulator', 'sim'], ['fruit', 'Tambah Insentifku', 'target'], ['kunj', 'Kunjungan Toko', 'pin'], ['brief', 'Brief Jasper', 'doc']] },
     { t: 'IDM', items: [['poidm', 'PO Monitoring', 'box', 'po-idm.html'], ['idmstok', 'Stock SKU Aktif', 'layers', 'idm-stok.html'], ['idmbk', 'Barkos', 'target', 'idm-barkos.html']] },   // terlihat untuk semua akun; halaman menolak DT yang belum berhak
     { t: 'Alat', items: [['stok', 'Cek Stok', 'box', 'cek-stok.html'], ['hadir', 'Kehadiran', 'user', 'kehadiran.html'], ['potm', 'PO Toko Modern', 'box', 'po-tm.html'], ['foto', 'Foto Toko', 'store', 'foto.html'], ['p6', 'Penilaian 6P', 'target', 'penilaian.html']] },
   ];
   const ico = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const item = (g, it) => {
     const inner = `${ico(it[2])}<span class="side-l">${it[1]}</span>`;
+    if (it[0] === 'brief') return `<button type="button" class="side-i" data-brief="1">${inner}</button>`;   // dialog baca brief, bukan halaman
     if (g.p && g.p === page) {   // halaman ini: tombol tab sungguhan
       return g.p === 'gs'
         ? `<button type="button" class="side-i" data-tab="${it[0]}">${inner}</button>`
@@ -342,4 +343,10 @@
     cb.addEventListener('click', cOpen);
     headTop.insertBefore(cb, syncWrap || null);
   }
+  /* Brief Jasper: dialog (assets/brief.js) dimuat saat pertama dibuka, dari menu samping atau pintasan di halaman mana pun. */
+  window.MHBriefOpen = () => {
+    if (window.MHBrief) { window.MHBrief.buka(); return; }
+    const sc = document.createElement('script'); sc.src = 'assets/brief.js?v=202612141200'; sc.onload = () => window.MHBrief && window.MHBrief.buka(); document.head.appendChild(sc);
+  };
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-brief]'); if (!b) return; e.preventDefault(); if (nav.classList.contains('open')) { const x = document.getElementById('navClose'); if (x) x.click(); } window.MHBriefOpen(); });
 })();

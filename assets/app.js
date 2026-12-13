@@ -1149,7 +1149,7 @@ if (typeof module !== 'undefined') {
     const f = $('qnFab'); if (!f) return;
     let ada = 0;
     document.querySelectorAll('#qnCard .qn-i').forEach(b => {
-      const t = $(b.dataset.qn), ok = !!t && !t.hidden && !(t.closest('[hidden]'));
+      const t = $(b.dataset.qn), ok = b.dataset.brief !== undefined || (!!t && !t.hidden && !(t.closest('[hidden]')));
       b.hidden = !ok; if (ok) ada++;
       if (CURTAB && CURTAB.id === b.dataset.qn) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -1161,7 +1161,8 @@ if (typeof module !== 'undefined') {
   document.addEventListener('click', e => {
     if (e.target.closest('#qnFab')) { $('qnCard').hidden ? qnBuka() : (qnTutup(), $('qnFab').focus()); return; }
     if (e.target.closest('#qnScrim')) { qnTutup(); return; }
-    const i = e.target.closest('#qnCard .qn-i'); if (i) { qnTutup(); openTab($(i.dataset.qn)); window.scrollTo(0, 0); }
+    const i = e.target.closest('#qnCard .qn-i'); if (i && i.dataset.brief !== undefined) { qnTutup(); return; }   // Brief Jasper dibuka oleh nav.js
+    if (i) { qnTutup(); openTab($(i.dataset.qn)); window.scrollTo(0, 0); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('qnCard') && !$('qnCard').hidden) { qnTutup(); $('qnFab').focus(); } });
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });

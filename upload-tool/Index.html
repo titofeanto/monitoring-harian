@@ -509,6 +509,50 @@
     return { rows: out, visits: n, dari: tg[0], sampai: tg[tg.length - 1] };
   }
 
+  /* ---- Brief Jasper: halaman PDF dirender jadi JPEG di browser (pdf.js), server hanya menyimpan gambar ---- */
+  var PDF_JS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', PDF_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  var BRF_PERAN = [['sr', 'Salesman (SR LMT)'], ['dt', 'DSS dan OM (akun DT)']], BRFV = { label: '', sr: '', dt: '' };
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = PDF_JS; s.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER; ok(window.pdfjsLib); }; s.onerror = function () { no(new Error('Pembaca PDF tidak bisa dimuat. Cek sinyal lalu coba lagi.')); }; document.head.appendChild(s); });
+  }
+  /* "19", "19, 21-22" -> [19, 21, 22]. Kosong = []. Salah format atau lebih dari 6 halaman = galat. */
+  function halamanList(t) {
+    var out = [], parts = String(t || '').split(/[,;\s]+/).filter(Boolean);
+    parts.forEach(function (p) { var m = /^(\d+)(?:-(\d+))?$/.exec(p); if (!m) throw new Error('Halaman "' + p + '" tidak bisa dibaca. Tulis seperti 19 atau 19, 21-22.'); var a = +m[1], b = m[2] ? +m[2] : a; if (a < 1 || b < a || b - a > 5) throw new Error('Rentang halaman "' + p + '" tidak masuk akal.'); for (var i = a; i <= b; i++) if (out.indexOf(i) < 0) out.push(i); });
+    if (out.length > 6) throw new Error('Maksimal 6 halaman per peran.');
+    return out;
+  }
+  function renderHal(pdf, n) {
+    return pdf.getPage(n).then(function (pg) {
+      var v1 = pg.getViewport({ scale: 1 }), scale = Math.min(2.5, 1100 / v1.width), v = pg.getViewport({ scale: scale }), c = document.createElement('canvas');
+      c.width = Math.round(v.width); c.height = Math.round(v.height);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      return pg.render({ canvasContext: g, viewport: v }).promise.then(function () {
+        var q = 0.72, u = c.toDataURL('image/jpeg', q); while (u.length > 600000 && q > 0.4) { q -= 0.1; u = c.toDataURL('image/jpeg', q); }
+        if (u.length > 600000) throw new Error('Halaman ' + n + ' terlalu besar untuk disimpan.');
+        return u;
+      });
+    });
+  }
+  function runBrief(f) {
+    var plan = [], label = (BRFV.label || '').trim();
+    BRF_PERAN.forEach(function (p) { halamanList(BRFV[p[0]]).forEach(function (n, i) { plan.push({ peran: p[0], urut: i, n: n }); }); });
+    if (!plan.length) return Promise.reject(new Error('Isi halaman untuk minimal satu peran.'));
+    return Promise.all([loadPdfJs(), new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(new Error('File tidak bisa dibaca.')); }; r.readAsArrayBuffer(f); })]).then(function (a) {
+      return a[0].getDocument({ data: a[1] }).promise;
+    }).then(function (pdf) {
+      var bad = plan.filter(function (x) { return x.n > pdf.numPages; });
+      if (bad.length) throw new Error('PDF hanya punya ' + pdf.numPages + ' halaman, tidak ada halaman ' + bad[0].n + '.');
+      var kb = 0, c = Promise.resolve();
+      plan.forEach(function (x, i) { c = c.then(function () { return renderHal(pdf, x.n); }).then(function (u) { kb += u.length / 1000; return call('saveBriefHalaman', x.peran, x.urut, String(x.n), u, label, i === 0); }); });
+      return c.then(function () { return { pages: plan.length, kb: Math.round(kb) }; });
+    }).then(function (r) {
+      var per = BRF_PERAN.map(function (p) { return p[1] + ' ' + plan.filter(function (x) { return x.peran === p[0]; }).length + ' halaman'; });
+      return ok('Brief tersimpan', [(label ? label + ': ' : '') + per.join(', '), nf(r.pages) + ' gambar, sekitar ' + nf(r.kb) + ' KB', 'Peran yang halamannya dikosongkan tidak punya brief sampai diupload lagi.']);
+    });
+  }
+
   /* ====================== Daftar upload ======================
      Satu baris per jenis data, dikelompokkan menurut kapan diupdate. Semua memakai alur yang sama: pilih file, simpan, baca hasil. */
   var GRP = [['hari', 'Tiap hari', 'Setiap hari kerja atau setiap tarik report.'], ['minggu', 'Tiap minggu', ''], ['bulan', 'Tiap bulan', 'Awal bulan, setelah closing.'], ['ubah', 'Saat ada perubahan', 'Cukup kalau isinya berubah.']];
@@ -531,6 +575,8 @@
     run: function (f) { return readB64(f).then(function (b) { return call('processPerfectStores', b, f.name); }).then(function (r) { return ok('Perfect Store tersimpan', [r.perfect + ' toko perfect dari target ' + r.target + ' (Full ' + r.full + ', Lite ' + r.lite + ')', (r.prevPerfect != null ? 'Upload sebelumnya ' + r.prevPerfect + ' toko. ' : '') + r.stores + ' toko di file' + (r.audited != null ? ', ' + r.audited + ' sudah diaudit' : ''), r.skuInfo ? r.skuInfo.sku + ' SKU tidak tersedia di ' + r.skuInfo.toko + ' toko disimpan' : 'Daftar SKU tidak tersedia tidak diubah'], r.warnings); }); } });
   reg({ id: 'PH', g: 'ubah', n: 'Product Hierarchy', d: 'File ULI Product Hierarchy (.xlsx, sheet ID PH). Satu file untuk dua hal: memetakan SKU ke divisi, kategori, dan brand (Dashboard Performa), dan mengisi Master Produk semua DT. Tidak perlu upload Master Produk terpisah. File besar, pakai laptop dan tunggu sampai satu menit. Upload ulang kalau ada SKU baru, lalu upload trend penjualan lagi.', acc: '.xlsx', btn: 'Simpan product hierarchy', ganti: 1,
     run: function (f) { return readXlsxBig(f).then(function (wb) { var p = parsePH(wb); return call('saveProdukHier', p.rows, p.tanggal).then(function (r) { return ok('Product Hierarchy tersimpan', [nf(r.rows) + ' SKU, ' + p.kategori + ' kategori, ' + p.brand + ' brand' + (p.tanggal ? ', data per ' + tgl(p.tanggal) : ', tanggal file tidak terbaca'), Object.keys(r.dts || {}).length ? 'Master Produk diperbarui: ' + Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]) + ' SKU'; }).join(', ') : ''], Object.keys(r.gagal || {}).map(function (k) { return 'Master Produk ' + k + ' gagal: ' + r.gagal[k]; })); }); }); } });
+  reg({ id: 'BRF', g: 'ubah', n: 'Brief Jasper', d: 'PDF Jasper Brief per kuartal. Isi halaman untuk tiap peran (contoh 19 atau 19, 21-22): salesman membaca halaman SR LMT, akun DT (DSS dan OM) membaca satu halaman brief yang sama, dan tiap akun hanya melihat halaman miliknya di JJ (tombol Brief Jasper). Halaman diubah jadi gambar di browser ini, jadi pakai laptop dan tunggu sebentar. Upload ulang mengganti seluruh brief lama.', acc: '.pdf', btn: 'Simpan brief', ganti: 1, extra: 'brf',
+    run: function (f) { return runBrief(f); } });
   reg({ id: 'SAL', g: 'ubah', n: 'Akun salesman', d: 'Kode akses per salesman untuk halaman Kunjungan Toko. Salesman hanya melihat toko dan angkanya sendiri; halaman lain menolak kodenya. Kode tampil sekali saat dibuat, catat lalu kirim ke salesman itu.', extra: 'sal' });
   reg({ id: 'JUL', g: 'bulan', n: 'Trend penjualan', d: 'Compile Trend Sales (.xlsx, Sheet1, Sheet2 boleh tidak ada). Dipakai Cek Stok, Stock SKU IDM, dan Kunjungan Toko (assortment per toko; sertakan bulan yang sama tahun lalu). Boleh berisi satu bulan, satu quarter atau semuanya. Bulan yang ada di file menggantikan bulan yang sama di data lama, bulan lain tidak diubah. Sebelum disimpan, bulan yang terbaca diperiksa dulu. File besar, pakai laptop dan tunggu sampai satu menit.', acc: '.xlsx', smp: 'JUL', btn: 'Periksa file trend penjualan', pre: 1,
     run: function (f) { var c = PARSED.JUL && PARSED.JUL.f === f ? Promise.resolve(PARSED.JUL.p) : readXlsxBig(f).then(parseTrend); return c.then(function (p) { return call('saveJualSku', p.rows).then(function (r) { return (p.outRows && p.outRows.length ? call('saveJualOutlet', p.outRows) : Promise.resolve(null)).then(function (o) { r.perOutlet = o; return r; }, function (e) { r.perOutletGagal = String(e && e.message || e); return r; }); }).then(function (r) { return (p.katRows && p.katRows.length ? call('saveJualKategori', p.katRows) : Promise.resolve(null)).then(function (k) { r.kat = k; return r; }, function (e) { r.katGagal = String(e && e.message || e); return r; }); }).then(function (r) { return ok('Trend penjualan tersimpan', [p.bulan + ' bulan mulai ' + p.mulai + ', ' + nf(r.rows) + ' baris', Object.keys(r.dts).map(function (k) { return k + ' ' + nf(r.dts[k]); }).join(', '), (r.ganti && r.ganti.length ? 'Ditimpa: ' + r.ganti.map(blnId).join(', ') + '. ' : '') + (r.baru && r.baru.length ? 'Ditambah: ' + r.baru.map(blnId).join(', ') + '. ' : '') + (r.dari ? 'Data sekarang ' + blnId(r.dari) + ' sampai ' + blnId(r.sampai) + ', ' + nf(r.total) + ' baris.' : ''), r.kat && r.kat.bulanDt ? 'Dashboard Performa: ' + nf(r.kat.rows) + ' baris toko x brand, ' + Object.keys(r.kat.bulanDt).map(function (d) { return d + ' ' + r.kat.bulanDt[d].map(blnId).join(', '); }).join('; ') : '', r.perOutlet && r.perOutlet.dts ? 'Trend per toko untuk Kunjungan Toko: ' + Object.keys(r.perOutlet.dts).map(function (k) { return k + ' ' + nf(r.perOutlet.dts[k]) + ' baris'; }).join(', ') : ''], [r.katGagal ? 'Dashboard Performa belum diperbarui: ' + r.katGagal : '', r.kat && r.kat.skuTanpa ? nf(r.kat.skuTanpa) + ' SKU di file tidak ada di Product Hierarchy, masuk Tanpa kategori. Upload Product Hierarchy terbaru.' : '', r.kat && r.kat.bulanLewat && r.kat.bulanLewat.length ? 'Bulan berjalan tidak dimasukkan ke Dashboard Performa: ' + r.kat.bulanLewat.map(blnId).join(', ') + '.' : '', r.perOutletGagal ? 'Trend per toko gagal disimpan: ' + r.perOutletGagal + '. Trend per DT sudah tersimpan; upload ulang file yang sama untuk mencoba lagi.' : '', r.dropped ? nf(r.dropped) + ' baris dari DT yang tidak terdaftar dilewati' : '', p.lain.length ? 'Subchannel tanpa tanda GT/LMT masuk Lain: ' + p.lain.join(', ') : '']); }); }); } });
@@ -564,6 +610,7 @@
   var psT = [], cfg = {}, rekap = [], at = [];
   function loadPs() { return call('getPsStatus').then(function (s) { psT = s.targets || []; set('PS', s.level, s.text); }, gagalCek(['PS'])); }
   function loadRef() { return call('getGsRefStatus').then(function (s) { cfg = s.cfg || cfg; rekap = s.rekap || []; set('REF', s.level, s.text); }, gagalCek(['REF'])); }
+  function loadBrf() { return call('getBriefStatus').then(function (s) { if (s.label && !BRFV.label) BRFV.label = s.label; set('BRF', s.level, s.text); }, gagalCek(['BRF'])); }
   function loadPh() { return call('getProdukHierStatus').then(function (s) { set('PH', s.level, s.text); }, gagalCek(['PH'])); }
   var sal = { dts: [] };
   function loadSal() { return call('getSalesAkun').then(function (s) { sal = s; set('SAL', s.level, s.text); if (OPEN.SAL) paintPanel('SAL'); }, gagalCek(['SAL'])); }
@@ -584,7 +631,7 @@
       paintSum();
     });
   }
-  var RELOAD = { HPL: loadStk, STK: loadStk, FLG: loadStk, JUL: loadStk, HDR: loadStk, GS: loadGs, PS: loadPs, REF: loadRef, AT: loadAt, SAL: loadSal, PH: loadPh };
+  var RELOAD = { HPL: loadStk, STK: loadStk, FLG: loadStk, JUL: loadStk, HDR: loadStk, GS: loadGs, PS: loadPs, REF: loadRef, AT: loadAt, SAL: loadSal, PH: loadPh, BRF: loadBrf };
 
   /* ---------- tampilan ---------- */
   function cnt(l) { return ORD.filter(function (id) { return ST[id].level === l; }).length; }
@@ -672,6 +719,8 @@
         '<label class="f" for="pas-' + di + '">Salesman berbagi toko (contoh 21-22). Hari kunjungan yang kedua digeser 3 hari, Senin dengan Kamis.<input type="text" id="pas-' + di + '" inputmode="numeric" value="' + esc(d.pasangan) + '"></label>' +
         '<button type="button" class="go" data-sal="pas" data-dt="' + esc(d.kode) + '" data-i="' + di + '">Simpan pasangan</button></details>';
     }).join('') || '<p>Memuat daftar salesman…</p>';
+    if (k === 'brf') return '<details class="set" open><summary>Halaman untuk tiap peran</summary><label class="f" for="brfLabel">Nama brief<input type="text" id="brfLabel" data-brf="label" maxlength="40" placeholder="Q1 2027" value="' + esc(BRFV.label) + '" autocomplete="off"></label>' +
+      BRF_PERAN.map(function (p) { return '<label class="f" for="brf-' + p[0] + '">Halaman ' + esc(p[1]) + '<input type="text" id="brf-' + p[0] + '" data-brf="' + p[0] + '" inputmode="numeric" placeholder="contoh 19 atau 19, 21-22" value="' + esc(BRFV[p[0]]) + '" autocomplete="off"></label>'; }).join('') + '</details>';
     if (k === 'at') return '<div class="tb">' + at.map(function (t, i) { var n = t.dist_nama + ', ' + (t.channel === 'LOCAL SUPERMARKET' ? 'SPM' : 'Minis'); return '<div><span>' + esc(n) + '</span><input type="number" min="0" inputmode="numeric" data-in="at" data-i="' + i + '" data-f="target_lines" value="' + esc(t.target_lines) + '" aria-label="' + esc(n) + '"></div>'; }).join('') + '</div><button type="button" class="go" data-save="at"' + (at.length ? '' : ' disabled') + '>Simpan target</button>';
     if (k === 'ref') return '<details class="set"><summary>Rekap bulanan</summary><p>' + esc(rekap.length ? 'Tersimpan: ' + rekap.join(', ') + '.' : 'Belum ada rekap.') + ' Tersimpan otomatis tiap upload Extract DMS.</p><button type="button" class="go" data-save="rekap">Simpan rekap sekarang</button></details>' +
       '<details class="set"><summary>Aturan hitung</summary>' + CFG.map(function (c) { return '<label class="f" for="cfg-' + c[0] + '">' + esc(c[1]) + '<input id="cfg-' + c[0] + '" data-cfg="' + c[0] + '" ' + (c[2] === 'text' ? 'type="text"' : 'type="number" step="' + (c[2] === 'int' ? '1' : '0.05') + '" inputmode="decimal"') + ' value="' + esc(cfg[c[0]]) + '"></label>'; }).join('') + '<button type="button" class="go" data-save="cfg">Simpan aturan</button></details>';
@@ -759,6 +808,7 @@
     var id = f.dataset.file, kind = el('flgKind') && el('flgKind').value, d = el('date-' + id); T[id].date = d ? d.value : '';
     FILES[fkey(id, f.dataset.k)] = Array.prototype.slice.call(f.files); RES[id] = []; ASK[id] = ''; paintPanel(id); restoreDate(id); if (kind && el('flgKind')) el('flgKind').value = kind;
   });
+  document.addEventListener('input', function (ev) { var bi = ev.target && ev.target.dataset && ev.target.dataset.brf; if (bi) BRFV[bi] = ev.target.value; });
   document.addEventListener('input', function (ev) {
     var d = ev.target.dataset || {};
     if (d.in) (d.in === 'ps' ? psT : at)[+d.i][d.f] = ev.target.value;
@@ -817,7 +867,7 @@
   el('nav').inert = !MQ.matches;
 
   build();
-  loadStk(); loadGs(); loadPs(); loadRef(); loadAt(); loadSal(); loadPh();
+  loadStk(); loadGs(); loadPs(); loadRef(); loadAt(); loadSal(); loadPh(); loadBrf();
   call('getInit').then(function (r) {
     DTS = r.dts; SPECS = r.specs; TODAY = r.today || '';
     if (!DTS.length) { el('patok').textContent = 'Tidak ada DT aktif di tab DAFTAR_DT'; return; }

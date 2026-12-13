@@ -609,6 +609,39 @@ function muatTodo_(body) {
   return { ok: true, rows: rows };
 }
 
+// ====================== BRIEF JASPER (baca) ======================
+// Brief diunggah lewat tool upload ke tab BRIEF_JASPER (Sheet pusat): halaman PDF jadi gambar JPEG dalam potongan teks per peran (sr, dt).
+// Setiap akun hanya menerima halaman peran miliknya: akun salesman = sr; akun DT (DSS dan OM, satu brief) = dt; pusat melihat keduanya. Isi brief memuat nilai insentif internal: hanya keluar lewat kode akses, tanpa cache.
+const BRIEF_TAB = 'BRIEF_JASPER';
+/** Pure. Peran brief yang boleh dibuka akun: salesman = sr; semua akun DT (DSS, OM, supervisor) = dt; pusat = keduanya. */
+function briefPeranOf_(me) {
+  if (isSalesPeran_(me && me.peran)) return ['sr'];
+  if (me && me.peran === 'pusat') return ['sr', 'dt'];
+  return ['dt'];
+}
+/** Pure. rows = objek baris tab; hasil { label, diunggah, tersedia: { sr, dt }, halaman: [{ halaman, img }] } untuk satu peran (halaman urut, bagian disambung). */
+function briefRakit_(rows, peran) {
+  const tersedia = { sr: {}, dt: {} }, mine = {}; let label = '', diunggah = '';
+  rows.forEach(r => {
+    const p = String(r.peran); if (!tersedia[p]) return;
+    tersedia[p][String(r.urut)] = 1;
+    if (String(r.label)) label = String(r.label); if (String(r.diunggah) > diunggah) diunggah = String(r.diunggah);
+    if (p === peran) { const u = mine[String(r.urut)] = mine[String(r.urut)] || { halaman: String(r.halaman), bag: [] }; u.bag[+r.bagian] = String(r.data); }
+  });
+  const halaman = Object.keys(mine).map(Number).sort((a, b) => a - b).map(u => ({ halaman: mine[u].halaman, img: mine[u].bag.join('') })).filter(h => h.img.indexOf('data:image/jpeg;base64,') === 0);
+  return { label: label, diunggah: diunggah, tersedia: { sr: Object.keys(tersedia.sr).length, dt: Object.keys(tersedia.dt).length }, halaman: halaman };
+}
+function muatBrief_(body) {
+  const reg = readRegistry_(), code = String((body && body.code) || '').trim();
+  const me = code ? (findSales_(reg, code) || findMe_(reg, code)) : null;
+  if (!me) { noteBadCode_(); return { error: 'invalid_code' }; }
+  const boleh = briefPeranOf_(me), want = String((body && body.peran) || '');
+  const peran = boleh.indexOf(want) >= 0 ? want : boleh[0];
+  const out = briefRakit_(readObjs_(SpreadsheetApp.getActiveSpreadsheet(), BRIEF_TAB), peran);
+  out.tersedia = Object.keys(out.tersedia).filter(p => boleh.indexOf(p) >= 0 && out.tersedia[p] > 0).reduce((o, p) => { o[p] = out.tersedia[p]; return o; }, {});
+  return Object.assign({ ok: true, peran: peran, boleh: boleh }, out);
+}
+
 function doPost(e) {
   try {
     let body;
@@ -619,6 +652,7 @@ function doPost(e) {
     if (body.action === 'simpanStok') return jsonOut(simpanStok_(body));
     if (body.action === 'simpanTodo') return jsonOut(simpanTodo_(body));
     if (body.action === 'muatTodo') return jsonOut(muatTodo_(body));
+    if (body.action === 'muatBrief') return jsonOut(muatBrief_(body));
     if (body.action === 'cekKodeAdmin') return jsonOut(adminAuth_(String(body.kode || '')) || { ok: true });
     if (body.action === 'setStatus') return jsonOut(setStatus_(body));
     if (body.action === 'gantiKodeAdmin') return jsonOut(gantiKodeAdmin_(body));

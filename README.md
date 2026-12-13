@@ -232,6 +232,15 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Brief Jasper per peran (2026-12)
+
+Salesman membaca halaman SR LMT, dan akun DT (DSS dan OM, satu brief bersama) membaca halaman brief DT; masing-masing hanya halaman miliknya lewat tombol **Brief Jasper** (menu samping di semua halaman, dan pintasan melayang di Monitoring Harian). Isi brief memuat nilai insentif internal, jadi tidak ada salinan di repo: halaman brief disimpan di tab `BRIEF_JASPER` Sheet pusat dan hanya keluar lewat kode akses.
+
+- **Upload (pemilik)**: tool upload, kotak **Brief Jasper**. Pilih PDF brief, tulis nama (misalnya Q1 2027) dan halaman untuk dua peran: Salesman (contoh `19`) dan DSS dan OM (contoh `12, 19`), maksimal 6 halaman per peran. Browser merender halaman jadi gambar JPEG (pdf.js 3.11.174 dari cdnjs) dan server menyimpannya per peran: `sr` (salesman, SR LMT) dan `dt` (DSS dan OM). Upload ulang mengganti seluruh brief lama. Pakai laptop.
+- **Siapa melihat apa** (`briefPeranOf_` di `google-apps-script/Code.gs`): akun salesman = `sr`; semua akun DT (DSS, OM, supervisor) = `dt`; akun pusat melihat keduanya dengan pilihan peran. Server hanya mengirim halaman peran yang boleh dibuka akun itu, tanpa cache.
+- **Tampilan**: `assets/brief.js` (dialog, tombol Perbesar untuk geser dan zoom). Kode akses tidak pernah ditulis ke layar.
+- Tab `BRIEF_JASPER`: peran, urut, bagian, jumlah, data (base64 dipotong 45.000 karakter per sel), label, halaman, diunggah.
+
 ## Kunjungan Toko: daftar SKU di to-do salesman (2026-12)
 
 Di kartu to-do tiap toko (akun salesman), baris SKU menampilkan:

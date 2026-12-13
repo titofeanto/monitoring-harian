@@ -25,9 +25,12 @@ const MULTI = new URLSearchParams(location.search).get('multi');
 const P6X = new URLSearchParams(location.search).get('p6');
 // ?sd=<fixture>: view=sstd (Checklist SSTD di halaman Penilaian 6P) memakai fixture itu; tanpa ?sd= balasannya galat, jadi bagian SSTD tersembunyi dan fixture lain tidak ikut terbaca.
 const SDX = new URLSearchParams(location.search).get('sd');
+// ?br=<fixture>: balasan POST muatBrief (dialog Brief Jasper) memakai fixture itu; tanpa ?br= balasannya galat.
+const BRX = new URLSearchParams(location.search).get('br');
+const BRF = (u, o) => o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"muatBrief"') >= 0 ? (BRX ? of('/tests/ui/fixtures/' + BRX + '.json') : Promise.resolve(new Response(JSON.stringify({ error: 'unknown_action' })))) : null;
 const SDF = u => /[?&]view=sstd(&|$)/.test(String(u)) ? (SDX ? of('/tests/ui/fixtures/' + SDX + '.json') : Promise.resolve(new Response(JSON.stringify({ error: 'unknown_view' })))) : null;
 const FETCH0 = (u, o) => String(u).includes('sku-lmt-spm.json') ? of('/tests/ui/fixtures/dummy-sku.json') : !String(u).includes('script.google.com') ? of(u, o) : P6X && /[?&]view=p6img/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6img.json') : P6X && /[?&]view=p6&/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6.json') : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
-window.fetch = (u, o) => SDF(u) || FETCH0(u, o);
+window.fetch = (u, o) => BRF(u, o) || SDF(u) || FETCH0(u, o);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
 // Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus ("key:ctrl+k" atau "key:meta+k" dengan pengubah). Langkah "type:teks" mengisi kolom yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');

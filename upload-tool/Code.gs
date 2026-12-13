@@ -1879,6 +1879,49 @@ function saveProdukHier(rows, tanggal) {
     return { ok: true, rows: h.kat.length, master: h.master.length, dts: dts, gagal: gagal };
   } finally { lock.releaseLock(); }
 }
+// ====================== BRIEF JASPER ======================
+// Kotak "Brief Jasper": browser mengubah halaman PDF brief menjadi gambar JPEG, server menyimpannya di tab BRIEF_JASPER (Sheet pusat, hanya pemilik)
+// dalam potongan teks base64 (batas sel 50.000 karakter). API utama (muatBrief_) menyajikan hanya halaman milik peran pemanggil: sr (salesman SR LMT) dan dt (DSS dan OM, satu brief, dibaca akun DT).
+// Isi brief memuat nilai insentif internal, jadi tidak boleh masuk repo publik dan hanya keluar lewat kode akses.
+const BRIEF_TAB = 'BRIEF_JASPER', BRIEF_HEADER = ['peran', 'urut', 'bagian', 'jumlah', 'data', 'label', 'halaman', 'diunggah'];
+const BRIEF_PERAN = ['sr', 'dt'], BRIEF_PERAN_NAMA = { sr: 'Salesman', dt: 'DSS dan OM' };
+const BRIEF_CHUNK = 45000, BRIEF_MAX_HAL = 6, BRIEF_MAX_CHAR = 700000;
+/** Pure. Teks data URL JPEG dipotong jadi bagian <= BRIEF_CHUNK karakter. */
+function briefPotong_(dataUrl) {
+  const out = []; for (let i = 0; i < dataUrl.length; i += BRIEF_CHUNK) out.push(dataUrl.slice(i, i + BRIEF_CHUNK)); return out;
+}
+/** Pure. rows = baris tab (array) -> { label, diunggah, jumlah: { sr, dt } } (jumlah halaman per peran). */
+function briefRingkas_(rows) {
+  const jml = { sr: {}, dt: {} }; let label = '', diunggah = '';
+  rows.forEach(r => { const p = String(r[0]); if (!jml[p]) return; jml[p][String(r[1])] = 1; if (String(r[5])) label = String(r[5]); if (String(r[7]) > diunggah) diunggah = String(r[7]); });
+  return { label: label, diunggah: diunggah, jumlah: { sr: Object.keys(jml.sr).length, dt: Object.keys(jml.dt).length } };
+}
+/** Satu halaman brief (gambar JPEG data URL) untuk satu peran. mulai = true menghapus brief lama dulu (halaman pertama dari unggahan baru). */
+function saveBriefHalaman(peran, urut, halaman, dataUrl, label, mulai) {
+  peran = String(peran || ''); urut = parseInt(urut, 10);
+  if (BRIEF_PERAN.indexOf(peran) < 0) throw new Error('Peran brief tidak dikenal.');
+  if (!(urut >= 0 && urut < BRIEF_MAX_HAL)) throw new Error('Maksimal ' + BRIEF_MAX_HAL + ' halaman per peran.');
+  dataUrl = String(dataUrl || '');
+  if (dataUrl.indexOf('data:image/jpeg;base64,') !== 0) throw new Error('Halaman harus gambar JPEG.');
+  if (dataUrl.length > BRIEF_MAX_CHAR) throw new Error('Gambar halaman terlalu besar (' + Math.round(dataUrl.length / 1000) + ' KB). Pecah ke halaman lain atau perkecil.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let rows = mulai ? [] : readTextTab_(ss, BRIEF_TAB, BRIEF_HEADER).filter(r => !(String(r[0]) === peran && String(r[1]) === String(urut)));
+    const bag = briefPotong_(dataUrl), now = todayIso_();
+    bag.forEach((t, i) => rows.push([peran, urut, i, bag.length, t, String(label || '').slice(0, 40), String(halaman || '').slice(0, 10), now]));
+    writeTextTab_(ss, BRIEF_TAB, BRIEF_HEADER, rows);
+    return { ok: true, bagian: bag.length };
+  } finally { lock.releaseLock(); }
+}
+function getBriefStatus() {
+  const r = briefRingkas_(readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), BRIEF_TAB, BRIEF_HEADER)), n = r.jumlah;
+  if (!(n.sr + n.dt)) return { level: 'red', text: 'Belum diupload. Salesman dan akun DT (DSS dan OM) belum punya brief di JJ.', label: '' };
+  const kurang = BRIEF_PERAN.filter(p => !n[p]).map(p => BRIEF_PERAN_NAMA[p]);
+  return { level: kurang.length ? 'amber' : 'green', label: r.label, text: (r.label ? r.label + ': ' : '') + BRIEF_PERAN.map(p => BRIEF_PERAN_NAMA[p] + ' ' + n[p] + ' halaman').join(', ') + (r.diunggah ? ', diupload ' + fmtDateID_(r.diunggah) : '') + (kurang.length ? '. Belum ada untuk ' + kurang.join(', ') : '') };
+}
+
 function getProdukHierStatus() {
   const n = readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), KAT_PRODUK_TAB, KAT_PRODUK_HEADER).length;
   if (n < 1000) return { level: 'red', text: 'Belum diupload. Dashboard Performa dan Master Produk butuh ini.' };
