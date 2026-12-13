@@ -248,3 +248,30 @@ test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp 
     assert.doesNotMatch(q, /class="kj-big"/, "COTC tanpa Rp: angka besar Rp hilang");
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });
+
+test('To-do kunjungan: hapus semua centang lewat dua tahap konfirmasi, Batal membatalkan', { skip }, async () => {
+  const srv = await startServer(8898, 'light');
+  const jalan = async steps => {
+    const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));   // profil baru tiap jalan: centang tersimpan di HP
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-td^="tugas~stok"]|[data-td^="sku~"]' + (steps ? '|' + steps : ''));
+    try { return panel((await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8898' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout); } finally { fs.rmSync(prof, { recursive: true, force: true }); }
+  };
+  try {
+    const a = await jalan('');
+    assert.match(a, /data-hps="1" aria-label="Hapus semua 2 centang">Hapus<\/button>/, 'tombol awal dengan jumlah centang');
+    assert.doesNotMatch(a, /kj-hps/, 'belum ada konfirmasi');
+    const b = await jalan('[data-hps="1"]');
+    assert.match(b, /Hapus semua <b>2<\/b> centang\?/, 'konfirmasi pertama');
+    assert.match(b, /data-hps="2">Lanjut/);
+    assert.doesNotMatch(b, /data-hps="do"/, 'belum bisa menghapus di tahap 1');
+    const c = await jalan('[data-hps="1"]|[data-hps="2"]');
+    assert.match(c, /<b>Yakin\?<\/b>/, 'konfirmasi kedua');
+    assert.match(c, /data-hps="do">Ya, hapus semua/);
+    const n = await jalan('[data-hps="1"]|[data-hps="2"]|[data-hps="0"]');
+    assert.match(n, /data-hps="1"[^>]*>Hapus<\/button>/, 'Batal kembali ke tombol awal, centang utuh');
+    const d = await jalan('[data-hps="1"]|[data-hps="2"]|[data-hps="do"]');
+    assert.doesNotMatch(d, /data-hps/, 'tanpa centang tombol hilang');
+    assert.match(d, /0\/4 tugas · 0 SKU dicentang/, 'semua centang terhapus');
+    assert.doesNotMatch(d, /data-td="tugas~stok"[^>]*aria-pressed="true"/);
+  } finally { srv.close(); }
+});

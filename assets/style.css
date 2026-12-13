@@ -2548,3 +2548,14 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .td-sec[open]>summary::after{transform:rotate(180deg)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .td-sec>summary::after{filter:invert(1)}}
 :root[data-theme="dark"] .td-sec>summary::after{filter:invert(1)}
+/* Hapus semua centang: dua tahap konfirmasi */
+.kj-hp0{border:0;background:none;padding:15px 6px;margin:-15px 0 -15px 2px;font:inherit;font-size:12px;font-weight:600;color:var(--minus);text-decoration:underline;cursor:pointer}
+.kj-hps{margin-top:12px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.kj-hps p{margin:0 0 10px;font-size:14px;line-height:1.45}
+.kj-hps>div{display:flex;gap:8px}
+.kj-hps .btn{flex:1;min-height:44px}
+.kj-hps2{border-color:var(--minus);background:var(--minus-bg)}
+.kj-del{background:var(--minus);color:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .kj-del{color:#2A0A0A}}
+:root[data-theme="dark"] .kj-del{color:#2A0A0A}
+.kj-mini small{white-space:nowrap}

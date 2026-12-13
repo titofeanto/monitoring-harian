@@ -113,6 +113,17 @@
     s[k] = Object.assign({}, b, { [f]: l, pada: ts, terkirim: false });
     return s;
   }
+  /** Jumlah centang (tugas + SKU) di state. */
+  const hitungCentang = state => Object.values(state || {}).reduce((a, b) => a + (b.tugas || []).length + (b.sku || []).length, 0);
+  /** Hapus semua centang. Baris yang berisi centang dikosongkan dan ditandai belum terkirim supaya server ikut kosong. Balikan { state (salinan), n }. */
+  function kosongkan(state, ts) {
+    const s = Object.assign({}, state); let n = 0;
+    Object.keys(s).forEach(k => {
+      const b = s[k], c = (b.tugas || []).length + (b.sku || []).length; if (!c) return;
+      n += c; s[k] = Object.assign({}, b, { tugas: [], sku: [], pada: ts, terkirim: false });
+    });
+    return { state: s, n };
+  }
   const belumKirim = state => Object.values(state).filter(b => !b.terkirim);
 
   /** Gabung baris dari server ke state HP. Baris yang belum terkirim dari HP menang. */
@@ -143,5 +154,5 @@
     return r;
   }
 
-  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, insentif, ringkasFlag, fotoLengkap, statusSku, ubah, belumKirim, gabung, ringkas };
+  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, insentif, ringkasFlag, fotoLengkap, statusSku, ubah, kosongkan, hitungCentang, belumKirim, gabung, ringkas };
 })();

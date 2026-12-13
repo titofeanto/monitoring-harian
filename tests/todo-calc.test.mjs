@@ -100,3 +100,19 @@ test('ringkasFlag: filter flag membatasi total, SKU yang sama di dua flag dihitu
   assert.equal(T.ringkasFlag([t], recs, '2026-12-13', 'COTC').total.rpDic, 7000);
   assert.equal(T.ringkasFlag([t], recs, '2026-12-13', 'FOKUS').total.rpDic, 0);
 });
+
+test('kosongkan: semua centang tugas dan SKU dihapus, ditandai belum terkirim agar server ikut kosong', () => {
+  let s = {};
+  s = T.ubah(s, '2026-12-10', 'A1', 'tugas', 'stok', 't1');
+  s = T.ubah(s, '2026-12-10', 'A1', 'sku', 'COTC:12', 't2');
+  s = T.ubah(s, '2026-12-11', 'B2', 'sku', 'NPD:21', 't3');
+  s = T.ubah(s, '2026-12-11', 'C3', 'tugas', 'harga', 't4'); s = T.ubah(s, '2026-12-11', 'C3', 'tugas', 'harga', 't5');
+  assert.equal(T.hitungCentang(s), 3, 'tugas dan SKU dihitung, baris yang sudah kosong tidak');
+  const r = T.kosongkan(s, 't9');
+  assert.equal(r.n, 3);
+  assert.equal(T.hitungCentang(r.state), 0);
+  assert.deepEqual(r.state['2026-12-10|A1'], { tanggal: '2026-12-10', toko: 'A1', tugas: [], sku: [], pada: 't9', terkirim: false });
+  assert.equal(r.state['2026-12-11|C3'].pada, 't5', 'baris yang sudah kosong tidak disentuh');
+  assert.equal(s['2026-12-10|A1'].tugas.length, 1, 'state asli tidak diubah');
+  assert.equal(T.belumKirim(r.state).length, 3);
+});

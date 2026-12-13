@@ -200,12 +200,17 @@
         seg(uang ? x.rpAda : x.sudah, uang ? x.rpDic : 0, uang ? x.rpMax : x.n) +
         (uang || x.dic ? `<span class="kj-fs">${uang ? `${nf(x.sudah)}/${nf(x.n)} SKU masuk` : ''}${x.dic ? `${uang ? ' · ' : ''}${nf(x.dic)} dicentang${uang && x.rpDic ? `, tambahan <em>+${rp(x.rpDic)}</em>` : ''}` : ''}</span>` : '') + (ro ? '</div>' : '</button>');
     };
+    const nC = ro ? 0 : C.hitungCentang(TD.state), st = nC ? TD.hps || 0 : 0;
+    const hapus = !nC ? '' : st === 1 ? `<div class="kj-hps" role="alertdialog" aria-label="Hapus semua centang"><p>Hapus semua <b>${nf(nC)}</b> centang?</p><div><button type="button" class="btn" data-hps="2">Lanjut</button><button type="button" class="btn plain" data-hps="0">Batal</button></div></div>`
+      : st === 2 ? `<div class="kj-hps kj-hps2" role="alertdialog" aria-label="Konfirmasi hapus semua centang"><p><b>Yakin?</b> ${nf(nC)} centang di semua tanggal dan toko hilang dan tidak bisa dibatalkan. Foto tidak ikut terhapus.</p><div><button type="button" class="btn kj-del" data-hps="do">Ya, hapus semua</button><button type="button" class="btn plain" data-hps="0">Batal</button></div></div>`
+      : '';
     const ii = insInfo(toko, M), sub = uangT ? `${rp(T.rpAda)} dari ${rp(T.rpMax)} · ${pc(T.rpAda, T.rpMax)}%` : `${nf(r.tugas)} tugas, ${nf(r.sku - r.lewat)} SKU dicentang`;
     box.hidden = false;
     box.innerHTML = `<details class="kj-dash"${TD.rekapTutup ? '' : ' open'}><summary><span class="kj-dt"><b>${ro ? 'Insentif dan SKU per flag' : 'Centang Anda dan data sistem'}</b><span>${esc(sub)}</span></span></summary>` +
       (uangT ? `<div class="kj-big"><b>${rp(T.rpAda)}</b><span>dari maksimal ${rp(T.rpMax)} · ${pc(T.rpAda, T.rpMax)}%</span></div>${seg(T.rpAda, T.rpDic, T.rpMax)}` : '') +
-      (ro ? '' : `<div class="kj-mini"><div><small>Tugas dicentang</small><b>${nf(r.tugas)}</b></div><div><small>SKU dicentang</small><b>${nf(r.sku - r.lewat)}</b><em>${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</em></div>` +
+      (ro ? '' : `<div class="kj-mini"><div><small>Tugas dicentang</small><b>${nf(r.tugas)}</b></div><div><small>SKU dicentang${nC && !st ? ` <button type="button" class="kj-hp0" data-hps="1" aria-label="Hapus semua ${nf(nC)} centang">Hapus</button>` : ''}</small><b>${nf(r.sku - r.lewat)}</b><em>${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</em></div>` +
       `<div><small>Tambahan dari centang</small><b>${uangT ? '+' + rp(T.rpDic) : '-'}</b>${uangT ? `<em>menjadi ${rp(Math.min(T.rpMax, T.rpAda + T.rpDic))}</em>` : ''}</div></div>`) +
+      hapus +
       `<div class="kj-ph"><b>Per flag</b>${!ro && TD.f.flag ? '<button type="button" class="lnk" data-sflag="">Tampilkan semua flag</button>' : `<span>${esc(sel)}</span>`}</div>` +
       `<div class="kj-fg" role="group" aria-label="Ringkasan per flag">${urut.map(baris).join('')}</div>` +
       (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '') +
@@ -333,7 +338,7 @@
     el.querySelector('#kjTiles').insertAdjacentHTML('afterend', '<section class="card" id="tdRekap" hidden></section>');
     if (todoAktif()) {
       const k = model.dt.kode + '_' + d.kode;
-      if (TD.key !== k) { TD.key = k; TD.state = window.MHTodoStore.muat(k); TD.fo = window.MHTodoStore.muatFoto(k); TD.kirim = ''; TD.buka = new Set(); tdSinkron(); }
+      if (TD.key !== k) { TD.key = k; TD.hps = 0; TD.state = window.MHTodoStore.muat(k); TD.fo = window.MHTodoStore.muatFoto(k); TD.kirim = ''; TD.buka = new Set(); tdSinkron(); }
       tdRekap();
     }
     el.querySelector('#kjQ').addEventListener('input', e => { ST.q = e.target.value; ST.limit = 60; fill(); });
@@ -347,6 +352,15 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.bu !== undefined && b.closest('.td-bu')) { TD.f.bu = b.dataset.bu; tdKontrol(); tdTerapkan(); return; }
     if (b.dataset.flag !== undefined && b.closest('.td-fl')) { TD.f.flag = b.dataset.flag; tdKontrol(); tdTerapkan(); tdRekap(); return; }
+    if (b.dataset.hps !== undefined) {
+      const v = b.dataset.hps;
+      if (v === 'do') {
+        const r = window.MHTodoCalc.kosongkan(TD.state, new Date().toISOString());
+        TD.state = r.state; TD.hps = 0; tdSimpan(); TD.kirim = '';
+        clearTimeout(TD.timer); TD.timer = setTimeout(tdSinkron, 800); tdRekap(); fill();
+      } else { TD.hps = +v; tdRekap(); }
+      return;
+    }
     if (b.dataset.sflag !== undefined) { TD.f.flag = TD.f.flag === b.dataset.sflag ? '' : b.dataset.sflag; tdKontrol(); tdTerapkan(); tdRekap(); return; }
     if (b.dataset.stok !== undefined || b.dataset.itn !== undefined) {
       const stok = b.dataset.stok !== undefined, k = stok ? b.dataset.stok : b.dataset.itn, set = stok ? TD.kode : TD.it, box = b.closest('.td-t').querySelector(stok ? '.td-kd' : '.td-itl');
