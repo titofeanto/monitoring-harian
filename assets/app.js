@@ -1131,6 +1131,7 @@ if (typeof module !== 'undefined') {
       if (on) { b.setAttribute('aria-current', 'page'); $('greetBig').textContent = HDR_SHORT[b.id] || b.textContent.trim(); } else b.removeAttribute('aria-current');
       document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
+    if (t.id !== 'tab-lap') { const sd = $('dsrSec'); if (sd) sd.hidden = false; }   // Laporan menyembunyikan pilihan salesman untuk jenis laporan semua salesman
     $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
     renderJasper(); renderLap(); renderKunj(); fabPaint();
   }

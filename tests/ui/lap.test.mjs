@@ -51,3 +51,20 @@ test('Supervisor: bagian 6P dan tugas dengan foto rak dan before/after', { skip 
     assert.ok(+/data-tinggi="(\d+)"/.exec(h)[1] > 2000, 'foto grid dan before/after menambah tinggi');
   } finally { srv.close(); }
 });
+
+test('Laporan: jenis Harian grup menyembunyikan pilihan salesman; Supervisor juga; akun salesman tanpa pilihan jenis', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const hr = await dom(U + klik('[data-lm="harian"]') + '#lap'), h = panel(hr);
+    assert.match(h, /Monitoring Harian · Secondary Sales/); assert.match(h, /Per salesman/); assert.match(h, /Per business unit/);
+    assert.match(hr, /id="dsrSec"[^>]*hidden/, 'pilihan salesman hilang di laporan harian');
+    const sp = await dom(U + klik('[data-lm="semua"]') + '#lap');
+    assert.match(sp, /id="dsrSec"[^>]*hidden/, 'pilihan salesman hilang di laporan supervisor');
+    const sa = await dom(U + klik('[data-lm="saya"]') + '#lap');
+    assert.ok(!/id="dsrSec"[^>]*hidden/.test(sa), 'pilihan salesman ada di laporan salesman');
+    assert.ok(!/NaN|undefined|Infinity/.test(h));
+    const ak = panel(await dom('/index.html?fx=dummy-kunj-sales#lap'));
+    assert.ok(!/data-lm=/.test(ak), 'akun salesman tidak memilih jenis laporan');
+    assert.match(ak, /Laporan · /);
+  } finally { srv.close(); }
+});
