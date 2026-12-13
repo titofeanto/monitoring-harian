@@ -251,7 +251,7 @@
     return `<div class="rk"><div class="rk-h"><span class="si ${s[0]}">${svg(s[1])}</span><div class="it-i"><div class="nm">${esc(x.nama)}</div><div class="sk">${esc(sub.join(' · '))}</div></div></div>` +
       `<p class="kj-act">${esc(x.mingguIni && x.status !== 'aman' ? 'Sudah order minggu ini, lanjut minggu depan' : s[2])}</p>` +
       `<div class="rk-s"><div class="${mTone}"><small>Minggu order</small><b>${x.minggu} / ${x.target}</b><em>sisa ${x.sisa} minggu</em></div>${asrtCell(x.asrt, M)}` +
-      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${CTX && todoAktif() ? tdCard(x, M) : det}</div>`;
+      `<div class="${!x.kpiTotal ? '' : x.kpiKurang ? 'amb' : 'okc'}"><small>SKU KPI masuk</small><b>${x.kpiTotal ? M.idn.format(x.kpiTotal - x.kpiKurang) + ' / ' + M.idn.format(x.kpiTotal) : '-'}</b><em>${x.kpiTotal ? 'bulan ini' : 'tidak ada daftar'}</em></div></div>${CTX && todoAktif() ? tdCard(x, M) : det}${CTX && CTX.p6 && CTX.p6.aktif && window.MHKunj6P ? window.MHKunj6P.html(x, CTX) : ''}</div>`;
   }
 
   function tiles(list, M) {
@@ -322,7 +322,7 @@
 
   function render(el, ctx) {
     const { M, model } = ctx, d = ctx.d(), esc = M.esc;
-    CTX = Object.assign({}, ctx, { el, d });
+    CTX = Object.assign({}, ctx, { el, d, repaint: fill });
     const key = model.dt.kode + '|' + d.kode;
     if (ST.key !== key) Object.assign(ST, { q: '', f: awal(rows(d)), s: '', limit: 60, key, ch: '', h: '' });
     if (!window.MHKunjCalc || !d.kunj) {

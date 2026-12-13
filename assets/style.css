@@ -2557,3 +2557,30 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 :root[data-theme="dark"] .kj-del{color:#2A0A0A}
 .kj-mini small{white-space:nowrap}
 .lap-img+.lap-img{margin-top:12px}
+
+/* Penilaian 6P di kartu toko Kunjungan Toko (assets/kunjungan-6p.js). Satu bagian terlipat per toko, satu lipatan per kategori. */
+.k6{margin-top:6px;border-top:1px solid var(--line)}
+.k6>summary,.k6-k>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;list-style:none;font-weight:600}
+.k6>summary::-webkit-details-marker,.k6-k>summary::-webkit-details-marker,.k6-tanpa>summary::-webkit-details-marker,.k6-tgd>summary::-webkit-details-marker{display:none}
+.k6>summary em,.k6-k>summary em{font-style:normal;font-size:12px;font-weight:400;color:var(--ink-2)}
+.k6-k{border-top:1px solid var(--line)}
+.k6-k>summary{font-weight:500;font-size:14px;padding-left:8px}
+.k6-p{padding:8px 0 4px 8px}
+.k6-pt{display:grid;gap:2px;margin-bottom:6px}
+.k6-pt b{font-size:14px;font-weight:600}
+.k6-pt small{font-size:12px;color:var(--ink-2)}
+.k6-n{font-style:normal;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.k6-n.ok{color:var(--ok)}
+.k6-sl{display:grid}
+.k6-yn button{min-height:44px}
+.k6-f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k6-f label,.k6-lb{display:grid;gap:4px;font-size:12px;color:var(--ink-2)}
+.k6-f input,.k6-lb select,.k6-lb input{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.k6-ft{display:flex;justify-content:center;align-items:center;min-height:44px;cursor:pointer}
+.k6-e{margin:4px 0 0 8px}
+.k6-e:empty{display:none}
+.k6-sv{width:calc(100% - 8px);margin:8px 0 4px 8px;min-height:48px}
+.k6-ok{margin:4px 0 8px 8px;font-size:13px;font-weight:600;color:var(--ok)}
+.k6-tg{display:grid;gap:8px;padding:8px 0 8px 8px}
+.k6-tgd>summary,.k6-tanpa>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none;padding-left:8px;font-size:13px;color:var(--ink-2)}
+.k6-tanpa{margin:4px 0 8px}
