@@ -124,8 +124,11 @@ test('akun salesman: buat kode tampil sekali, matikan butuh dua ketukan, pasanga
 test('Daftar SKU KPI: panel menampilkan flag yang sudah dan belum diupload, jumlah baris, dan waktu upload terakhir', { skip }, async () => {
   const r = await run(8893, `$('[data-mode="semua"]').click(); await wait(100); $('[data-open="SKU_KPI"]').click(); await wait(100);`), t = text(r.h);
   assert.deepEqual(r.errs, []);
-  const kf = /<div class="kf" id="kf-SKU_KPI">[\s\S]*?<\/div><\/div>(?=<div class="fl">)/.exec(r.h);
+  const kf = /<details class="set kf-box" id="kf-SKU_KPI"[\s\S]*?<\/details>/.exec(r.h);
   assert.ok(kf, 'daftar flag tampil di panel'); const k = text(kf[0]);
+  assert.doesNotMatch(kf[0], /^<details[^>]* open/, 'terlipat bawaan');
+  assert.match(k, /^ ?Status per flag Terisi 3 dari 5 flag\. Belum ada: Banded, SKU Fokus\. NPD Thematic tidak ada \(opsional\)/, 'ringkasan terlihat walau terlipat');
+  assert.equal((kf[0].match(/<span class="kf-dot (ok|no|op)"/g) || []).length, 6, 'enam titik status di ringkasan');
   assert.match(k, /Semua DT/, 'dua DT sama: satu daftar');
   assert.match(k, /COTC 200 baris Upload terakhir 12 Des 2026 15\.30 WIT/, 'jumlah baris dan waktu upload (WIT)');
   assert.match(k, /Market Maker 199 baris Waktu upload tidak tercatat/);

@@ -94,6 +94,11 @@
   .kf-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
   .kf-r > span:first-child { font-weight: 500; } .kf-r > span:nth-child(2) { color: var(--ink2); text-align: right; } .kf-r small { grid-column: 1 / -1; font-size: 12px; color: var(--ink3); }
   .kf-r.ok > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  details.kf-box { margin: 0 0 12px; } details.kf-box > summary { align-items: flex-start; gap: 12px; padding: 10px 0; } .kf-t { flex: none; font-weight: 600; }
+  .kf-s { flex: 1; display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 400; color: var(--ink2); text-align: right; } .kf-s > span, .kf-multi > span { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .kf-multi { gap: 6px; } .kf-multi b { font-weight: 500; color: var(--ink); } .kf-dots { display: inline-flex; gap: 3px; flex: none; }
+  .kf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .kf-dot.ok { background: var(--green); } .kf-dot.no { background: var(--amb); }
+  .kf-box .kf { margin: 0 0 4px; }
   .kf-ask { margin: 0 0 8px; }
   .kf-go { display: inline; min-height: 32px; margin-left: 8px; font-size: 12px; }
   .kf-r.op > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line); }
@@ -711,6 +716,13 @@
     if (key === 'NPD' || key === 'THEMATIC') return 'Hapus baris ' + kfNama(key) + ' bulan berjalan dari Daftar NPD Jasper' + (key === 'THEMATIC' ? ' dan baris NPD Thematic dari Daftar SKU KPI' : '') + ' di ' + d + '? Bulan lain tidak berubah.';
     return 'Kosongkan flag ' + kfNama(key) + ' di ' + d + '? Semua baris ' + kfNama(key) + ' dihapus dari Daftar SKU KPI. Flag lain tidak berubah.';
   }
+  var KFOPEN = false;   // bagian rincian flag terbuka? (diingat selama halaman terbuka)
+  /* Ringkasan satu DT: "Terisi 3 dari 5 flag", flag yang belum ada, dan titik status tiap flag (hijau ada, kuning belum, abu opsional). */
+  function kfRingkas(fl) {
+    var wajib = fl.filter(function (f) { return !f.opsional; }), belum = wajib.filter(function (f) { return !f.ada; }), th = fl.filter(function (f) { return f.opsional; })[0];
+    return { teks: 'Terisi ' + (wajib.length - belum.length) + ' dari ' + wajib.length + ' flag' + (belum.length ? '. Belum ada: ' + belum.map(function (f) { return f.label; }).join(', ') : '') + (th ? (th.ada ? '. ' + th.label + ' ada' : '. ' + th.label + ' tidak ada (opsional)') : ''),
+      titik: fl.map(function (f) { return '<span class="kf-dot ' + (f.ada ? 'ok' : f.opsional ? 'op' : 'no') + '" title="' + esc(f.label) + '"></span>'; }).join(''), level: belum.length ? 'amber' : 'green' };
+  }
   function flagsHtml(id) {
     var per = DTS.map(function (d) { var b = BOX[d.kode] && BOX[d.kode][id]; return { kode: d.kode, nm: d.nama || d.kode, flags: b && b.flags }; }).filter(function (r) { return r.flags; });
     if (!per.length) return '';
@@ -726,7 +738,10 @@
           (pending ? '<div class="ask kf-ask">' + esc(kfTeks(f.key, dt)) + ' Bisa dipulihkan lewat Batalkan upload terakhir.<div><button type="button" class="no" data-kfno="1">Batal</button><button type="button" class="go" data-kfyes="1"' + (KFBUSY ? ' disabled' : '') + '>' + (KFBUSY ? 'Mengosongkan…' : 'Ya, kosongkan') + '</button></div></div>' : '');
       }).join('') + '</div>';
     };
-    return '<div class="kf" id="kf-' + id + '">' + (same ? one('Semua DT', per[0].flags, '') : per.map(function (r) { return one(r.nm, r.flags, r.kode); }).join('')) + '</div>';
+    var rs = per.map(function (r) { return { nm: r.nm, r: kfRingkas(r.flags) }; }), buka = KFOPEN || !!KFC.key || KFBUSY;
+    var ring = same ? '<span class="kf-s"><span class="kf-dots" aria-hidden="true">' + rs[0].r.titik + '</span><span>' + esc(rs[0].r.teks) + '</span></span>'
+      : '<span class="kf-s kf-multi">' + rs.map(function (x) { return '<span><span class="kf-dots" aria-hidden="true">' + x.r.titik + '</span><span><b>' + esc(x.nm) + '</b>: ' + esc(x.r.teks) + '</span></span>'; }).join('') + '</span>';
+    return '<details class="set kf-box" id="kf-' + id + '"' + (buka ? ' open' : '') + '><summary><span class="kf-t">Status per flag</span>' + ring + '</summary><div class="kf">' + (same ? one('Semua DT', per[0].flags, '') : per.map(function (r) { return one(r.nm, r.flags, r.kode); }).join('')) + '</div></details>';
   }
   /* Kosongkan satu flag di DT yang dipilih (atau semua DT), satu per satu supaya tidak bentrok kunci tulis di server. */
   function kosongkanFlag() {
@@ -867,6 +882,7 @@
     var id = f.dataset.file, kind = el('flgKind') && el('flgKind').value, d = el('date-' + id); T[id].date = d ? d.value : '';
     FILES[fkey(id, f.dataset.k)] = Array.prototype.slice.call(f.files); RES[id] = []; ASK[id] = ''; paintPanel(id); restoreDate(id); if (kind && el('flgKind')) el('flgKind').value = kind;
   });
+  document.addEventListener('toggle', function (ev) { var t = ev.target; if (t && t.id === 'kf-SKU_KPI') KFOPEN = t.open; }, true);
   document.addEventListener('input', function (ev) { var bi = ev.target && ev.target.dataset && ev.target.dataset.brf; if (bi) BRFV[bi] = ev.target.value; });
   document.addEventListener('input', function (ev) {
     var d = ev.target.dataset || {};
