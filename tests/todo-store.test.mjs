@@ -69,3 +69,24 @@ test('foto: sinkron mengirim antrean, gagal tetap antre, ambil menandai yang sud
   assert.equal(r.fo.meta['2026-12-10|A1|sebelum'].terkirim, true);
   assert.equal(r.fo.meta['2026-12-09|Z|sebelum'].terkirim, true);
 });
+
+test('centang yang diketuk selama ambil dari server berjalan tidak hilang (balapan sinkron)', async () => {
+  const { S, C } = muatModul();
+  let hidup = { '2026-12-10|A1': rec() };
+  // sinkron tanpa baris belum terkirim (dipicu saat halaman dibuka): ambil lambat, pengguna mengetuk SKU baru di tengahnya
+  hidup['2026-12-10|A1'].terkirim = true;
+  const r = await S.sinkron({ state: Object.assign({}, hidup), sekarang: () => hidup, kirim: async () => {},
+    ambil: async () => { hidup = C.ubah(hidup, '2026-12-10', 'A1', 'sku', 'FOKUS:P1', 't9'); return [{ tanggal: '2026-12-10', toko: 'A1', tugas: ['stok'], sku: [] }]; } });
+  assert.deepEqual(r.state['2026-12-10|A1'].sku, ['FOKUS:P1'], 'centang baru bertahan walau server belum tahu');
+  assert.equal(r.state['2026-12-10|A1'].terkirim, false, 'masih menunggu dikirim');
+});
+
+test('baris yang sudah diterima server ditandai terkirim, baris yang berubah sesudah dikirim tidak', async () => {
+  const { S, C } = muatModul();
+  let hidup = { '2026-12-10|A1': rec({ pada: 'p1' }), '2026-12-10|B2': rec({ toko: 'B2', pada: 'p1' }) };
+  const r = await S.sinkron({ state: Object.assign({}, hidup), sekarang: () => hidup, kirim: async () => {},
+    ambil: async () => { hidup = C.ubah(hidup, '2026-12-10', 'B2', 'tugas', 'harga', 'p2'); return []; } });
+  assert.equal(r.state['2026-12-10|A1'].terkirim, true);
+  assert.equal(r.state['2026-12-10|B2'].terkirim, false);
+  assert.deepEqual(r.state['2026-12-10|B2'].tugas.sort(), ['harga', 'stok']);
+});

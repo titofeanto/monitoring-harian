@@ -157,14 +157,18 @@ test('To-do kunjungan: tag flag, insentif Fokus, stok DT, intransit, ketuk nama 
   try {
     const h = await jalan(''), p = panel(h);
     assert.match(p, /data-bp="BP-HC-01"[^>]*>[\s\S]*?<div class="td-tg"><em class="td-fg">SKU Fokus<\/em><em class="td-fg">COTC<\/em><\/div>/, 'SKU di dua flag menampilkan kedua flag, Fokus dulu');
-    assert.match(p, /Insentif Rp 1\.000 per toko jika SKU ini terjual/, 'insentif SKU Fokus');
+    assert.match(p, /<p class="td-ins">Insentif SKU Fokus: Rp 1\.000 per toko jika terjual\. Nilai final hanya dari data sistem<\/p>/, 'keterangan insentif satu kali di atas');
+    assert.equal((p.match(/Insentif Rp/g) || []).length, 0, 'tidak ada teks insentif di tiap SKU');
     assert.match(p, /Deterjen Bubuk Dummy/, 'nama dari master produk (parent desc)');
-    assert.match(p, /<span class="td-ok">Stok DT ada · 2,8 karton<\/span> · tidak ada intransit/);
-    assert.match(p, /<span class="td-no">Stok DT kosong<\/span> · Intransit 8 karton, ETA terdekat 20 Nov/, 'intransit dijumlah, ETA paling awal');
-    assert.match(p, /<button type="button" class="td-nm" data-kode="BP-HC-01"[^>]*aria-expanded="false">/, 'nama SKU yang stoknya ada bisa diketuk');
+    assert.match(p, /<button type="button" class="td-lk td-ok" data-stok="BP-HC-01" aria-expanded="false">Stok DT ada · 2,8 karton<\/button> · <span>tidak ada intransit<\/span>/);
+    assert.match(p, /<span class="td-no">Stok DT kosong<\/span> · <button type="button" class="td-lk" data-itn="BP-HC-02" aria-expanded="false">Intransit 8 karton, ETA terdekat 20 Nov<\/button>/, 'intransit dijumlah, ETA paling awal, bisa diketuk');
+    assert.match(p, /<code>SHP-DUMMY-1<\/code> ETA 20 Nov · 5 karton/, 'nomor shipment, ETA, jumlah');
+    assert.match(p, /<code>SHP-DUMMY-2<\/code> ETA 25 Nov · 3 karton/);
+    assert.doesNotMatch(p, /<button[^>]*class="td-nm"/, 'nama SKU bukan tombol');
     assert.match(p, /<code>700101<\/code> 2 karton/, 'kode SKU yang ready dengan jumlahnya');
     assert.doesNotMatch(p, /<code>700021<\/code>/, 'kode dengan stok 0 tidak tampil');
     assert.match(p, /Stok DT per 17 Nov/);
+    assert.match(p, /daftar hanya untuk channel|Belum ada daftar/, 'penjelasan flag yang tidak punya daftar');
     assert.match(p, /\d+\/\d+ \(\d+%\) belum dibeli/, 'penyebut dan persen di judul bagian');
     assert.match(p, /class="td-sum"[^>]*>\d+\/\d+ SKU \(\d+%\) belum dibeli bulan ini</);
     assert.match(p, /class="td-fl"/, 'filter flag');
@@ -175,9 +179,11 @@ test('To-do kunjungan: tag flag, insentif Fokus, stok DT, intransit, ketuk nama 
     assert.match(q, /<details class="td-sec"[^>]*hidden[^>]*><summary>SKU Fokus/, 'bagian flag lain disembunyikan');
     const f = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU/.exec(q);
     assert.ok(+f[2] <= +semua[2] && +f[2] > 0, 'penyebut menyusut mengikuti flag: ' + semua[2] + ' menjadi ' + f[2]);
-    const r = panel(await jalan('.td-shc|.td-nm[data-kode="BP-HC-01"]'));
-    assert.match(r, /class="td-nm" data-kode="BP-HC-01" aria-expanded="true"/, 'ketuk nama membuka daftar kode');
-    assert.match(r, /<div class="td-codes">/, 'daftar kode terbuka');
+    const r = panel(await jalan('.td-shc|[data-stok="BP-HC-01"]|[data-itn="BP-HC-02"]'));
+    assert.match(r, /data-stok="BP-HC-01" aria-expanded="true"/, 'ketuk stok DT membuka daftar kode');
+    assert.match(r, /<div class="td-codes td-kd">/, 'daftar kode terbuka');
+    assert.match(r, /data-itn="BP-HC-02" aria-expanded="true"/, 'ketuk intransit membuka shipment');
+    assert.match(r, /<div class="td-codes td-itl">/, 'daftar shipment terbuka');
     noScroll(h);
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });

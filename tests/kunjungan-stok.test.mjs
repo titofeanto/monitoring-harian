@@ -69,3 +69,24 @@ test('skuSemua: flag gabungan per basepack, jp dan rp terbawa', () => {
   const n = l.find(i => i.bp === 'P2'); assert.equal(n.sudah, true); assert.equal(n.jp.rp, 5000); assert.deepEqual(n.flags, ['NPD']);
   assert.equal(l.find(i => i.jenis === 'FOKUS' && i.bp === 'P1').rp, 1500);
 });
+
+test('insentif: Fokus per SKU, Jasper sekali per basepack walau dicentang di dua flag', () => {
+  const r = K.hitung({ toko, tx: [], kpi: kpiRows.concat([{ jenis: 'NPD', ch: 'LOCAL SPM EC BIG', bp: 'P1', nama: 'Sampo', sd: '' }]), trend: {}, tanggal: '2026-12-10', fokusRate: 1500,
+    jasper: () => ({ P1: { rp: 5000, moq: 3, jenis: 'NPD' } }) })[0];
+  const by = { T1: r };
+  const rec = sku => [{ tanggal: '2026-12-10', toko: 'T1', tugas: [], sku }];
+  assert.deepEqual(T.insentif(rec(['FOKUS:P1']), by), { total: 6500, fokus: 1500, jasper: 5000, sku: 1 });
+  assert.equal(T.insentif(rec(['FOKUS:P1', 'NPD:P1']), by).jasper, 5000, 'Jasper P1 hanya sekali');
+  assert.equal(T.insentif(rec(['COTC:P1']), by).total, 5000, 'COTC tanpa tarif Fokus, tetap kena Jasper bila ada di daftar');
+  assert.equal(T.insentif(rec(['FOKUS:P3']), by).total, 1500);
+  assert.equal(T.insentif(rec(['FOKUS:TIDAKADA']), by).total, 0);
+  assert.equal(T.insentif([], by).total, 0);
+});
+
+test('insentif: SKU yang sama di hari berbeda dihitung sekali, centang bulan lain tidak dihitung', () => {
+  const r = K.hitung({ toko, tx: [], kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 1500, jasper: null })[0];
+  const by = { T1: r };
+  const recs = [{ tanggal: '2026-12-08', toko: 'T1', tugas: [], sku: ['FOKUS:P1'] }, { tanggal: '2026-12-09', toko: 'T1', tugas: [], sku: ['FOKUS:P1', 'FOKUS:P3'] }, { tanggal: '2026-11-30', toko: 'T1', tugas: [], sku: ['FOKUS:P3'] }];
+  assert.equal(T.insentif(recs, by, '2026-12-10').total, 3000);
+  assert.equal(T.insentif(recs, by).total, 3000, 'tanpa tanggal data tetap sekali per toko dan SKU');
+});

@@ -33,6 +33,28 @@
     });
     return out;
   }
+  /**
+   * Perkiraan insentif dari centang bulan data. recs = baris state, tokoByKode = { kode: baris d.kunj }, tanggalData = tanggal extract terbaru
+   * (centang bulan lain tidak dihitung). Insentif per toko per SKU sekali sebulan: SKU yang dicentang di beberapa hari atau beberapa flag dihitung sekali.
+   * SKU Fokus: rp per toko. SKU Jasper (jp): rp per toko. Hanya perkiraan, hasil resmi dari data sistem. Balikan { total, fokus, jasper, sku }.
+   */
+  function insentif(recs, tokoByKode, tanggalData) {
+    const r = { total: 0, fokus: 0, jasper: 0, sku: 0 }, fok = {}, jp = {}, ada = {};
+    (recs || []).forEach(rec => {
+      if (tanggalData && String(rec.tanggal).slice(0, 7) !== String(tanggalData).slice(0, 7)) return;
+      const t = tokoByKode[rec.toko]; if (!t) return;
+      const semua = skuSemua(t);
+      (rec.sku || []).forEach(key => {
+        const i = semua.find(z => z.key === key); if (!i) return;
+        const k = rec.toko + '|' + i.bp;
+        if (i.jenis === 'FOKUS' && i.rp > 0 && !fok[k]) { fok[k] = 1; r.fokus += i.rp; ada[k] = 1; }
+        if (i.jp && i.jp.rp > 0 && !jp[k]) { jp[k] = 1; r.jasper += i.jp.rp; ada[k] = 1; }
+      });
+    });
+    r.sku = Object.keys(ada).length; r.total = r.fokus + r.jasper;
+    return r;
+  }
+
   /** Foto pajangan lengkap bila ada sebelum dan sesudah. meta = { 'tanggal|toko|tipe': {...} }. */
   const fotoLengkap = (meta, tanggal, toko) => !!(meta && meta[tanggal + '|' + toko + '|sebelum'] && meta[tanggal + '|' + toko + '|sesudah']);
 
@@ -85,5 +107,5 @@
     return r;
   }
 
-  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, fotoLengkap, statusSku, ubah, belumKirim, gabung, ringkas };
+  window.MHTodoCalc = { TUGAS, skuItems, skuSemua, insentif, fotoLengkap, statusSku, ubah, belumKirim, gabung, ringkas };
 })();

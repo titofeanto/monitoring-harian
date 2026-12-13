@@ -14,17 +14,27 @@
    */
   async function sinkron(o) {
     let state = Object.assign({}, o.state), terkirim = 0, gagal = 0;
+    const ack = {};   // { 'tanggal|toko': pada } yang sudah diterima server
     const pending = C().belumKirim(state);
     for (let i = 0; i < pending.length; i += BATCH) {
       const grup = pending.slice(i, i + BATCH);
       try {
         await o.kirim(grup.map(b => ({ tanggal: b.tanggal, toko: b.toko, tugas: b.tugas.slice(), sku: b.sku.slice() })));
+        grup.forEach(b => { ack[b.tanggal + '|' + b.toko] = b.pada; });
         const kini = o.sekarang ? Object.assign({}, o.sekarang()) : state;
         state = Object.assign({}, kini);
         grup.forEach(b => { const k = b.tanggal + '|' + b.toko, x = state[k]; if (x && x.pada === b.pada) { state[k] = Object.assign({}, x, { terkirim: true }); terkirim++; } });
       } catch (e) { gagal += grup.length; }
     }
-    try { state = C().gabung(state, await o.ambil()); } catch (e) { /* tanpa sinyal: pakai salinan HP */ }
+    let rows = null;
+    try { rows = await o.ambil(); } catch (e) { /* tanpa sinyal: pakai salinan HP */ }
+    // Ambil dari server memakan waktu: centang yang diketuk selama itu ada di state terkini, bukan di salinan awal. Ambil state terkini
+    // dan tandai terkirim hanya baris yang tidak berubah sejak dikirim, lalu gabung dengan server (baris belum terkirim di HP menang).
+    if (o.sekarang) {
+      state = Object.assign({}, o.sekarang());
+      Object.keys(ack).forEach(k => { const x = state[k]; if (x && x.pada === ack[k] && !x.terkirim) state[k] = Object.assign({}, x, { terkirim: true }); });
+    }
+    if (rows) state = C().gabung(state, rows);
     return { state, terkirim, gagal };
   }
 

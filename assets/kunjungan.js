@@ -25,7 +25,7 @@
   let CTX = null;
 
   /* To-do kunjungan (hanya akun salesman, hanya pada filter Rute hari ini). Centang = rekap sementara; hasil resmi dari data sistem. */
-  const TD = { state: {}, fo: { meta: {}, q: [] }, key: '', timer: 0, kirim: '', fotoBusy: false, buka: new Set(), kode: new Set(), fotoErr: null, f: { q: '', bu: '', sudah: false, flag: '' } };
+  const TD = { state: {}, fo: { meta: {}, q: [] }, key: '', timer: 0, kirim: '', fotoBusy: false, buka: new Set(), kode: new Set(), it: new Set(), fotoErr: null, f: { q: '', bu: '', sudah: false, flag: '' } };
   const who = () => { try { return JSON.parse(localStorage.getItem('mh_who') || 'null'); } catch (e) { return null; } };
   const todoAktif = () => !!(CTX && CTX.todo && CTX.todo.kode && window.MHTodoCalc && window.MHTodoStore && (who() || {}).peran === 'sales');
   /* Tanggal kunjungan = hari ini menurut WIT. ?tgl=YYYY-MM-DD mengunci tanggal untuk uji. */
@@ -121,18 +121,21 @@
     const buList = Array.from(new Set(semua.map(i => i.bu).filter(Boolean))).sort(), flagAda = SKU_JENIS.filter(([j]) => semua.some(i => i.jenis === j));
     const STK = CTX.model.kunjStok, STT = CTX.model.kunjStokTanggal, nf = M.idn.format, nf1 = M.idn1.format, rp = v => 'Rp ' + nf(v);
     const skuInfo = i => {
-      const s0 = STK && STK[i.bp], ctn = s0 ? s0.skus.reduce((a, z) => a + z.ctn, 0) : 0, buka = TD.kode.has(i.bp), ln = [];
-      if (i.rp > 0) ln.push(`<div class="td-ins">Insentif ${esc(rp(i.rp))} per toko jika SKU ini terjual</div>`);
-      if (i.jp) ln.push(`<div class="td-ins">Insentif Jasper ${esc(rp(i.jp.rp))} per toko jika beli minimal ${esc(nf(i.jp.moq))} pcs dalam satu kali order</div>`);
+      const s0 = STK && STK[i.bp], ctn = s0 ? s0.skus.reduce((a, z) => a + z.ctn, 0) : 0, bk = TD.kode.has(i.bp), bi = TD.it.has(i.bp), ln = [];
       if (s0) {
-        const stok = s0.ada ? `<span class="td-ok">Stok DT ada · ${esc(nf1(ctn))} karton</span>` : '<span class="td-no">Stok DT kosong</span>';
-        const it = s0.itCtn > 0 ? `Intransit ${esc(nf1(s0.itCtn))} karton, ETA terdekat ${esc(s0.itEta ? tgl(s0.itEta) : 'belum ada')}` : 'tidak ada intransit';
+        const stok = s0.ada ? `<button type="button" class="td-lk td-ok" data-stok="${esc(i.bp)}" aria-expanded="${bk}">Stok DT ada · ${esc(nf1(ctn))} karton</button>` : '<span class="td-no">Stok DT kosong</span>';
+        const it = s0.itCtn > 0 ? `<button type="button" class="td-lk" data-itn="${esc(i.bp)}" aria-expanded="${bi}">Intransit ${esc(nf1(s0.itCtn))} karton, ETA terdekat ${esc(s0.itEta ? tgl(s0.itEta) : 'belum ada')}</button>` : '<span>tidak ada intransit</span>';
         ln.push(`<div class="td-st">${stok} · ${it}</div>`);
-        if (s0.ada) ln.push(`<div class="td-codes"${buka ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code> ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
+        if (s0.ada) ln.push(`<div class="td-codes td-kd"${bk ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code> ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
+        if (s0.itCtn > 0) ln.push(`<div class="td-codes td-itl"${bi ? '' : ' hidden'}><small>Shipment intransit (nomor, ETA, jumlah)</small>${s0.itShip.map(z => `<span><code>${esc(z.no)}</code> ETA ${esc(z.eta ? tgl(z.eta) : 'belum ada')} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
       }
       return ln.join('');
     };
-    const nm = i => { const s0 = STK && STK[i.bp]; return s0 && s0.ada ? `<button type="button" class="td-nm" data-kode="${esc(i.bp)}" aria-expanded="${TD.kode.has(i.bp)}">${esc(i.nama)}</button>` : `<span class="td-nm">${esc(i.nama)}</span>`; };
+    // Keterangan insentif satu kali di atas daftar, bukan di tiap SKU
+    const jpAll = semua.filter(i => i.jp), fokRp = (semua.find(i => i.rp > 0) || {}).rp || 0, jpRp = jpAll.map(i => i.jp.rp), jpMoq = jpAll.map(i => i.jp.moq);
+    const rentang = (l, f) => { const a = Math.min(...l), b = Math.max(...l); return a === b ? f(a) : f(a) + ' sampai ' + f(b); };
+    const insInfo = [fokRp ? `SKU Fokus: ${rp(fokRp)} per toko jika terjual` : '', jpAll.length ? `SKU JASPER: ${rentang(jpRp, rp)} per toko jika beli minimal ${rentang(jpMoq, v => nf(v) + ' pcs')} sekali order` : ''].filter(Boolean);
+    const nm = i => `<span class="td-nm">${esc(i.nama)}</span>`;
     const barisSku = (i, on, b, sd) => `<div class="td-row td-sku" data-nama="${esc(i.nama.toLowerCase())}" data-bu="${esc(i.bu)}" data-bp="${esc(i.bp)}" data-j="${esc(i.jenis)}" data-sudah="${i.sudah ? 1 : 0}" data-on="${on ? 1 : 0}"><div class="td-sr">` +
       `<button type="button" class="td-i td-ck" data-td="sku~${esc(i.key)}" data-toko="${esc(x.kode)}" aria-pressed="${on}" aria-label="Centang ${esc(i.nama)}"><span class="td-c" aria-hidden="true"></span></button>` +
       `<div class="td-t"><div class="td-n">${nm(i)}${b ? ` <em class="td-b ${b[0]}">${b[1]}</em>` : sd}</div>` +
@@ -142,7 +145,7 @@
         (flagAda.length > 1 ? `<div class="td-fl" role="group" aria-label="Filter flag"><button type="button" data-flag="" aria-pressed="${!TD.f.flag}">Semua flag</button>${flagAda.map(([j, l]) => `<button type="button" data-flag="${j}" aria-pressed="${TD.f.flag === j}">${esc(l)}</button>`).join('')}</div>` : '') +
         (buList.length > 1 ? `<div class="td-bu" role="group" aria-label="Filter kategori"><button type="button" data-bu="" aria-pressed="${!TD.f.bu}">Semua</button>${buList.map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${TD.f.bu === b}">${esc(judul(b))}</button>`).join('')}</div>` : '') +
         `<label class="td-sh"><input type="checkbox" class="td-shc"${TD.f.sudah ? ' checked' : ''}><span>Tampilkan yang sudah dibeli bulan ini</span></label>` +
-        `<p class="td-sum" aria-live="polite"></p>` + (STK ? `<p class="td-s">Stok DT per ${esc(tgl(STT))}. Ketuk nama SKU yang stoknya ada untuk melihat kode SKU.</p>` : `<p class="td-s">Stok DT belum diupload, jadi stok dan intransit tidak tampil.</p>`) + '</div>';
+        (insInfo.length ? `<p class="td-ins">Insentif ${esc(insInfo.join('. '))}. Nilai final hanya dari data sistem</p>` : '') + `<p class="td-sum" aria-live="polite"></p>` + (STK ? `<p class="td-s">Stok DT per ${esc(tgl(STT))}. Ketuk stok DT untuk melihat kode SKU yang ready, ketuk intransit untuk nomor shipment dan ETA.</p>` : `<p class="td-s">Stok DT belum diupload, jadi stok dan intransit tidak tampil.</p>`) + '</div>';
     }
     SKU_JENIS.forEach(([j, lbl]) => {
       const l = semua.filter(i => i.jenis === j); if (!l.length) return;
@@ -151,6 +154,13 @@
         l.map(i => { const on = rec.sku.indexOf(i.key) >= 0, b = on && BADGE[st[i.key]], sd = i.sudah ? ' <em class="td-b done">sudah dibeli</em>' : '';
           return barisSku(i, on, b, sd); }).join('') + '</details>';
     });
+    // Flag yang tidak punya daftar untuk toko ini: jelaskan sebabnya (belum diupload, atau channel di SKU_KPI tidak cocok dengan tipe toko)
+    const adaJ = CTX.model.kunjJenis || {}, tipe = x.sub || x.ch || 'tidak diketahui', tanpa = SKU_JENIS.filter(([j]) => !semua.some(i => i.jenis === j));
+    const belum = tanpa.filter(([j]) => !(adaJ[j] || []).length).map(z => z[1]), beda = tanpa.filter(([j]) => (adaJ[j] || []).length);
+    if (belum.length || beda.length) {
+      h += `<p class="td-s td-miss">` + [belum.length ? `Belum ada daftar ${belum.join(', ')} di SKU_KPI` : '',
+        ...beda.map(([j, l]) => `${l}: daftar hanya untuk channel ${adaJ[j].slice(0, 4).join(', ')}, toko ini ${tipe}`)].filter(Boolean).map(esc).join('<br>') + '</p>';
+    }
     const sku = semua.length ? ` · ${rec.sku.length} SKU dicentang` : '';
     return `<details class="box td" data-tk="${esc(x.kode)}"${TD.buka.has(x.kode) ? ' open' : ''}><summary>To-do kunjungan <span class="td-p">${rec.tugas.length}/${C.TUGAS.length} tugas${sku}</span></summary>${h}</details>`;
   }
@@ -159,11 +169,12 @@
     if (!todoAktif()) { box.hidden = true; return; }
     const C = window.MHTodoCalc, M = CTX.M, esc = M.esc, nf = M.idn.format, byKode = {};
     rows(CTX.d).forEach(x => { byKode[x.kode] = x; });
-    const recs = Object.values(TD.state), r = C.ringkas(recs, byKode, CTX.model.kunjTanggal), sy = { ok: 'Terkirim ke server', jalan: 'Mengirim ke server...', gagal: 'Tersimpan di HP, belum terkirim' }[TD.kirim] || 'Tersimpan di HP';
+    const recs = Object.values(TD.state), r = C.ringkas(recs, byKode, CTX.model.kunjTanggal), ins = C.insentif(recs, byKode, CTX.model.kunjTanggal), sy = { ok: 'Terkirim ke server', jalan: 'Mengirim ke server...', gagal: 'Tersimpan di HP, belum terkirim' }[TD.kirim] || 'Tersimpan di HP';
     box.hidden = false;
-    box.innerHTML = `<h2>Centang Anda dan data sistem</h2>` + (!r.tugas && !r.sku ? `<p class="hint">Centang pekerjaan di tiap toko saat kunjungan. Hasil resmi tetap dari data sistem, jadi centang SKU akan dicocokkan dengan data berikutnya.</p>` :
-      `<div class="kpis"><div class="kpi"><div class="l">Tugas dicentang</div><div class="v">${nf(r.tugas)}</div></div><div class="kpi"><div class="l">SKU dicentang</div><div class="v">${nf(r.sku - r.lewat)}</div><div class="s">${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</div></div></div>` +
-      (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '')) +
+    box.innerHTML = `<h2>Centang Anda dan data sistem</h2>` + (!r.tugas && !r.sku ? `<p class="hint">Centang pekerjaan di tiap toko saat kunjungan. Hasil resmi tetap dari data sistem, jadi centang SKU akan dicocokkan dengan data berikutnya.</p>` : '') +
+      `<div class="kpis"><div class="kpi"><div class="l">Tugas dicentang</div><div class="v">${nf(r.tugas)}</div></div><div class="kpi"><div class="l">SKU dicentang</div><div class="v">${nf(r.sku - r.lewat)}</div><div class="s">${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</div></div>` +
+      `<div class="kpi"><div class="l">Perkiraan insentif dari centang</div><div class="v">Rp ${nf(ins.total)}</div><div class="s">Fokus Rp ${nf(ins.fokus)} · Jasper Rp ${nf(ins.jasper)}. Nilai final hanya dari data sistem</div></div></div>` +
+      (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '') +
       `<p class="td-s">${esc(sy)} · data sistem s.d. ${esc(tgl(CTX.model.kunjTanggal))}</p>`;
   }
   function tdToggle(b) {
@@ -267,7 +278,11 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.bu !== undefined && b.closest('.td-bu')) { TD.f.bu = b.dataset.bu; tdKontrol(); tdTerapkan(); return; }
     if (b.dataset.flag !== undefined && b.closest('.td-fl')) { TD.f.flag = b.dataset.flag; tdKontrol(); tdTerapkan(); return; }
-    if (b.classList.contains('td-nm')) { const k = b.dataset.kode, box = b.closest('.td-t').querySelector('.td-codes'); if (!box) return; if (TD.kode.has(k)) TD.kode.delete(k); else TD.kode.add(k); box.hidden = !TD.kode.has(k); b.setAttribute('aria-expanded', String(TD.kode.has(k))); return; }
+    if (b.dataset.stok !== undefined || b.dataset.itn !== undefined) {
+      const stok = b.dataset.stok !== undefined, k = stok ? b.dataset.stok : b.dataset.itn, set = stok ? TD.kode : TD.it, box = b.closest('.td-t').querySelector(stok ? '.td-kd' : '.td-itl');
+      if (!box) return; if (set.has(k)) set.delete(k); else set.add(k);
+      box.hidden = !set.has(k); b.setAttribute('aria-expanded', String(set.has(k))); return;
+    }
     if (b.dataset.td) { tdToggle(b); return; }
     if (b.dataset.kf) { ST.f = b.dataset.kf; ST.limit = 60; fill(); }
     else if (b.id === 'kjClr' || b.dataset.kreset) { ST.q = ''; ST.f = b.dataset.kreset ? awal(rows(CTX.d)) : ST.f; const i = CTX.el.querySelector('#kjQ'); i.value = ''; fill(); i.focus(); }
