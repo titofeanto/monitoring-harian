@@ -55,3 +55,25 @@ test('kode kehadiran 022 cocok dengan DSR 22; kode lain tidak ikut', () => {
   assert.deepEqual(ctx.window.MHJasper.hadirOf(data, 'D1', { kode: '22', nama: 'AUSTIN DANDURU' }, '2026-11'), { ok: 1, tot: 3, pct: 1 / 3 });
   assert.equal(ctx.window.MHJasper.hadirOf(data, 'D1', { kode: '2', nama: 'LAIN' }, '2026-11'), null);
 });
+
+test('akun salesman: rincian Great Sales tidak mengarah ke halaman yang ditolak server, diganti Kunjungan Toko; Perfect Store tanpa tautan', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = panel(await dom('/index.html?fx=dummy-kunj-sales#jas', 390));
+    assert.doesNotMatch(h, /href="great-sales\.html/, 'tidak ada tautan ke Great Sales');
+    assert.match(h, /<button type="button" class="js-l" data-ke="kunj">Lihat per toko di Kunjungan Toko<\/button>/);
+    assert.equal((h.match(/data-ke="kunj"/g) || []).length, 3, 'Banded, Weekly FOP, Assortment');
+    assert.doesNotMatch(h, /Buka Perfect Store/); assert.match(h, /href="kehadiran\.html"/, 'Kehadiran tetap terbuka untuk salesman');
+    const dt = panel(await dom(U + '#jas')); assert.match(dt, /href="great-sales\.html#banded"/, 'akun DT tetap memakai Great Sales');
+  } finally { srv.close(); }
+});
+
+test('bar KPI: warna menurut timegone dan garis TF di tiap bar Jasper Saya', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = panel(await dom(U + '#jas'));
+    const bars = [...h.matchAll(/<div class="tg-bar js-bar" data-tf="1" data-tone="(ok|mid|bad|)"[^>]*><i[^>]*><\/i><u class="tf-m"/g)];
+    assert.ok(bars.length >= 4, 'bar KPI bertanda TF: ' + bars.length);
+    assert.match(h, /class="js-p t-(ok|mid|bad)"/, 'persen berwarna menurut aturan yang sama');
+  } finally { srv.close(); }
+});

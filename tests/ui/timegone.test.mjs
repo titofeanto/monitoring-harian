@@ -16,6 +16,6 @@ test('Semua DT: bar capaian SS punya garis timegone', { skip }, async () => {
   try {
     const h = await dom('/index.html?fx=dummy-mh&multi=1');
     assert.match(h, /Garis = timegone \d+(,\d)? ?%/);
-    assert.match(h, /<u style="left:\d+%">/);
+    assert.match(h, /<u class="tf-m" style="left:[\d.]+%"/);
   } finally { srv.close(); }
 });

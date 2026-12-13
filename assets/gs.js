@@ -254,7 +254,7 @@
     const delta = prevRank == null || rank == null ? 'belum ada pembanding' : rank < prevRank ? `<span class="delta-up">naik ${prevRank - rank} dari ${prevRank}</span>` : rank > prevRank ? `<span class="delta-down">turun ${rank - prevRank} dari ${prevRank}</span>` : 'tetap';
     const pctScore = scoreShown == null ? 0 : Math.max(0, Math.min(100, scoreShown));
     $('heroCard').innerHTML = `<p class="st-big"><b>${scoreShown == null ? '-' : scoreShown.toFixed(2).replace('.', ',')}</b><span>skor Great Sales dari 100<small>Rank nasional ${rank == null ? '-' : rank}, ${delta}. Poin dikejar ${gain.toFixed(1).replace('.', ',')}.</small></span></p>` +
-      `<div class="tg-bar" aria-hidden="true"><i style="width:${pctScore.toFixed(0)}%"></i></div>` +
+      U.tgBar(pctScore / 100) +
       `<p class="tg-l">Skor dan rank update mingguan${live.recalculated ? (live.summary.mon ? '; PS, Assortment, FOP, Banded, %DR dihitung ulang' : '; PS dan Assortment dihitung ulang') : ''}</p>`;
     $('tKpi').className = 'kpi-list';
     $('tKpi').innerHTML = kp.map(kpiRowOf).join('');
@@ -465,7 +465,7 @@
       `<details class="how"><summary>Cara baca</summary><p class="hint">Data ${esc(tgl(sm.tanggal))}, update mingguan. Status Full atau Lite mengikuti hasil HO di file.</p></details>` +
       topRing(k, 'top-ps', 'Perfect Stores', '') +
       `<div class="soft-card"><div class="bar-item"><div class="bi-h"><b>Perfect Store <span class="bi-p">(${sm.perfect}/${sm.target})</span></b><span class="bi-s">${need ? 'Sisa ' + need + ' Toko' : 'Target tercapai'}</span></div>` +
-      `<div class="bar-thin" data-tone="${v >= 1 ? 'ok' : 'bad'}" aria-hidden="true"><i style="width:${Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100).toFixed(0)}%"></i><i class="alt" style="width:${Math.max(0, Math.min(100 - Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100), (sm.target ? sm.lite / sm.target : 0) * 100)).toFixed(0)}%"></i></div>` +
+      `<div class="bar-thin" data-tf="1" data-tone="${U.toneTF(v, U.tf())}" aria-hidden="true"><i style="width:${Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100).toFixed(0)}%"></i><i class="alt" style="width:${Math.max(0, Math.min(100 - Math.min(100, (sm.target ? sm.full / sm.target : 0) * 100), (sm.target ? sm.lite / sm.target : 0) * 100)).toFixed(0)}%"></i>${U.tfMark(U.tf())}</div>` +
       `<div class="bi-lg"><span>Full ${sm.full}</span><span class="alt">Lite ${sm.lite}</span></div></div></div>` +
       `<p class="hint" style="margin-top:10px">Belum perfect paling sering kurang: ${esc(missTxt || '-')}.</p></div>` + avaCard(st) +
       (dtRows ? `<div class="card">${ciTitle('store', 'Per DT')}<div class="rk-list">${dtRows}</div></div>` : '') +

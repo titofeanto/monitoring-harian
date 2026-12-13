@@ -2479,3 +2479,14 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .lg-caps{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .lg-caps[hidden]{display:none}
 .lg-caps svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Aturan warna semua bar menurut timegone (assets/util.js: toneTF, tfMark). Hijau >= TF, kuning >= 90% TF, merah selain itu; garis TF di tiap bar.
+   [data-tf] dipasang di tiap bar sehingga menimpa warna lama per halaman. */
+:is(.tg-bar,.bar-thin,.kr-bar)[data-tf]{position:relative;overflow:visible!important}
+:is(.tg-bar,.bar-thin,.kr-bar)[data-tf]>i{background:var(--ink-3)!important}
+:is(.tg-bar,.bar-thin,.kr-bar)[data-tf][data-tone="ok"]>i{background:var(--ok)!important}
+:is(.tg-bar,.bar-thin,.kr-bar)[data-tf][data-tone="mid"]>i{background:var(--amber,#F5A623)!important}
+:is(.tg-bar,.bar-thin,.kr-bar)[data-tf][data-tone="bad"]>i{background:var(--minus)!important}
+.kr-bar[data-tf]>i{display:block;height:100%}
+.tf-m{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ink);pointer-events:none}
+.js-p.t-ok{color:var(--ok)}.js-p.t-mid{color:var(--amber-t,var(--warn-ink))}.js-p.t-bad{color:var(--minus)}
+.kpi-row[data-tone="ok"] .kr-pc{color:var(--ok)}.kpi-row[data-tone="mid"] .kr-pc{color:var(--amber-t,var(--warn-ink))}

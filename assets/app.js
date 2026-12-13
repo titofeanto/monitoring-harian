@@ -850,6 +850,7 @@ if (typeof module !== 'undefined') {
 
   function setModel(m) {
     MODEL = m;
+    if (m.hkTotal) window.MHUtil.tfSet(m.hkRun / m.hkTotal);   // TF bulan berjalan dari HK di CONFIG DT: dipakai semua bar dan diingat untuk halaman lain
     SIM = MODEL.dsrList.map(() => M.zeroSim());
     CUR = 0;
   }
@@ -1004,7 +1005,7 @@ if (typeof module !== 'undefined') {
   function ringTop(a, t, inc, n, tf, dtSaja) {
     const p = t ? a / t : NaN, w = Math.max(0, Math.min(1, isFinite(p) ? p : 0)) * 100;
     $('ringTop').innerHTML = '<p class="st-big"><b>' + (isFinite(p) ? Math.round(p * 100) + '%' : '–') + '</b><span>capaian SS' + (dtSaja ? ' DT' : '') + '<small>' + rp(a) + ' dari ' + rp(t) + (t > a ? ', kurang ' + rp(t - a) : '') + (dtSaja ? '. Total ' + n + ' DSR di DT ini.' : '. Insentif ' + n + ' DSR ' + M.rpFull(inc) + '.') + '</small></span></p>' +
-      '<div class="tg-bar" role="img" aria-label="Capaian SS ' + pct(p) + (isFinite(tf) ? ', timegone ' + pct(tf) : '') + '"><i style="width:' + w.toFixed(0) + '%"></i>' + (isFinite(tf) ? '<u style="left:' + (Math.min(1, tf) * 100).toFixed(0) + '%"></u>' : '') + '</div>' + (isFinite(tf) ? '<p class="tg-l">Garis = timegone ' + pct(tf) + '</p>' : '');
+      '<div class="tg-bar" data-tf="1" data-tone="' + window.MHUtil.toneTF(p, isFinite(tf) ? tf : window.MHUtil.tf()) + '" role="img" aria-label="Capaian SS ' + pct(p) + (isFinite(tf) ? ', timegone ' + pct(tf) : '') + '"><i style="width:' + w.toFixed(0) + '%"></i>' + window.MHUtil.tfMark(isFinite(tf) ? tf : window.MHUtil.tf()) + '</div>' + (isFinite(tf) ? '<p class="tg-l">Garis = timegone ' + pct(tf) + '</p>' : '');
   }
   function renderHeaderAll() {
     $('dtName').textContent = 'Semua DT';

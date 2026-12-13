@@ -85,7 +85,30 @@
     return `<svg class="ring" data-tone="${tone || ''}" viewBox="0 0 100 100" role="img" aria-label="${esc(name)}: ${n}%"><circle class="rg-t" cx="50" cy="50" r="${RING_R}"/>` +
       `<circle class="rg-f" cx="50" cy="50" r="${RING_R}" stroke-dasharray="${dash.toFixed(1)} ${RING_C.toFixed(1)}" transform="rotate(-90 50 50)"/><text class="rg-x" x="50" y="50" dy=".35em" text-anchor="middle">${n}%</text></svg>`;
   };
-  const barThin = (p, tone) => `<div class="bar-thin" data-tone="${tone || ''}" aria-hidden="true"><i style="width:${(isFinite(p) ? Math.max(0, Math.min(1, p)) * 100 : 0).toFixed(0)}%"></i></div>`;
+  /* ---- Aturan warna semua bar (keputusan pemilik 2026-12-14): bandingkan capaian dengan timegone (TF = hari kerja berjalan / hari kerja bulan ini).
+     Capaian >= TF hijau, kurang dari TF tetapi masih dalam 10% dari TF (>= 90% TF) kuning, sisanya merah. Setiap bar punya garis TF.
+     TF diisi halaman Monitoring Harian dari HK berjalan dan total di CONFIG DT (tfSet), diingat di perangkat untuk halaman lain; tanpa itu dipakai hari kerja
+     Senin sampai Sabtu di kalender (tanpa hari libur). ---- */
+  const TF_KEY = 'mh_tf', TF = { v: NaN };
+  const ymNow = () => { const d = new Date(Date.now() + 9 * 36e5); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+  const tfKalender = () => {
+    const d = new Date(Date.now() + 9 * 36e5), y = d.getUTCFullYear(), m = d.getUTCMonth(), last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    let tot = 0, run = 0; for (let i = 1; i <= last; i++) { if (new Date(Date.UTC(y, m, i)).getUTCDay() === 0) continue; tot++; if (i <= d.getUTCDate()) run++; }
+    return tot ? run / tot : NaN;
+  };
+  const tfSet = v => { if (!(isFinite(v) && v > 0)) return; TF.v = Math.min(1, v); try { localStorage.setItem(TF_KEY, JSON.stringify({ m: ymNow(), v: TF.v })); } catch (e) { /* mode privat */ } };
+  const tf = () => {
+    if (isFinite(TF.v)) return TF.v;
+    try { const o = JSON.parse(localStorage.getItem(TF_KEY) || 'null'); if (o && o.m === ymNow() && isFinite(o.v) && o.v > 0) return Math.min(1, o.v); } catch (e) { /* salinan rusak */ }
+    return tfKalender();
+  };
+  /** 'ok' (hijau) bila p >= tf, 'mid' (kuning) bila p >= 0,9 x tf, selain itu 'bad' (merah); '' bila p bukan angka. tf kosong = 100%. */
+  const toneTF = (p, t) => { if (typeof p !== 'number' || !isFinite(p)) return ''; const x = isFinite(t) && t > 0 ? Math.min(1, t) : 1; return p >= x ? 'ok' : p >= 0.9 * x ? 'mid' : 'bad'; };
+  /** Garis TF untuk di dalam bar (bar harus position:relative). */
+  const tfMark = t => isFinite(t) && t > 0 ? `<u class="tf-m" style="left:${(Math.min(1, t) * 100).toFixed(1)}%" aria-hidden="true"></u>` : '';
+  /** Bar penuh dengan warna menurut TF dan garis TF. cls = kelas tambahan (mis. js-bar). t = TF (bawaan tf()). */
+  const tgBar = (p, cls, t) => { const x = t === undefined ? tf() : t, v = isFinite(p) ? Math.max(0, Math.min(1, p)) : 0; return `<div class="tg-bar${cls ? ' ' + cls : ''}" data-tf="1" data-tone="${toneTF(p, x)}" aria-hidden="true"><i style="width:${(v * 100).toFixed(1)}%"></i>${tfMark(x)}</div>`; };
+  const barThin = (p, tone, t) => { const x = t === undefined ? tf() : t; return `<div class="bar-thin" data-tf="1" data-tone="${toneTF(p, x)}" aria-hidden="true"><i style="width:${(isFinite(p) ? Math.max(0, Math.min(1, p)) * 100 : 0).toFixed(0)}%"></i>${tfMark(x)}</div>`; };
   /** Item rincian: nama + (persen) | Sisa Target; bar tipis; angka capaian | angka target. */
   const barItem = o => `<div class="bar-item"><div class="bi-h"><b>${esc(o.name)}${isFinite(o.p) ? ` <span class="bi-p">(${pctInt(o.p)}%)</span>` : ''}</b>${o.sisa ? `<span class="bi-s">Sisa Target: ${esc(o.sisa)}</span>` : ''}</div>` +
     (isFinite(o.p) ? barThin(o.p, o.tone) : '') + `<div class="bi-f"><span>${esc(o.left)}</span><span>${esc(o.right)}</span></div></div>`;
@@ -93,8 +116,9 @@
   const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   /** o: {id, name, icon (html ikon status), p (pecahan, NaN = tanpa target: tanpa cincin dan panah), tone, big, target, sisa, detail (html)} */
   const kpiRow = o => {
-    const has = typeof o.p === 'number' && isFinite(o.p), exp = !!(o.detail && has && OPEN[o.id]), det = o.detail && has;
-    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}${has ? `<b class="kr-pc" aria-hidden="true">${pctInt(o.p)}%</b><span class="kr-bar" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, o.p)) * 100).toFixed(0)}%"></i></span>` : ''}` +
+    const has = typeof o.p === 'number' && isFinite(o.p), exp = !!(o.detail && has && OPEN[o.id]), det = o.detail && has, tt = has ? toneTF(o.p, tf()) : '';
+    o = Object.assign({}, o, { tone: tt || o.tone });   // warna cincin dan bar mengikuti aturan TF
+    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}${has ? `<b class="kr-pc" aria-hidden="true">${pctInt(o.p)}%</b><span class="kr-bar" data-tf="1" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, o.p)) * 100).toFixed(0)}%"></i>${tfMark(tf())}</span>` : ''}` +
       `<div class="kr-body"><div class="kpi-name">${o.icon || ''}<span>${o.name}</span></div><div class="kpi-big">${o.big}</div>` +
       `<div class="kpi-meta">${o.target ? `<span>Target ${o.target}</span>` : ''}${o.sisa ? `<span>Sisa Target ${o.sisa}</span>` : ''}${o.meta || ''}</div></div>` +
       (det ? `<button type="button" class="kpi-toggle" data-kt="${esc(o.id)}" aria-expanded="${exp}" aria-controls="kd-${esc(o.id)}" aria-label="Rincian ${esc(String(o.name).replace(/<[^>]*>/g, ''))}">${CHEV}</button>` : '') + '</div>' +
@@ -183,5 +207,5 @@
   };
   window.MHToko = MHToko;
 
-  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow };
+  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, toneTF, tfMark, tgBar };
 })();
