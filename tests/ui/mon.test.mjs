@@ -47,3 +47,15 @@ test('satu DT: Ringkasan, Simulator, Peluang tanpa galat; rincian lipat', { skip
     for (const t of ['ring', 'sim', 'fruit']) { const h = await dom(8866, '/index.html?fx=dummy-mh#' + t); assert.ok(!hid(h, 'p-' + t), t); assert.ok(!/id="__errs"/.test(h)); if (t === 'ring') { assert.match(h, /capaian SS/); assert.match(h, /<details class="card lipat" data-lk="Omset Harian" open/); } }
   } finally { srv.close(); }
 });
+
+test('Isu data: tombol kecil di baris keterangan header, bukan di tengah halaman, dan popup tetap membuka detail', { skip }, async () => {
+  const srv = await startServer(8866, 'light');
+  try {
+    const h = await dom(8866, '/index.html?fx=dummy-mh' + click('#ringIssuesBtn'));
+    assert.ok(/<div class="top-s">[\s\S]*?<button[^>]*id="ringIssuesBtn"/.test(h), 'tombol ada di .top-s header');
+    assert.ok(!hid(h, 'ringIssuesBtn'), 'tampil bila ada isu'); assert.match(tagOf(h, 'ringIssuesBtn'), /class="top-isu"/);
+    assert.doesNotMatch(/<section class="tab" id="p-ring"[\s\S]*?<\/section>/.exec(h)[0], /ringIssuesBtn/, 'tidak lagi di tengah halaman');
+    assert.match(h, /id="ringIssuesBtn"[^>]*>[\s\S]*?\d+ isu data<\/button>/); assert.match(tagOf(h, 'ringIssuesBtn'), /aria-label="\d+ isu data, ketuk untuk lihat"/);
+    assert.ok(!hid(h, 'dataModal'), 'popup terbuka saat tombol diketuk'); assert.match(h, /Perlu dicek:|Catatan:/);
+  } finally { srv.close(); }
+});
