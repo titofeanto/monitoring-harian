@@ -25,6 +25,7 @@ const KENDALA_6P = [['stok_kosong', 'Stok DT kosong'], ['nego_pic', 'Perlu nego 
 const CH_6P = 'LMT SPM', BATAS_JAM = 24, TOKEN_HARI = 7, SIMPAN_HARI = 90, MAX_CATATAN = 200, MAX_CATATAN_P = 120, MAX_RINGKAS = 2000;
 const H6 = {
   KONFIG_6P: ['kategori', 'label', 'aktif', 'target_sos'],
+  PETA_6P: ['category', 'kategori6'],   // diisi pemilik: Category Key (GS_KAT_PRODUK) -> kunci kategori 6P
   PENILAIAN_6P: ['tanggal', 'dt_kode', 'toko_id', 'kategori', 'product', 'pack', 'price', 'facing_ul', 'facing_total', 'sos', 'placement', 'preposition', 'promo', 'skor', 'kendala', 'catatan', 'file_id', 'dinilai_oleh', 'pada', 'catatan_p', 'sku_product', 'sku_pack'],
   TUGAS_6P: ['token', 'dt_kode', 'toko_id', 'kategori', 'p_gagal', 'penerima_jenis', 'penerima_nama', 'dibuat_pada', 'batas', 'before_file_id', 'before_pada', 'after_file_id', 'after_pada', 'dibuat_oleh', 'arahan'],
   LAPORAN_6P: ['tanggal', 'dt_kode', 'dikirim_pada', 'oleh', 'ringkasan'],
@@ -109,6 +110,19 @@ function masuk6_(code, dtWanted) {
 const toko6_ = sc => tokoUntukDt_(stores_(), sc).filter(t => t.channel === CH_6P);
 
 // ---------- GET ----------
+/** Parent SKU -> kunci kategori 6P aktif, dari GS_KAT_PRODUK (sku, category) dan PETA_6P (category -> kategori6). Huruf besar kecil dan spasi tepi diabaikan.
+ *  Tidak di-cache: pembacaan dua tab kecil, dan isi PETA_6P berubah saat pemilik mengisinya. */
+function petaSku6_() {
+  const norm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+  const aktif = {}; kategori6_().forEach(k => { if (k.aktif) aktif[k.k] = true; });
+  const peta = {}; rows6_('PETA_6P').forEach(o => { if (aktif[o.kategori6]) peta[norm(o.category)] = o.kategori6; });
+  const sh = pusat_().getSheetByName('GS_KAT_PRODUK'), out = {};
+  if (!sh || !Object.keys(peta).length) return out;
+  const v = sh.getDataRange().getValues(), h = v[0] || [], iS = h.indexOf('sku'), iC = h.indexOf('category');
+  if (iS < 0 || iC < 0) return out;
+  v.slice(1).forEach(r => { const k = peta[norm(r[iC])], sku = String(r[iS] == null ? '' : r[iS]).trim(); if (k && sku) out[sku] = k; });
+  return out;
+}
 function respondP6_(me, sc, reg, tglWanted) {
   const now = nowWit_(), hariIni = now.slice(0, 10), tgl = /^\d{4}-\d{2}-\d{2}$/.test(tglWanted || '') ? tglWanted : hariIni;
   const kat = kategori6_(), boleh = boleh6_(me);
@@ -120,7 +134,7 @@ function respondP6_(me, sc, reg, tglWanted) {
   const out = { mode: 'p6', dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: sc.dts || null, tgl: tgl, hari_ini: hariIni, boleh_nilai: boleh,
     kategori: kat.filter(k => k.aktif).map(k => ({ k: k.k, label: k.label, target: k.target })), p6: P6.map(p => ({ k: p, label: P6_LABEL[p] })),
     kendala: KENDALA_6P.map(k => ({ k: k[0], label: k[1] })), toko: toko6_(sc).map(t => ({ id: t.id, nama: t.nama, area: t.area })),
-    penilaian: penilaian, tugas: tugas, laporan: lap ? { dikirim_pada: lap.dikirim_pada } : null };
+    penilaian: penilaian, peta: petaSku6_(), tugas: tugas, laporan: lap ? { dikirim_pada: lap.dikirim_pada } : null };
   if (me.peran === 'pusat') out.rekap = rekap6_(reg, now);
   bersihkanHarian6p_();
   return out;

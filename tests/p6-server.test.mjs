@@ -240,3 +240,17 @@ test('bukti SKU: total 0 atau tidak ada memakai nilai kiriman; kode ganda dihitu
   assert.equal(nilai(c, { sku_pack: { ada: ['A B'], total: 1 } }).error, 'bad_request', 'kode dengan spasi');
   assert.equal(nilai(c, { sku_pack: { ada: [], total: -1 } }).error, 'bad_request', 'total negatif');
 });
+
+test('peta SKU ke kategori 6P: parent SKU lewat category GS_KAT_PRODUK dan PETA_6P; tanpa baris peta atau kategori nonaktif tidak masuk', () => {
+  const c = setup();
+  c.tabs.GS_KAT_PRODUK = [['sku', 'category', 'brand', 'division'], ['700011', 'Cat A', 'b', 'd'], ['700012', ' CAT B ', 'b', 'd'], ['700013', 'Cat C', 'b', 'd'], ['700014', 'cat a', 'b', 'd']];
+  c.tabs.PETA_6P = [['category', 'kategori6'], ['cat a', 'sabun'], ['Cat B', 'teh'], ['Cat X', 'odol']];
+  const v = get(c, { view: 'p6', code: 'kT' });
+  assert.deepEqual(v.peta, { 700011: 'sabun', 700014: 'sabun' }, 'Cat B menuju kategori nonaktif, Cat C tanpa baris peta');
+});
+
+test('peta SKU: GS_KAT_PRODUK atau PETA_6P kosong menghasilkan peta kosong tanpa galat; PETA_6P dibuat otomatis', () => {
+  const c = setup();
+  assert.deepEqual(get(c, { view: 'p6', code: 'kT' }).peta, {});
+  assert.deepEqual(c.tabs.PETA_6P, [['category', 'kategori6']], 'tab dibuat dengan header');
+});
