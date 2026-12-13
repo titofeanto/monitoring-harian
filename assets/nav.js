@@ -129,7 +129,7 @@
     document.getElementById('logoutCancel').focus();
   });
   document.getElementById('logoutCancel').addEventListener('click', closeDlg);
-  document.getElementById('logoutBtn').addEventListener('click', () => { try { localStorage.removeItem(WHO_KEY); } catch (e) { /* mode privat */ } if (dlg.open) dlg.close(); });
+  document.getElementById('logoutBtn').addEventListener('click', () => { try { localStorage.removeItem(WHO_KEY); } catch (e) { /* mode privat */ } if (dlg.open) dlg.close(); setOpen(false, false); });   // laci ikut menutup supaya tidak menutupi layar login
   dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
   dlg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDlg(); } });
   dlg.addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });

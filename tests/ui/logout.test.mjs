@@ -53,3 +53,14 @@ test('tombol Keluar ada di dasar laci; dialog terbuka; Batal dan Esc tidak kelua
     assert.equal(hidden(out, 'loginScreen'), false, 'Keluar: layar login tampil');
   } finally { srv.close(); }
 });
+
+test('Keluar menutup laci menu, jadi layar login tidak tertutup laci', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(8791, 'light');
+  try {
+    const before = await dom(8791, 'index', 'mh-demo', '#menuBtn');
+    assert.match(/<nav[^>]*>/.exec(before)[0], /class="[^"]*\bopen\b/, 'laci terbuka setelah menuBtn');
+    const out = await dom(8791, 'index', 'mh-demo', '#menuBtn|#sideLogout|#logoutBtn');
+    assert.doesNotMatch(/<nav[^>]*>/.exec(out)[0], /class="[^"]*\bopen\b/, 'laci tertutup setelah Keluar');
+    assert.doesNotMatch(out, /<html[^>]*class="[^"]*nav-lock/, 'halaman tidak terkunci scroll');
+  } finally { srv.close(); }
+});
