@@ -1,9 +1,9 @@
 /* Brief Jasper untuk satu peran. Dibuka dari tombol Brief Jasper (menu samping atau pintasan) di halaman mana pun.
    Brief diunggah pemilik lewat tool upload (halaman PDF jadi gambar), disimpan di Sheet pusat, dan dikirim server hanya untuk peran akun yang masuk:
-   salesman membaca halaman SR LMT, akun DT (DSS dan OM) satu halaman brief bersama. Isinya memuat nilai insentif internal, jadi tidak ada salinan di repo dan tidak disimpan di perangkat.
+   salesman membaca halaman SR LMT, akun DT membaca halaman DSS dan OM (OM tidak punya akun sendiri). Isinya memuat nilai insentif internal, jadi tidak ada salinan di repo dan tidak disimpan di perangkat.
    Kode akses dibaca dari penyimpanan yang sama dengan halaman lain; tidak pernah ditulis ke layar atau log. */
 (function () {
-  const LS_CODE = 'mh_code', PERAN = { sr: 'Salesman', dt: 'DSS dan OM' };
+  const LS_CODE = 'mh_code', PERAN = { sr: 'Salesman', dss: 'DSS', om: 'OM' };
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const tgl = iso => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? +iso.slice(8, 10) + ' ' + BLN[+iso.slice(5, 7) - 1] : '';
   const ST = { peran: '', data: null, cache: {}, zoom: false, load: false, err: '' };

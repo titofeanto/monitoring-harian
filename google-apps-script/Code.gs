@@ -610,18 +610,18 @@ function muatTodo_(body) {
 }
 
 // ====================== BRIEF JASPER (baca) ======================
-// Brief diunggah lewat tool upload ke tab BRIEF_JASPER (Sheet pusat): halaman PDF jadi gambar JPEG dalam potongan teks per peran (sr, dt).
-// Setiap akun hanya menerima halaman peran miliknya: akun salesman = sr; akun DT (DSS dan OM, satu brief) = dt; pusat melihat keduanya. Isi brief memuat nilai insentif internal: hanya keluar lewat kode akses, tanpa cache.
+// Brief diunggah lewat tool upload ke tab BRIEF_JASPER (Sheet pusat): halaman PDF jadi gambar JPEG dalam potongan teks per peran (sr, dss, om).
+// Setiap akun hanya menerima halaman peran miliknya: akun salesman = sr; akun DT = dss dan om (OM tidak punya akun sendiri di JJ, jadi akun DT membaca keduanya); pusat melihat ketiganya. Isi brief memuat nilai insentif internal: hanya keluar lewat kode akses, tanpa cache.
 const BRIEF_TAB = 'BRIEF_JASPER';
-/** Pure. Peran brief yang boleh dibuka akun: salesman = sr; semua akun DT (DSS, OM, supervisor) = dt; pusat = keduanya. */
+/** Pure. Peran brief yang boleh dibuka akun: salesman = sr; semua akun DT = dss dan om (halaman terpisah, OM tidak punya akun sendiri); pusat = ketiganya. */
 function briefPeranOf_(me) {
   if (isSalesPeran_(me && me.peran)) return ['sr'];
-  if (me && me.peran === 'pusat') return ['sr', 'dt'];
-  return ['dt'];
+  if (me && me.peran === 'pusat') return ['sr', 'dss', 'om'];
+  return ['dss', 'om'];
 }
-/** Pure. rows = objek baris tab; hasil { label, diunggah, tersedia: { sr, dt }, halaman: [{ halaman, img }] } untuk satu peran (halaman urut, bagian disambung). */
+/** Pure. rows = objek baris tab; hasil { label, diunggah, tersedia: { sr, dss, om }, halaman: [{ halaman, img }] } untuk satu peran (halaman urut, bagian disambung). */
 function briefRakit_(rows, peran) {
-  const tersedia = { sr: {}, dt: {} }, mine = {}; let label = '', diunggah = '';
+  const tersedia = { sr: {}, dss: {}, om: {} }, mine = {}; let label = '', diunggah = '';
   rows.forEach(r => {
     const p = String(r.peran); if (!tersedia[p]) return;
     tersedia[p][String(r.urut)] = 1;
@@ -629,7 +629,7 @@ function briefRakit_(rows, peran) {
     if (p === peran) { const u = mine[String(r.urut)] = mine[String(r.urut)] || { halaman: String(r.halaman), bag: [] }; u.bag[+r.bagian] = String(r.data); }
   });
   const halaman = Object.keys(mine).map(Number).sort((a, b) => a - b).map(u => ({ halaman: mine[u].halaman, img: mine[u].bag.join('') })).filter(h => h.img.indexOf('data:image/jpeg;base64,') === 0);
-  return { label: label, diunggah: diunggah, tersedia: { sr: Object.keys(tersedia.sr).length, dt: Object.keys(tersedia.dt).length }, halaman: halaman };
+  return { label: label, diunggah: diunggah, tersedia: { sr: Object.keys(tersedia.sr).length, dss: Object.keys(tersedia.dss).length, om: Object.keys(tersedia.om).length }, halaman: halaman };
 }
 function muatBrief_(body) {
   const reg = readRegistry_(), code = String((body && body.code) || '').trim();

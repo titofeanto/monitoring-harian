@@ -346,7 +346,7 @@
   /* Brief Jasper: dialog (assets/brief.js) dimuat saat pertama dibuka, dari menu samping atau pintasan di halaman mana pun. */
   window.MHBriefOpen = () => {
     if (window.MHBrief) { window.MHBrief.buka(); return; }
-    const sc = document.createElement('script'); sc.src = 'assets/brief.js?v=202612141200'; sc.onload = () => window.MHBrief && window.MHBrief.buka(); document.head.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'assets/brief.js?v=202612141400'; sc.onload = () => window.MHBrief && window.MHBrief.buka(); document.head.appendChild(sc);
   };
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-brief]'); if (!b) return; e.preventDefault(); if (nav.classList.contains('open')) { const x = document.getElementById('navClose'); if (x) x.click(); } window.MHBriefOpen(); });
 })();

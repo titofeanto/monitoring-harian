@@ -28,10 +28,10 @@ test('Brief Jasper: tombol di menu membuka dialog, salesman hanya melihat halama
   assert.match(d, /alt="Halaman 19 Jasper Brief untuk Salesman"/);
 });
 
-test('Brief Jasper: akun yang boleh banyak peran melihat pilihan peran, pilih Salesman atau DSS dan OM', { skip }, async () => {
+test('Brief Jasper: akun yang boleh banyak peran melihat pilihan peran, pilih DSS atau OM, OM yang belum diupload diredupkan', { skip }, async () => {
   const d = dlg(await dom(8912, '&br=dummy-brief-pusat' + click('.side-i[data-brief]')));
   assert.doesNotMatch(d, /id="brfTabs"[^>]*hidden/);
-  assert.match(d, /data-brp="dt" aria-pressed="true">DSS dan OM</); assert.match(d, /data-brp="sr" aria-pressed="false">Salesman</);
+  assert.match(d, /data-brp="dss" aria-pressed="true">DSS</); assert.match(d, /data-brp="om" aria-pressed="false" class="z">OM</); assert.doesNotMatch(d, /data-brp="sr"/, 'akun DT tidak melihat pilihan salesman');
   assert.equal((d.match(/<figure class="brf-p">/g) || []).length, 1);
 });
 

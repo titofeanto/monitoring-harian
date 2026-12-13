@@ -26,10 +26,10 @@ test('saveBriefHalaman: halaman pertama (mulai) menghapus brief lama, halaman sa
   up.__tab = [['sr', '0', '0', '1', 'LAMA', 'Q3', '5', '2026-09-01']];
   simpan('sr', 0, '19', jpg(100), 'Q4 2026', true);
   assert.equal(up.__tab.length, 1); assert.equal(up.__tab[0][5], 'Q4 2026'); assert.ok(!up.__tab.some(r => r[4] === 'LAMA'));
-  simpan('dt', 0, '12', jpg(100), 'Q4 2026', false);
+  simpan('dss', 0, '12', jpg(100), 'Q4 2026', false);
   simpan('sr', 1, '20', jpg(100), 'Q4 2026', false);
   simpan('sr', 0, '19', jpg(200), 'Q4 2026', false);
-  assert.deepEqual(plain(up.__tab.map(r => [r[0], r[1]])), [['dt', '0'], ['sr', '1'], ['sr', '0']]);
+  assert.deepEqual(plain(up.__tab.map(r => [r[0], r[1]])), [['dss', '0'], ['sr', '1'], ['sr', '0']]);
   assert.equal(plain(up.__tab.find(r => r[0] === 'sr' && r[1] === '0')[4]).length, 23 + 200);
 });
 
@@ -43,9 +43,9 @@ test('saveBriefHalaman: menolak peran asing, bukan JPEG, terlalu besar, dan lebi
 test('getBriefStatus: merah bila kosong, kuning bila ada peran yang belum, hijau bila lengkap', () => {
   up.__tab = []; assert.equal(plain(up.getBriefStatus()).level, 'red');
   simpan('sr', 0, '19', jpg(10), 'Q4 2026', true);
-  let s = plain(up.getBriefStatus()); assert.equal(s.level, 'amber'); assert.match(s.text, /Belum ada untuk DSS dan OM/);
-  simpan('dt', 0, '12', jpg(10), 'Q4 2026');
-  s = plain(up.getBriefStatus()); assert.equal(s.level, 'green'); assert.match(s.text, /Q4 2026: Salesman 1 halaman, DSS dan OM 1 halaman/);
+  let s = plain(up.getBriefStatus()); assert.equal(s.level, 'amber'); assert.match(s.text, /Belum ada untuk DSS, OM/);
+  simpan('dss', 0, '12', jpg(10), 'Q4 2026'); simpan('om', 0, '8', jpg(10), 'Q4 2026');
+  s = plain(up.getBriefStatus()); assert.equal(s.level, 'green'); assert.match(s.text, /Q4 2026: Salesman 1 halaman, DSS 1 halaman, OM 1 halaman/);
 });
 
 // ---- API utama
@@ -64,31 +64,33 @@ const reg = [
 const baris = (peran, urut, bagian, data, extra = {}) => Object.assign({ peran, urut: String(urut), bagian: String(bagian), jumlah: '2', data, label: 'Q4 2026', halaman: String(urut + 19), diunggah: '2026-12-14' }, extra);
 const tab = [
   baris('sr', 1, 0, 'data:image/jpeg;base64,BB'), baris('sr', 0, 1, 'CC'), baris('sr', 0, 0, 'data:image/jpeg;base64,AA'),
-  baris('dt', 0, 0, 'data:image/jpeg;base64,DT'),
+  baris('dss', 0, 0, 'data:image/jpeg;base64,DSS'), baris('om', 0, 0, 'data:image/jpeg;base64,OM'), baris('dt', 0, 0, 'data:image/jpeg;base64,LAMA'),
 ];
 const muat = (kode, peran) => plain(vm.runInContext('muatBrief_', api(reg, tab))({ code: kode, peran }));
 
-test('briefPeranOf_: salesman sr, semua akun DT (DSS, OM, supervisor) dt, pusat keduanya', () => {
+test('briefPeranOf_: salesman sr, semua akun DT (DSS, OM, supervisor) dss dan om, pusat ketiganya', () => {
   const f = vm.runInContext('briefPeranOf_', api(reg, tab));
   assert.deepEqual(plain(f({ peran: 'sales' })), ['sr']);
-  assert.deepEqual(plain(f({ peran: 'dt', spv: true, jabatan: 'Supervisor' })), ['dt']);
-  assert.deepEqual(plain(f({ peran: 'dt', jabatan: 'OM' })), ['dt']);
-  assert.deepEqual(plain(f({ peran: 'dt', jabatan: '' })), ['dt']);
-  assert.deepEqual(plain(f({ peran: 'pusat' })), ['sr', 'dt']);
+  assert.deepEqual(plain(f({ peran: 'dt', spv: true, jabatan: 'Supervisor' })), ['dss', 'om']);
+  assert.deepEqual(plain(f({ peran: 'dt', jabatan: 'OM' })), ['dss', 'om']);
+  assert.deepEqual(plain(f({ peran: 'dt', jabatan: '' })), ['dss', 'om']);
+  assert.deepEqual(plain(f({ peran: 'pusat' })), ['sr', 'dss', 'om']);
 });
 
-test('muatBrief_: salesman hanya halaman sr, urut halaman, bagian disambung; tidak bisa minta peran dt', () => {
-  const r = muat('KS', 'dt');
+test('muatBrief_: salesman hanya halaman sr, urut halaman, bagian disambung; tidak bisa minta DSS atau OM', () => {
+  const r = muat('KS', 'dss');
   assert.equal(r.ok, true); assert.equal(r.peran, 'sr'); assert.deepEqual(r.boleh, ['sr']);
   assert.deepEqual(r.halaman.map(h => [h.halaman, h.img]), [['19', 'data:image/jpeg;base64,AACC'], ['20', 'data:image/jpeg;base64,BB']]);
   assert.deepEqual(r.tersedia, { sr: 2 }); assert.equal(r.label, 'Q4 2026');
-  assert.doesNotMatch(JSON.stringify(r), /jpeg;base64,DT/);
+  assert.doesNotMatch(JSON.stringify(r), /jpeg;base64,(DSS|OM)/);
 });
 
-test('muatBrief_: akun DT (DSS atau OM) hanya melihat brief dt dan tidak bisa minta sr; pusat memilih peran', () => {
-  assert.deepEqual(muat('KV').halaman.map(h => h.img), ['data:image/jpeg;base64,DT']);
-  const o = muat('KD', 'sr'); assert.equal(o.peran, 'dt'); assert.deepEqual(o.halaman.map(h => h.img), ['data:image/jpeg;base64,DT']); assert.doesNotMatch(JSON.stringify(o), /AACC/);
-  const p = muat('KP', 'sr'); assert.equal(p.peran, 'sr'); assert.deepEqual(p.boleh, ['sr', 'dt']); assert.deepEqual(p.tersedia, { sr: 2, dt: 1 });
+test('muatBrief_: akun DT memilih halaman DSS atau OM (terpisah) dan tidak bisa membuka halaman salesman; pusat bisa ketiganya', () => {
+  const v = muat('KV'); assert.equal(v.peran, 'dss'); assert.deepEqual(v.boleh, ['dss', 'om']); assert.deepEqual(v.halaman.map(h => h.img), ['data:image/jpeg;base64,DSS']); assert.deepEqual(v.tersedia, { dss: 1, om: 1 });
+  const o = muat('KD', 'om'); assert.equal(o.peran, 'om'); assert.deepEqual(o.halaman.map(h => h.img), ['data:image/jpeg;base64,OM']);
+  const s = muat('KD', 'sr'); assert.equal(s.peran, 'dss'); assert.doesNotMatch(JSON.stringify(s), /AACC/);
+  const p = muat('KP', 'sr'); assert.equal(p.peran, 'sr'); assert.deepEqual(p.boleh, ['sr', 'dss', 'om']);
+  assert.doesNotMatch(JSON.stringify([v, o, s, p]), /LAMA/, 'baris peran lama (dt) diabaikan');
 });
 
 test('muatBrief_: kode salah ditolak; brief belum diupload = daftar halaman kosong', () => {

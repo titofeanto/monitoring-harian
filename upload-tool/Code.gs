@@ -1881,20 +1881,20 @@ function saveProdukHier(rows, tanggal) {
 }
 // ====================== BRIEF JASPER ======================
 // Kotak "Brief Jasper": browser mengubah halaman PDF brief menjadi gambar JPEG, server menyimpannya di tab BRIEF_JASPER (Sheet pusat, hanya pemilik)
-// dalam potongan teks base64 (batas sel 50.000 karakter). API utama (muatBrief_) menyajikan hanya halaman milik peran pemanggil: sr (salesman SR LMT) dan dt (DSS dan OM, satu brief, dibaca akun DT).
+// dalam potongan teks base64 (batas sel 50.000 karakter). API utama (muatBrief_) menyajikan hanya halaman milik peran pemanggil: sr (salesman SR LMT), dss, dan om. Halaman DSS dan OM terpisah, tetapi keduanya dibaca akun DT (OM tidak punya akun sendiri di JJ).
 // Isi brief memuat nilai insentif internal, jadi tidak boleh masuk repo publik dan hanya keluar lewat kode akses.
 const BRIEF_TAB = 'BRIEF_JASPER', BRIEF_HEADER = ['peran', 'urut', 'bagian', 'jumlah', 'data', 'label', 'halaman', 'diunggah'];
-const BRIEF_PERAN = ['sr', 'dt'], BRIEF_PERAN_NAMA = { sr: 'Salesman', dt: 'DSS dan OM' };
+const BRIEF_PERAN = ['sr', 'dss', 'om'], BRIEF_PERAN_NAMA = { sr: 'Salesman', dss: 'DSS', om: 'OM' };
 const BRIEF_CHUNK = 45000, BRIEF_MAX_HAL = 6, BRIEF_MAX_CHAR = 700000;
 /** Pure. Teks data URL JPEG dipotong jadi bagian <= BRIEF_CHUNK karakter. */
 function briefPotong_(dataUrl) {
   const out = []; for (let i = 0; i < dataUrl.length; i += BRIEF_CHUNK) out.push(dataUrl.slice(i, i + BRIEF_CHUNK)); return out;
 }
-/** Pure. rows = baris tab (array) -> { label, diunggah, jumlah: { sr, dt } } (jumlah halaman per peran). */
+/** Pure. rows = baris tab (array) -> { label, diunggah, jumlah: { sr, dss, om } } (jumlah halaman per peran). */
 function briefRingkas_(rows) {
-  const jml = { sr: {}, dt: {} }; let label = '', diunggah = '';
+  const jml = { sr: {}, dss: {}, om: {} }; let label = '', diunggah = '';
   rows.forEach(r => { const p = String(r[0]); if (!jml[p]) return; jml[p][String(r[1])] = 1; if (String(r[5])) label = String(r[5]); if (String(r[7]) > diunggah) diunggah = String(r[7]); });
-  return { label: label, diunggah: diunggah, jumlah: { sr: Object.keys(jml.sr).length, dt: Object.keys(jml.dt).length } };
+  return { label: label, diunggah: diunggah, jumlah: { sr: Object.keys(jml.sr).length, dss: Object.keys(jml.dss).length, om: Object.keys(jml.om).length } };
 }
 /** Satu halaman brief (gambar JPEG data URL) untuk satu peran. mulai = true menghapus brief lama dulu (halaman pertama dari unggahan baru). */
 function saveBriefHalaman(peran, urut, halaman, dataUrl, label, mulai) {
@@ -1917,7 +1917,7 @@ function saveBriefHalaman(peran, urut, halaman, dataUrl, label, mulai) {
 }
 function getBriefStatus() {
   const r = briefRingkas_(readTextTab_(SpreadsheetApp.getActiveSpreadsheet(), BRIEF_TAB, BRIEF_HEADER)), n = r.jumlah;
-  if (!(n.sr + n.dt)) return { level: 'red', text: 'Belum diupload. Salesman dan akun DT (DSS dan OM) belum punya brief di JJ.', label: '' };
+  if (!(n.sr + n.dss + n.om)) return { level: 'red', text: 'Belum diupload. Salesman, DSS, dan OM belum punya brief di JJ.', label: '' };
   const kurang = BRIEF_PERAN.filter(p => !n[p]).map(p => BRIEF_PERAN_NAMA[p]);
   return { level: kurang.length ? 'amber' : 'green', label: r.label, text: (r.label ? r.label + ': ' : '') + BRIEF_PERAN.map(p => BRIEF_PERAN_NAMA[p] + ' ' + n[p] + ' halaman').join(', ') + (r.diunggah ? ', diupload ' + fmtDateID_(r.diunggah) : '') + (kurang.length ? '. Belum ada untuk ' + kurang.join(', ') : '') };
 }
