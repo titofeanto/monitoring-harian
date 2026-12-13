@@ -106,37 +106,6 @@ test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasny
   assert.match(L.teks(L.blokSpv(x({ p6: null, p6Status: 'gagal' }))), /Penilaian 6P: belum ada[\s\S]*Tugas perombakan: belum ada/);
 });
 
-test('Laporan harian grup: ringkasan DT, per salesman, per BU, teks dan blok', () => {
-  const z = { t: 0, a: 0 };
-  const d = (nama, t, a, hari, bu) => ({ nama, ss: { target: t, aktual: a, omsetHariIni: hari, omsetKemarin: a - hari, bu }, asrt: { ada: true, target: 10, aktual: 4 }, eco: { pjp: 20, tx: 10 }, hari: { toko: [], fokus: [] } });
-  const model = { dt: { nama: 'DT Alfa' }, lastUploadDate: '2026-12-11', hkTotal: 26, hkRun: 11, hkLeft: 15, dsrList: [
-    d('Andi', 1000e6, 600e6, 50e6, { bw: { t: 100e6, a: 50e6 }, pc: { t: 400e6, a: 300e6 }, hc: { t: 300e6, a: 150e6 }, fo: { t: 200e6, a: 100e6 } }),
-    d('Budi', 500e6, 100e6, 5e6, { bw: z, pc: { t: 500e6, a: 100e6 }, hc: z, fo: z })] };
-  const blok = L.blokHarian({ model, hariIni: '2026-12-11' }), t = L.teks(blok);
-  assert.equal(blok[0].t, 'judul'); assert.equal(blok[0].logo, true);
-  const hero = blok.find(b => b.t === 'hero');
-  assert.equal(Math.round(hero.p * 100), 47, '700/1500 = 47%');          // (600+100)/(1000+500)
-  assert.match(hero.sub, /700 Jt dari 1,5 M, kurang 800 Jt/);
-  assert.deepEqual(hero.stat.map(x => x[1]), ['11 dari 26', '15 hari', '53,3 Jt']);   // 800 Jt / 15 hari
-  const tabel = blok.filter(b => b.t === 'tabel');
-  assert.equal(tabel.length, 2, 'per salesman dan per BU');
-  assert.deepEqual(tabel[0].baris.map(r => r.c[0]), ['Andi', 'Budi']);
-  assert.equal(tabel[0].baris[1].bad, true, 'Budi 20% di bawah timegone 42%');
-  assert.equal(tabel[0].baris[0].bad, false);
-  assert.deepEqual(tabel[0].baris[0].c, ['Andi', '1 M', '600 Jt', '60 %', '50 Jt', 'OK'], 'Andi: 50 Jt >= kebutuhan 450 Jt / 15 hari = 30 Jt');
-  assert.deepEqual(tabel[0].baris[1].c.slice(4), ['5 Jt', 'Kurang'], 'Budi: 5 Jt < 405 Jt / 15 = 27 Jt');
-  assert.equal(tabel[0].baris[1].badC, true); assert.equal(tabel[0].baris[0].badC, false);
-  assert.match(tabel[0].baris[0].s, /Kebutuhan hari ini 30 Jt · Assortment 40 % · ECO 50 %/);
-  assert.deepEqual(tabel[0].total.c, ['Total DT', '1,5 M', '700 Jt', '47 %', '55 Jt', 'Kurang'], 'total: 55 Jt < 855 Jt / 15 = 57 Jt');
-  assert.deepEqual(hero.stat2.map(z => z[1]), ['55 Jt', '57 Jt', 'Kurang 2 Jt']); assert.equal(hero.stat2[2][2], true); assert.equal(hero.judul2, 'Hari ini');
-  assert.ok(tabel[1].baris.length >= 3);
-  assert.ok(!/NaN|undefined|Infinity/.test(t), t); assert.match(t, /Capaian SS DT \(MTD\): 47 %/); assert.match(t, /Hari ini\*\nOmset 55 Jt · Kebutuhan 57 Jt · Status Kurang 2 Jt/); assert.match(t, /Total DT/);
-  assert.equal(blok.at(-1).t, 'kaki');
-  assert.ok(!/bukan hari ini/.test(t));
-  const hanya = L.pilih(blok, new Set(['ringkas']));
-  assert.ok(!hanya.some(b => b.t === 'tabel') && hanya.some(b => b.t === 'hero'), 'bagian bisa dipilih');
-});
-
 test('laporan salesman: MTD dan hari ini dengan tanda OK atau Kurang; alasan Banded dan FOP kosong jelas', () => {
   const m2 = Object.assign({}, model, { hkLeft: 10 });
   const ok = L.teks(L.blokSales(x({ model: m2 })));
@@ -158,4 +127,67 @@ test('laporan salesman: MTD dan hari ini dengan tanda OK atau Kurang; alasan Ban
   assert.match(kosongSemua, /Banded \(semua outlet\): belum ada \(belum ada toko dengan daftar Banded\)/);
   assert.match(kosongSemua, /Weekly FOP \(semua outlet\): belum ada \(belum ada toko atas nama salesman ini\)/);
   assert.match(L.teks(L.blokSales(x({ rank: null, rankStatus: 'gagal' }))), /Banded: belum ada \(gagal dimuat/);
+});
+
+const z0 = { t: 0, a: 0 }, buKosong = { bw: z0, pc: z0, hc: z0, fo: z0 };
+const dsrH = (nama, kode, t, a, hari, as, eco, kunj, bu) => ({ kode, nama, ss: { target: t, aktual: a, omsetHariIni: hari, omsetKemarin: a - hari, bu: bu || buKosong }, asrt: { ada: !!as, target: as ? as[1] : 0, aktual: as ? as[0] : 0, e2eA: as ? as[2] || 0 : 0, e2eT: as ? as[3] || 0 : 0, e2sA: as ? as[4] || 0 : 0, e2sT: as ? as[5] || 0 : 0 }, eco: { pjp: eco[1], tx: eco[0] }, kunj, hari: { toko: [], fokus: [] } });
+const kjH = (nama, mingguIni, status) => ({ nama, mingguIni, minggu: mingguIni ? 1 : 0, status, terakhir: '2026-12-10', kpi: {} });
+const TIER3 = { bawah: 0.95, achieve: 0.97, juara: 0 };   // brief Jasper SSV: Achieve 97%, Batas bawah 95%, tanpa Juara
+
+test('Laporan harian grup: tangga tier, tier terdekat, kekurangan dan usaha per hari', () => {
+  const T = L.tangga(TIER3, 900, 1000, 15, false);
+  assert.deepEqual(T.map(r => [r.nama, r.target, r.kurang, r.ok]), [['Batas bawah', 950, 50, false], ['Achieve', 970, 70, false]], 'Juara 0 = tidak ada');
+  assert.equal(Math.round(T[0].perHari * 100) / 100, 3.33, '50 / 15 hari kerja');
+  const lewat = L.tangga(TIER3, 960, 1000, 15, false);
+  assert.deepEqual(lewat.map(r => r.ok), [true, false]); assert.equal(lewat[0].perHari, null, 'tier tercapai tidak dikejar lagi');
+  assert.deepEqual(L.tangga({ bawah: 0.7 }, 3, 10, 4, true).map(r => [r.target, r.kurang]), [[7, 4]], 'lines dibulatkan ke atas');
+  assert.deepEqual(L.tangga(null, 1, 1, 1, false), []); assert.deepEqual(L.tangga({ bawah: 0.95 }, 1, 0, 1, false), [], 'tanpa target tidak ada tangga');
+});
+
+test('Laporan harian grup: tiga gambar berupa tabel, tiap target punya kekurangan dan effort per hari', () => {
+  load('kunjungan-calc.js');
+  const model = { dt: { nama: 'DT Alfa' }, lastUploadDate: '2026-12-13', hkTotal: 26, hkRun: 11, hkLeft: 15,
+    rules: { comps: [{ id: 'ss', tipe: 'ss_total', dsr: [], tiers: TIER3 }, { id: 'a', tipe: 'asrt', dsr: [], tiers: { bawah: 0.7, achieve: 0.9, juara: 1.1 } }, { id: 'e', tipe: 'eco', dsr: [], tiers: { bawah: 0.95, achieve: 1, juara: 1 } }] },
+    dsrList: [dsrH('Andi', '1', 1000e6, 600e6, 10e6, [4, 10, 3, 6, 1, 4], [10, 20], [kjH('Toko A', true, 'aman'), kjH('Toko B', false, 'kritis')]), dsrH('Budi', '2', 500e6, 480e6, 10e6, [12, 10, 7, 5, 5, 5], [20, 20], null)] };
+  const gr = L.grupHarian({ model, hariIni: '2026-12-13' }, null), t = L.teks([].concat(...gr.map(g => g.blok)));
+  assert.deepEqual(gr.map(g => g.id), ['ssv', 'asrt', 'fop']);
+  assert.ok(gr.every(g => g.blok[0].t === 'judul' && g.blok.at(-1).t === 'kaki'), 'tiap gambar punya judul dan kaki');
+  assert.equal(gr[0].blok[0].b, 'DT Alfa · omset s.d. Minggu 13 Des 2026', 'hari dan tanggal omset jelas');
+  assert.equal(gr[0].blok.find(b => b.t === 'hero').judul2, 'Omset hari ini, Minggu 13 Des 2026');
+  // tabel target DT: total 1,5 M, MTD 1,08 M. Batas bawah 95% = 1,425 M: kurang 345 Jt = 23 Jt per hari. Achieve 97% = 1,455 M: kurang 375 Jt = 25 Jt per hari
+  assert.match(t, /- Batas bawah 95 %: kurang 345 Jt, 23 Jt per hari/); assert.match(t, /- Achieve 97 %: kurang 375 Jt, 25 Jt per hari/); assert.ok(!/Juara/.test(L.teks(gr[0].blok)), 'omset: tanpa tier Juara tidak ada baris Juara');
+  const tgt = gr[0].blok.find(b => b.t === 'tabel' && b.kolom[0] === 'Tier');
+  assert.deepEqual(tgt.baris.map(r => !!r.hl), [true, false], 'tier terdekat diblok');
+  // per salesman: Andi 600 dari 1000 -> Bawah kurang 350 Jt (23,3 per hari); Budi 480 dari 500 sudah lewat 95%, terdekat Achieve 97% = 485 Jt: kurang 5 Jt (333 rb per hari)
+  assert.match(t, /- Andi: 60 %, Bawah kurang 350 Jt, 23,3 Jt per hari/); assert.match(t, /- Budi: 96 %, Achieve kurang 5 Jt, 333 rb per hari/);
+  // assortment 4/10 -> Bawah 70% = 7 lines, kurang 3, 0,2 per hari; Budi 12/10 sudah Juara
+  assert.match(t, /- Andi: 40 %, Bawah kurang 3, 0,2 per hari/); assert.match(t, /- Budi: 120 %, semua tier tercapai/);
+  // kejar tiap tier: Andi 4/10 -> Bawah 70% = 7 (kurang 3, 0,2/hari), Achieve 90% = 9 (kurang 5, 0,3/hari), Juara 110% = 11 (kurang 7, 0,5/hari). Budi 12/10 semua tercapai
+  assert.match(t, /- Andi: Batas bawah kurang 3, 0,2 per hari; Achieve kurang 5, 0,3 per hari; Juara kurang 7, 0,5 per hari/);
+  assert.match(t, /- Budi: Batas bawah tercapai; Achieve tercapai; Juara tercapai/);
+  // E2E dan E2S terpisah, sisa sampai 100% target masing-masing
+  assert.match(t, /- Andi: E2E 3\/6 \(sisa 3\), E2S 1\/4 \(sisa 3\)/); assert.match(t, /- Budi: E2E 7\/5 \(sisa 0\), E2S 5\/5 \(sisa 0\)/);
+  // ECO 10/20 -> Bawah 95% = 19 toko, kurang 9, 0,6 per hari
+  assert.match(t, /- Andi: 50 %, Bawah kurang 9, 0,6 per hari/);
+  // FOP dari kunjungan toko
+  assert.match(t, /minggu 7 Des sampai 13 Des/);
+  assert.match(t, /- Andi: 1 dari 2 toko order minggu ini, 1 sudah 3 minggu, 1 wajib order tiap minggu\n  Belum order: Toko B/);
+  assert.match(t, /\*Total DT\*: 1 dari 2 toko/);
+  assert.ok(!/NaN|undefined|Infinity/.test(t), t);
+  assert.ok(t.split('\n').length < 80, 'ringkas: ' + t.split('\n').length + ' baris');
+  const hanya = L.grupHarian({ model, hariIni: '2026-12-13' }, new Set(['fop']));
+  assert.deepEqual(hanya.map(g => g.id), ['fop'], 'gambar tanpa bagian terpilih tidak dibuat');
+});
+
+test('Laporan harian grup: tier per business unit bila tab KPI tidak punya ss_total, dan tanpa tier dijelaskan', () => {
+  const bu = { bw: { t: 100e6, a: 50e6 }, pc: { t: 400e6, a: 150e6 }, hc: z0, fo: z0 };
+  const model = { dt: { nama: 'DT Alfa' }, lastUploadDate: '2026-12-13', hkTotal: 26, hkRun: 11, hkLeft: 15, dsrList: [dsrH('Andi', '1', 500e6, 200e6, 0, null, [0, 0], null, bu)],
+    rules: { comps: [{ id: 'a', tipe: 'ss_bu', bu: 'bw', dsr: [], tiers: TIER3 }, { id: 'b', tipe: 'ss_bu', bu: 'pc', dsr: [], tiers: { bawah: 0.5, achieve: 1, juara: 1.1 } }] } };
+  const t = L.teks(L.blokHarian({ model, hariIni: '2026-12-13' }));
+  assert.match(t, /Tier ada per business unit/, 'tanpa ss_total, DT total diarahkan ke tabel BU');
+  assert.match(t, /- Beauty & Wellbeing: 50 %, Bawah kurang 45 Jt, 3 Jt per hari/, 'BW: 95 Jt - 50 Jt = 45 Jt / 15 hari');
+  assert.match(t, /- Personal Care: 38 %, Bawah kurang 50 Jt, 3,3 Jt per hari/);
+  assert.match(t, /Data assortment|–/); assert.ok(!/NaN|undefined|Infinity/.test(t), t);
+  const tanpa = L.teks(L.blokHarian({ model: Object.assign({}, model, { rules: { comps: [] } }), hariIni: '2026-12-13' }));
+  assert.match(tanpa, /Tier insentif belum diisi di tab KPI/, 'tanpa aturan tier dijelaskan, tidak ditaksir');
 });

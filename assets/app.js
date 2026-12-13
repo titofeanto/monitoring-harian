@@ -73,9 +73,10 @@ function dayOf(v) {
 
 function tierOf(ach, tiers) {
   if (!isFinite(ach)) return 'none';
-  if (ach >= tiers.juara) return 'juara';
-  if (ach >= tiers.achieve) return 'achieve';
-  if (ach >= tiers.bawah) return 'bawah';
+  // Batas 0 atau kosong = tier itu tidak ada (misalnya brief hanya punya Achieve dan Batas bawah), bukan "semua orang lolos".
+  if (tiers.juara > 0 && ach >= tiers.juara) return 'juara';
+  if (tiers.achieve > 0 && ach >= tiers.achieve) return 'achieve';
+  if (tiers.bawah > 0 && ach >= tiers.bawah) return 'bawah';
   return 'none';
 }
 

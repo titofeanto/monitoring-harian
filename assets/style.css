@@ -2556,3 +2556,4 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .kj-del{color:#2A0A0A}}
 :root[data-theme="dark"] .kj-del{color:#2A0A0A}
 .kj-mini small{white-space:nowrap}
+.lap-img+.lap-img{margin-top:12px}
