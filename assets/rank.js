@@ -187,12 +187,12 @@
     return L.length ? '<ul class="rd-l">' + L.join('') + '</ul>' : '';
   }
   function kpiRow(r, c) {
-    const key = c[0], nl = nilai(r, key), P = papanKpi(key), i = P.findIndex(x => kode(x.r) === kode(r)), me = i >= 0 ? P[i] : null, top = P[0];
+    const key = c[0], tfk = key === 'banded' ? U.tfKuartal() : U.tf(), nl = nilai(r, key), P = papanKpi(key), i = P.findIndex(x => kode(x.r) === kode(r)), me = i >= 0 ? P[i] : null, top = P[0];
     const buka = key in S.rd ? S.rd[key] : wide() || key === kunci();
     const pos = me ? '#' + me.rank + ' dari ' + P.length : '';
     const jarak = me && top && nl ? (me.rank === 1 ? (P.length < 2 ? 'Peringkat teratas' : P[1].rank > 1 ? 'Unggul ' + poinTxt(nl.v, P[1].nl.v) + ' dari ' + esc(P[1].r.nama) : 'Sama dengan ' + esc((P[0] === me ? P[1] : P[0]).r.nama)) : 'Kurang ' + poinTxt(top.nl.v, nl.v) + ' dari ' + esc(top.r.nama)) : '';
     return '<details class="rd-k kpi-row' + (key === kunci() ? ' on' : '') + '" data-rd="' + key + '"' + (buka ? ' open' : '') + '><summary><span class="rd-n"><b>' + c[1] + '</b><small>' + (nl ? nl.m : key === 'hadir' && HST === 'muat' ? 'Memuat…' : '') + '</small></span><span class="rd-v' + (nl && nl.v < 0.7 ? ' neg' : '') + '">' + (nl ? nl.t : '<span class="nodata">Belum ada data</span>') + '</span>' +
-      (nl ? '<span class="tg-bar" data-tf="1" data-tone="' + U.toneTF(nl.v, U.tf()) + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, nl.v * 100)).toFixed(0) + '%"></i>' + U.tfMark(U.tf()) + '</span><span class="rd-p"><span>' + pos + '</span><span>' + jarak + '</span></span>' : '') + '</summary>' +
+      (nl ? '<span class="tg-bar" data-tf="1" data-tone="' + U.toneTF(nl.v, tfk) + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, nl.v * 100)).toFixed(0) + '%"></i>' + U.tfMark(tfk) + '</span><span class="rd-p"><span>' + pos + '</span><span>' + jarak + '</span></span>' : '') + '</summary>' +
       (nl ? rinci(r, key, nl) : '') + (U.JALUR[key] && key !== 'hadir' ? '<p class="rd-j">' + U.jalur(key) + '</p>' : '') + (bolehBuka(r) ? '<a class="js-l" href="' + LINK[key][0] + '" data-ke="' + esc(kode(r)) + '">' + LINK[key][1] + '</a>' : '') + '</details>';
   }
   let PK = {};   // papan per KPI (semua BU) untuk posisi di bedah, dihitung sekali per render

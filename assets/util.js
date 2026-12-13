@@ -97,8 +97,10 @@
     return tot ? run / tot : NaN;
   };
   /** TF kuartal untuk KPI kuartalan (Banded EVB): hari kerja kuartal berjalan sampai kemarin / total hari kerja kuartal (Senin sampai Sabtu, tanpa tanggal libur 'YYYY-MM-DD'). Hari pertama kuartal dihitung 1 hari supaya tidak 0. */
+  const LIBUR_KEY = 'mh_libur';
+  const liburSet = l => { try { if (Array.isArray(l) && l.length) localStorage.setItem(LIBUR_KEY, JSON.stringify(l)); } catch (e) { /* mode privat */ } };
   const tfKuartal = (libur, now) => {
-    const w = new Date((now && isFinite(now.getTime && now.getTime()) ? now : new Date()).getTime() + 9 * 36e5), y = w.getUTCFullYear(), q0 = Math.floor(w.getUTCMonth() / 3) * 3, hari = Date.UTC(y, w.getUTCMonth(), w.getUTCDate()), L = libur || [];
+    const w = new Date((now && isFinite(now.getTime && now.getTime()) ? now : new Date()).getTime() + 9 * 36e5), y = w.getUTCFullYear(), q0 = Math.floor(w.getUTCMonth() / 3) * 3, hari = Date.UTC(y, w.getUTCMonth(), w.getUTCDate()), L = libur || (() => { try { const a = JSON.parse(localStorage.getItem(LIBUR_KEY) || 'null'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })();
     let tot = 0, run = 0;
     for (let t = Date.UTC(y, q0, 1); t < Date.UTC(y, q0 + 3, 1); t += 864e5) {
       const d = new Date(t); if (d.getUTCDay() === 0 || L.indexOf(d.toISOString().slice(0, 10)) >= 0) continue;
@@ -126,9 +128,9 @@
   const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   /** o: {id, name, icon (html ikon status), p (pecahan, NaN = tanpa target: tanpa cincin dan panah), tone, big, target, sisa, detail (html)} */
   const kpiRow = o => {
-    const has = typeof o.p === 'number' && isFinite(o.p), exp = !!(o.detail && has && OPEN[o.id]), det = o.detail && has, tt = has ? toneTF(o.p, tf()) : '';
+    const has = typeof o.p === 'number' && isFinite(o.p), exp = !!(o.detail && has && OPEN[o.id]), det = o.detail && has, tt = has ? toneTF(o.p, o.t === undefined ? tf() : o.t) : '';
     o = Object.assign({}, o, { tone: tt || o.tone });   // warna cincin dan bar mengikuti aturan TF
-    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}${has ? `<b class="kr-pc" aria-hidden="true">${pctInt(o.p)}%</b><span class="kr-bar" data-tf="1" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, o.p)) * 100).toFixed(0)}%"></i>${tfMark(tf())}</span>` : ''}` +
+    return `<div class="kpi-row${has ? '' : ' no-ring'}" data-tone="${has ? o.tone || '' : ''}"><div class="kr-main">${ring(o.p, o.tone, o.name)}${has ? `<b class="kr-pc" aria-hidden="true">${pctInt(o.p)}%</b><span class="kr-bar" data-tf="1" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, o.p)) * 100).toFixed(0)}%"></i>${tfMark(o.t === undefined ? tf() : o.t)}</span>` : ''}` +
       `<div class="kr-body"><div class="kpi-name">${o.icon || ''}<span>${o.name}</span></div><div class="kpi-big">${o.big}</div>` +
       `<div class="kpi-meta">${o.target ? `<span>Target ${o.target}</span>` : ''}${o.sisa ? `<span>Sisa Target ${o.sisa}</span>` : ''}${o.meta || ''}</div></div>` +
       (det ? `<button type="button" class="kpi-toggle" data-kt="${esc(o.id)}" aria-expanded="${exp}" aria-controls="kd-${esc(o.id)}" aria-label="Rincian ${esc(String(o.name).replace(/<[^>]*>/g, ''))}">${CHEV}</button>` : '') + '</div>' +
@@ -217,5 +219,5 @@
   };
   window.MHToko = MHToko;
 
-  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, tfKuartal, toneTF, tfMark, tgBar };
+  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, tfKuartal, liburSet, toneTF, tfMark, tgBar };
 })();

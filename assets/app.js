@@ -850,6 +850,7 @@ if (typeof module !== 'undefined') {
 
   function setModel(m) {
     MODEL = m;
+    if (m.libur) window.MHUtil.liburSet(m.libur);   // libur dipakai TF kuartal (Banded) di halaman lain
     if (m.hkTotal) window.MHUtil.tfSet(m.hkRun / m.hkTotal);   // TF bulan berjalan dari HK di CONFIG DT: dipakai semua bar dan diingat untuk halaman lain
     SIM = MODEL.dsrList.map(() => M.zeroSim());
     CUR = 0;
