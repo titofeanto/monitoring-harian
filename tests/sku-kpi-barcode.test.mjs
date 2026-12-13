@@ -95,3 +95,46 @@ test('halaman: bulan tanpa baris Thematic tidak membuat flag NPD Thematic (opsio
   const m = model({ SKU_NPD: [['bulan', 'jenis', 'channel', 'subtype', 'LEVEL-9', 'nama', 'moq', 'insentif', 'sku_kode'], ['2026-12', 'NPD', 'LMT', 'LOCAL SPM EC BIG', 'L1', 'x', 3, 2000, '']] });
   assert.equal(kpiOf(m).THEMATIC.total, 0); assert.equal(kpiOf(m).NPD.total, 1);
 });
+
+// ---- Kosongkan satu flag (tool upload)
+const kpi = () => [['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd'], ['COTC', 'A', '1', '', ''], ['COTC', 'A', '2', '', ''], ['MM', 'A', '3', '', ''], ['NPD', 'A', '3b', '', ''], ['BANDED', 'A', '4', '', ''], ['SKU Fokus', 'A', '5', '', ''], ['THEMATIC', 'A', '6', '', '']];
+test('kpiBuangJenis_: hanya jenis itu yang dihapus; NPD lama ikut Market Maker; header tetap', () => {
+  const c = plain(up.kpiBuangJenis_(kpi(), 'COTC')); assert.equal(c.dibuang, 2); assert.deepEqual(c.rows.map(r => r[2]), ['LEVEL-9', '3', '3b', '4', '5', '6']);
+  const m = plain(up.kpiBuangJenis_(kpi(), 'MM')); assert.equal(m.dibuang, 2, 'MM dan NPD lama'); assert.deepEqual(m.rows.map(r => r[2]), ['LEVEL-9', '1', '2', '4', '5', '6']);
+  assert.equal(plain(up.kpiBuangJenis_(kpi(), 'FOKUS')).dibuang, 1); assert.equal(plain(up.kpiBuangJenis_(kpi(), 'THEMATIC')).dibuang, 1);
+  assert.equal(plain(up.kpiBuangJenis_([['x'], ['a']], 'COTC')).dibuang, 0, 'tanpa kolom jenis'); assert.equal(plain(up.kpiBuangJenis_([], 'COTC')).dibuang, 0);
+});
+const npd = () => [['bulan', 'jenis', 'subtype', 'LEVEL-9'], ['2026-12', 'NPD', 'A', '1'], ['2026-12', 'NPD', 'B', '2'], ['2026-12', 'BIG BETS', 'A', '3'], ['2026-11', 'BIG BETS', 'A', '4'], ['2026-11', 'NPD', 'A', '5']];
+test('npdBuangJenis_: hanya baris bulan aktif dan jenis itu; bulan lain tidak disentuh', () => {
+  const t = plain(up.npdBuangJenis_(npd(), '2026-12', 'THEMATIC')); assert.equal(t.dibuang, 1); assert.deepEqual(t.rows.map(r => r[3]), ['LEVEL-9', '1', '2', '4', '5']);
+  const n = plain(up.npdBuangJenis_(npd(), '2026-12', 'NPD')); assert.equal(n.dibuang, 2); assert.deepEqual(n.rows.map(r => r[3]), ['LEVEL-9', '3', '4', '5']);
+  assert.equal(plain(up.npdBuangJenis_(npd(), '', 'NPD')).dibuang, 0, 'tanpa periode aktif tidak menghapus apa pun');
+});
+
+function kosongSetup({ kpiData = kpi(), npdData = npd(), fokus = 0 } = {}) {
+  const calls = { backup: [], tulis: [], log: [], cache: [] };
+  const tab = (data) => ({ getLastRow: () => data.length, getDataRange: () => ({ getValues: () => data.map(r => r.slice()) }) });
+  const ss = { getSheetByName: n => (n === 'SKU_KPI' ? tab(kpiData) : n === 'SKU_NPD' ? tab(npdData) : null) };
+  const ctx = vm.createContext({ SpreadsheetApp: { openById: () => ss }, Utilities: {}, Session: {}, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, __c: calls, __f: fokus });
+  vm.runInContext(fs.readFileSync(new URL('../upload-tool/Code.gs', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(`resolveDt_ = () => ({ sheet_id: 'S', dt_kode: 'D1' }); readLogMap_ = () => ({}); readConfigMap_ = () => ({ periode: '2026-12' });
+    backupTab_ = (ss, k) => __c.backup.push(k); tulisUlangTab_ = (ss, spec, aoa) => __c.tulis.push([spec.key, aoa.length - 1]); recordLog_ = (ss, k, l, n, info) => __c.log.push([k, n, info]);
+    clearWebCache_ = k => { __c.cache.push(k); return true; }; readFacts_ = () => ({ rows: __f });`, ctx);
+  return { ctx, calls };
+}
+test('kosongkanFlagKpi: COTC dihapus dari SKU_KPI dengan cadangan dan catatan log, SKU_NPD tidak disentuh', () => {
+  const { ctx, calls } = kosongSetup(), r = plain(vm.runInContext('kosongkanFlagKpi', ctx)('D1', 'COTC'));
+  assert.deepEqual(r.dibuang, { kpi: 2, npd: 0 }); assert.deepEqual(plain(calls.backup), ['SKU_KPI']); assert.deepEqual(plain(calls.tulis), [['SKU_KPI', 5]]);
+  assert.deepEqual(plain(calls.log), [['SKU_KPI', 5, 'Flag COTC dikosongkan (2 baris)']]); assert.deepEqual(plain(calls.cache), ['D1']);
+});
+test('kosongkanFlagKpi: THEMATIC menghapus di SKU_KPI dan SKU_NPD bulan aktif; NPD hanya di SKU_NPD', () => {
+  const t = kosongSetup(), r = plain(vm.runInContext('kosongkanFlagKpi', t.ctx)('D1', 'THEMATIC'));
+  assert.deepEqual(r.dibuang, { kpi: 1, npd: 1 }); assert.deepEqual(plain(t.calls.backup), ['SKU_KPI', 'SKU_NPD']); assert.match(t.calls.log[1][2], /NPD Thematic Des 2026 dikosongkan \(1 baris\)/);
+  const n = kosongSetup(), r2 = plain(vm.runInContext('kosongkanFlagKpi', n.ctx)('D1', 'NPD'));
+  assert.deepEqual(r2.dibuang, { kpi: 0, npd: 2 }); assert.deepEqual(plain(n.calls.backup), ['SKU_NPD']);
+});
+test('kosongkanFlagKpi: flag kosong tidak membuat cadangan baru; FOKUS memberi tahu sisa kotak SKU Fokus lama; flag asing ditolak', () => {
+  const k = kosongSetup({ kpiData: [['jenis', 'channel', 'LEVEL-9'], ['MM', 'A', '3']], fokus: 12 }), r = plain(vm.runInContext('kosongkanFlagKpi', k.ctx)('D1', 'FOKUS'));
+  assert.deepEqual(r.dibuang, { kpi: 0, npd: 0 }); assert.deepEqual(plain(k.calls.backup), []); assert.deepEqual(plain(k.calls.tulis), []); assert.equal(r.sisaFokus, 12);
+  assert.throws(() => vm.runInContext('kosongkanFlagKpi', k.ctx)('D1', 'BAWANG'), /Flag tidak dikenal/);
+});

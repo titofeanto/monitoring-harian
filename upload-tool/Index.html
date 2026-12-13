@@ -94,6 +94,8 @@
   .kf-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
   .kf-r > span:first-child { font-weight: 500; } .kf-r > span:nth-child(2) { color: var(--ink2); text-align: right; } .kf-r small { grid-column: 1 / -1; font-size: 12px; color: var(--ink3); }
   .kf-r.ok > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  .kf-ask { margin: 0 0 8px; }
+  .kf-go { display: inline; min-height: 32px; margin-left: 8px; font-size: 12px; }
   .kf-r.op > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line); }
   .kf-r.no > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--amb); } .kf-r.no > span:nth-child(2) { color: var(--warn); font-weight: 500; }
   .ask { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } #pre-JUL + .ask { padding: 12px 0 0; border: 0; } .ask div { display: flex; gap: 8px; margin-top: 12px; } .ask .go { margin: 0; } .ask .no { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; }
@@ -702,19 +704,45 @@
   }
   /* Daftar SKU KPI: flag yang sudah dan belum diupload, jumlah baris, dan waktu upload terakhir per flag (waktu WIT). */
   function waktu(ms) { try { return new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jayapura' }).replace(',', '') + ' WIT'; } catch (e) { return ''; } }
+  var KFC = { key: '', dt: '' }, KFBUSY = false;   // flag yang sedang diminta konfirmasi kosongkan ({ key, dt }; dt kosong = semua DT)
+  function kfNama(key) { return { COTC: 'COTC', MM: 'Market Maker', BANDED: 'Banded', FOKUS: 'SKU Fokus', NPD: 'NPD insentif Jasper', THEMATIC: 'NPD Thematic' }[key] || key; }
+  function kfTeks(key, dt) {
+    var d = dt ? dtNm(dt) : (DTS.length > 1 ? 'semua DT (' + DTS.map(function (x) { return x.nama || x.kode; }).join(', ') + ')' : 'DT ini');
+    if (key === 'NPD' || key === 'THEMATIC') return 'Hapus baris ' + kfNama(key) + ' bulan berjalan dari Daftar NPD Jasper' + (key === 'THEMATIC' ? ' dan baris NPD Thematic dari Daftar SKU KPI' : '') + ' di ' + d + '? Bulan lain tidak berubah.';
+    return 'Kosongkan flag ' + kfNama(key) + ' di ' + d + '? Semua baris ' + kfNama(key) + ' dihapus dari Daftar SKU KPI. Flag lain tidak berubah.';
+  }
   function flagsHtml(id) {
-    var per = DTS.map(function (d) { var b = BOX[d.kode] && BOX[d.kode][id]; return { nm: d.nama || d.kode, flags: b && b.flags }; }).filter(function (r) { return r.flags; });
+    var per = DTS.map(function (d) { var b = BOX[d.kode] && BOX[d.kode][id]; return { kode: d.kode, nm: d.nama || d.kode, flags: b && b.flags }; }).filter(function (r) { return r.flags; });
     if (!per.length) return '';
     var same = per.every(function (r) { return JSON.stringify(r.flags) === JSON.stringify(per[0].flags); }) && per.length === DTS.length;
-    var one = function (nm, fl) {
+    var one = function (nm, fl, dt) {
       return '<div class="kf-dt"><b>' + esc(nm) + '</b>' + fl.map(function (f) {
         var npd = f.via === 'SKU_NPD', cls = f.ada ? 'ok' : f.opsional ? 'op' : 'no';
         var kanan = f.ada ? (f.rows ? nf(f.rows) + (npd ? ' SKU' : ' baris') : 'dari kotak SKU Fokus') : f.opsional ? 'tidak ada bulan ini' : 'belum diupload';
         var kecil = f.ts ? 'Upload terakhir ' + waktu(f.ts) + (npd ? ' (kotak Daftar NPD Jasper)' : '') : f.ada ? 'Waktu upload tidak tercatat (diisi sebelum pencatatan per flag)' : f.opsional ? 'Opsional, tidak setiap bulan ada. Ada di kotak Daftar NPD Jasper bila bulan itu punya NPD Thematic' : npd ? 'Upload di kotak Daftar NPD Jasper' : 'Upload file yang berisi flag ini';
-        return '<div class="kf-r ' + cls + '"><span>' + esc(f.label) + '</span><span>' + esc(kanan) + '</span><small>' + esc(kecil) + '</small></div>';
+        var pending = KFC.key === f.key && KFC.dt === dt;
+        var tombol = f.ada && f.rows ? ' <button type="button" class="ln kf-go" data-kfgo="' + esc(f.key) + '" data-kfdt="' + esc(dt) + '"' + (KFBUSY ? ' disabled' : '') + '>Kosongkan</button>' : '';
+        return '<div class="kf-r ' + cls + '"><span>' + esc(f.label) + '</span><span>' + esc(kanan) + '</span><small>' + esc(kecil) + tombol + '</small></div>' +
+          (pending ? '<div class="ask kf-ask">' + esc(kfTeks(f.key, dt)) + ' Bisa dipulihkan lewat Batalkan upload terakhir.<div><button type="button" class="no" data-kfno="1">Batal</button><button type="button" class="go" data-kfyes="1"' + (KFBUSY ? ' disabled' : '') + '>' + (KFBUSY ? 'Mengosongkan…' : 'Ya, kosongkan') + '</button></div></div>' : '');
       }).join('') + '</div>';
     };
-    return '<div class="kf" id="kf-' + id + '">' + (same ? one('Semua DT', per[0].flags) : per.map(function (r) { return one(r.nm, r.flags); }).join('')) + '</div>';
+    return '<div class="kf" id="kf-' + id + '">' + (same ? one('Semua DT', per[0].flags, '') : per.map(function (r) { return one(r.nm, r.flags, r.kode); }).join('')) + '</div>';
+  }
+  /* Kosongkan satu flag di DT yang dipilih (atau semua DT), satu per satu supaya tidak bentrok kunci tulis di server. */
+  function kosongkanFlag() {
+    var key = KFC.key, targets = KFC.dt ? [KFC.dt] : DTS.map(function (d) { return d.kode; }), baris = [], cek = [];
+    KFBUSY = true; paintPanel('SKU_KPI');
+    return targets.reduce(function (c, k) {
+      return c.then(function () { return call('kosongkanFlagKpi', k, key); }).then(function (r) {
+        var n = (r.dibuang.kpi || 0) + (r.dibuang.npd || 0);
+        baris.push(dtNm(k) + ': ' + (n ? nf(n) + ' baris dihapus' : 'sudah kosong'));
+        if (key === 'FOKUS' && r.sisaFokus > 0) cek.push(dtNm(k) + ': SKU Fokus masih terbaca dari kotak SKU Fokus lama (' + nf(r.sisaFokus) + ' baris).');
+      }, function (e) { baris.push(dtNm(k) + ': gagal (' + String(e && e.message || e).replace(/^(Exception|Error): /, '') + ')'); cek.push(dtNm(k) + ' gagal, cek lalu ulangi.'); });
+    }, Promise.resolve()).then(function () {
+      KFC = { key: '', dt: '' }; KFBUSY = false;
+      RES.SKU_KPI = [ok('Flag ' + kfNama(key) + ' dikosongkan', baris, cek)];
+      return loadDt();
+    }).then(function () { paintPanel('SKU_KPI'); });
   }
   function paintPanel(id) {
     var p = el('p-' + id), t = T[id]; p.hidden = !OPEN[id]; if (!OPEN[id]) { p.innerHTML = ''; return; }
@@ -798,6 +826,9 @@
     if ((b = q('[data-open]'))) { setView(b.dataset.open); return; }
     if ((b = q('[data-nav]'))) { setView(b.dataset.nav); return; }
     if ((b = q('[data-gt]'))) { GOPEN[b.dataset.gt] = b.getAttribute('aria-expanded') !== 'true'; navPaint(); return; }
+    if ((b = q('[data-kfgo]'))) { KFC = { key: b.dataset.kfgo, dt: b.dataset.kfdt || '' }; RES.SKU_KPI = []; paintPanel('SKU_KPI'); return; }
+    if ((b = q('[data-kfno]'))) { KFC = { key: '', dt: '' }; paintPanel('SKU_KPI'); return; }
+    if ((b = q('[data-kfyes]'))) { if (KFC.key && !KFBUSY) kosongkanFlag(); return; }
     if ((b = q('[data-go]'))) { id = b.dataset.go; var dv = el('date-' + id); T[id].date = dv ? dv.value : ''; ask(id); return; }
     if ((b = q('[data-yes]'))) {
       id = b.dataset.yes;

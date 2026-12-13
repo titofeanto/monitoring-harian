@@ -247,6 +247,69 @@ function skuNpdHitung_(aoa, periode) {
   aoa.slice(1).forEach(r => { if (periode && normPeriode_(r[cB]) !== periode) return; const j = String(r[cJ]).trim().toUpperCase(); if (j === 'BIG BETS') out.THEMATIC++; else if (j === 'NPD') out.NPD++; });
   return out;
 }
+// ---- Kosongkan satu flag Daftar SKU KPI ----
+const KOSONG_FLAG = ['COTC', 'MM', 'BANDED', 'FOKUS', 'THEMATIC', 'NPD'];
+/** Pure. aoa = isi tab SKU_KPI (header di baris 1), jenis = COTC, MM, BANDED, FOKUS, atau THEMATIC -> { rows, dibuang }. Jenis dibaca lewat jenisKpi_ (NPD lama = MM). */
+function kpiBuangJenis_(aoa, jenis) {
+  if (!aoa || !aoa.length) return { rows: aoa || [], dibuang: 0 };
+  const c = colIdx_(aoa[0].map(x => String(x).trim()), ['jenis']); if (c < 0) return { rows: aoa, dibuang: 0 };
+  const keep = aoa.slice(1).filter(r => jenisKpi_(r[c]) !== jenis);
+  return { rows: [aoa[0]].concat(keep), dibuang: aoa.length - 1 - keep.length };
+}
+/** Pure. aoa = isi tab SKU_NPD, periode = 'YYYY-MM', jenis = 'NPD' atau 'THEMATIC' (BIG BETS) -> { rows, dibuang }. Hanya baris periode itu; bulan lain tidak disentuh. */
+function npdBuangJenis_(aoa, periode, jenis) {
+  if (!aoa || !aoa.length) return { rows: aoa || [], dibuang: 0 };
+  const h = aoa[0].map(x => String(x).trim()), cB = colIdx_(h, ['bulan']), cJ = colIdx_(h, ['jenis']); if (cB < 0 || cJ < 0 || !periode) return { rows: aoa, dibuang: 0 };
+  const want = jenis === 'THEMATIC' ? 'BIG BETS' : 'NPD';
+  const keep = aoa.slice(1).filter(r => !(normPeriode_(r[cB]) === periode && String(r[cJ]).trim().toUpperCase() === want));
+  return { rows: [aoa[0]].concat(keep), dibuang: aoa.length - 1 - keep.length };
+}
+/** Tulis ulang satu tab hasil penyaringan (format sama dengan upsertByPeriode_: kolom teks tetap teks). */
+function tulisUlangTab_(ss, spec, aoa) {
+  const sh = ss.getSheetByName(spec.key); if (!sh) return;
+  const hdr = aoa[0].map(c => String(c).trim());
+  sh.clearContents();
+  ensureGrid_(sh, aoa.length, hdr.length);
+  sh.getRange(1, 1, aoa.length, hdr.length).setNumberFormat('General');
+  textColIndexes_(spec, hdr, false).forEach(ci => sh.getRange(1, ci + 1, aoa.length, 1).setNumberFormat('@'));
+  sh.getRange(1, 1, aoa.length, hdr.length).setValues(aoa);
+}
+/**
+ * Kosongkan satu flag di satu DT. COTC, MM, BANDED, FOKUS, THEMATIC: baris jenis itu dihapus dari tab SKU_KPI. THEMATIC dan NPD juga: baris bulan aktif jenis itu dihapus
+ * dari tab SKU_NPD (bulan lain tidak diubah). Isi tab dicadangkan dulu, jadi "Batalkan upload terakhir" di kotak itu memulihkannya.
+ * Hasil { ok, dibuang: { kpi, npd }, sisaFokus } (sisaFokus = baris kotak SKU Fokus lama yang masih terbaca bila FOKUS dikosongkan).
+ */
+function kosongkanFlagKpi(dtKode, jenis) {
+  jenis = String(jenis || '');
+  if (KOSONG_FLAG.indexOf(jenis) < 0) throw new Error('Flag tidak dikenal: ' + jenis);
+  const r = resolveDt_(dtKode), lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.openById(r.sheet_id), logMap = readLogMap_(ss), periode = normPeriode_(readConfigMap_(ss).periode), nm = (SKU_KPI_FLAGS.filter(f => f[0] === jenis)[0] || [0, jenis === 'NPD' ? 'NPD' : 'NPD Thematic'])[1];
+    const out = { ok: true, dibuang: { kpi: 0, npd: 0 }, sisaFokus: 0, flag: nm };
+    if (jenis !== 'NPD') {
+      const spec = SPECS.filter(x => x.key === 'SKU_KPI')[0], sh = ss.getSheetByName('SKU_KPI');
+      if (sh && sh.getLastRow() >= 2) {
+        const b = kpiBuangJenis_(sh.getDataRange().getValues(), jenis);
+        if (b.dibuang > 0) { backupTab_(ss, 'SKU_KPI', logMap['SKU_KPI'] || null); tulisUlangTab_(ss, spec, b.rows); recordLog_(ss, 'SKU_KPI', spec.label, b.rows.length - 1, 'Flag ' + nm + ' dikosongkan (' + b.dibuang + ' baris)', ''); }
+        out.dibuang.kpi = b.dibuang;
+      }
+    }
+    if (jenis === 'NPD' || jenis === 'THEMATIC') {
+      const spec = SPECS.filter(x => x.key === 'SKU_NPD')[0], sh = ss.getSheetByName('SKU_NPD');
+      if (sh && sh.getLastRow() >= 2) {
+        if (!periode) throw new Error('CONFIG periode belum diisi, bulan daftar NPD tidak diketahui.');
+        const b = npdBuangJenis_(sh.getDataRange().getValues(), periode, jenis);
+        if (b.dibuang > 0) { backupTab_(ss, 'SKU_NPD', logMap['SKU_NPD'] || null); tulisUlangTab_(ss, spec, b.rows); recordLog_(ss, 'SKU_NPD', spec.label, b.rows.length - 1, nm + ' ' + fmtPeriodeID_(periode) + ' dikosongkan (' + b.dibuang + ' baris)', ''); }
+        out.dibuang.npd = b.dibuang;
+      }
+    }
+    if (jenis === 'FOKUS') out.sisaFokus = readFacts_(ss, SPECS.filter(x => x.key === 'SKU_FOKUS')[0] || { key: 'SKU_FOKUS' }).rows;
+    clearWebCache_(r.dt_kode);
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
 /**
  * Pure. counts = hasil skuKpiHitung_, logMap = hasil readLogMap_, fokusRows = jumlah baris tab SKU_FOKUS (SKU Fokus lama dipakai bila SKU_KPI tidak punya jenis FOKUS),
  * npd = hasil skuNpdHitung_ untuk periode aktif (atau null bila tab tidak ada). NPD (insentif Jasper) wajib; NPD Thematic opsional, tidak setiap bulan ada.
