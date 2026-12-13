@@ -14,7 +14,7 @@ const STORES = [
 const T1 = STORES[0].id;
 const REG = [['kode_akses', 'peran', 'dt_kode', 'nama_dt', 'sheet_id', 'aktif', 'jabatan'],
   ['kP', 'pusat', '', '', '', true, ''], ['kT', 'dt', '15241000', 'ADITAMA', 'sA', true, ''], ['kTS', 'spv', '15241000', 'ADITAMA', 'sA', true, 'Supervisor'],
-  ['kS', 'dt', '77700000', 'SWIKIE', 'sB', true, ''], ['kSS', 'spv', '77700000', 'SWIKIE', 'sB', true, 'Supervisor']];
+  ['kS', 'dt', '77700000', 'SWIKIE', 'sB', true, ''], ['kSALES', 'sales', '15241000', 'ADITAMA', 'sA', true, ''], ['kSS', 'spv', '77700000', 'SWIKIE', 'sB', true, 'Supervisor']];
 // Kategori sintetis (bukan angka trading term nyata)
 const KAT = [['kategori', 'label', 'aktif', 'target_sos'], ['teh', 'Teh', false, 30], ['sabun', 'Sabun', true, 33], ['odol', 'Odol', true, 50], ['kosong', 'Tanpa Target', true, '']];
 
@@ -56,7 +56,7 @@ test('view p6: hanya toko LMT SPM milik DT, kategori aktif, id toko utuh', () =>
   assert.equal(v.mode, 'p6'); assert.equal(v.boleh_nilai, true);
   assert.deepEqual(v.toko.map(t => t.id), [T1]);
   assert.deepEqual(v.kategori.map(k => k.k), ['sabun', 'odol', 'kosong']);
-  assert.equal(get(c, { view: 'p6', code: 'kT' }).boleh_nilai, false);
+  assert.equal(get(c, { view: 'p6', code: 'kT' }).boleh_nilai, true, 'akun DT (DSS dan OM) boleh menilai');
   assert.equal(get(c, { view: 'p6', code: 'kS' }).toko[0].id, STORES[2].id);
 });
 
@@ -77,12 +77,15 @@ test('simpan penilaian: SOS 12/40 = 30 % di bawah target 33, skor 3 dari 6; ulan
 
 test('validasi penilaian dan hak akses', () => {
   const c = setup();
-  assert.equal(nilai(c, { code: 'kT' }).error, 'forbidden', 'akun salesman');
-  assert.equal(nilai(c, { code: 'kSS' }).error, 'bad_toko', 'spv DT lain');
+  assert.equal(nilai(c, { code: 'kSALES' }).error, 'invalid_code', 'akun salesman ditolak');
+  assert.equal(nilai(c, { code: 'kSS' }).ok, true, 'toko dicatat di DT akunnya sendiri');
+  assert.equal(c.tabs.PENILAIAN_6P[1][1], '77700000', 'dt_kode dari akun, bukan dari permintaan');
   assert.equal(nilai(c, { code: 'kSS', dt: '15241000' }).error, 'forbidden');
   assert.equal(nilai(c, { kategori: 'teh' }).error, 'bad_request', 'nonaktif');
   assert.match(nilai(c, { kategori: 'kosong' }).message, /Target SOS/);
-  assert.equal(nilai(c, { toko: STORES[1].id }).error, 'bad_toko', 'bukan LMT SPM');
+  assert.equal(nilai(c, { toko: STORES[1].id }).ok, true, 'toko Outlet Master tidak dibatasi daftar SBA App');
+  assert.equal(nilai(c, { toko: 'A B' }).error, 'bad_request', 'kode toko dengan spasi');
+  assert.equal(nilai(c, { toko: '' }).error, 'bad_request', 'kode toko kosong');
   assert.equal(nilai(c, { facing_total: 0 }).error, 'bad_request');
   assert.equal(nilai(c, { facing_ul: 41 }).error, 'bad_request');
   assert.equal(nilai(c, { facing_ul: 2.5 }).error, 'bad_request');
@@ -99,7 +102,7 @@ test('tugas: butuh penilaian hari ini dengan skor < 6; token membuka satu tugas 
   const c = setup();
   assert.equal(tugas(c).error, 'bad_request', 'belum dinilai');
   nilai(c);
-  assert.equal(tugas(c, { code: 'kT' }).error, 'forbidden');
+  assert.equal(tugas(c, { code: 'kSALES' }).error, 'invalid_code');
   assert.equal(tugas(c, { penerima_jenis: 'bos' }).error, 'bad_request');
   assert.equal(tugas(c, { penerima_nama: ' ' }).error, 'bad_request');
   const t = tugas(c);
@@ -116,7 +119,7 @@ test('tugas: butuh penilaian hari ini dengan skor < 6; token membuka satu tugas 
   nilai(c, { price: true, promo: true, facing_ul: 20 });
   assert.equal(tugas(c).error, 'bad_request', 'skor 6');
   const s = get(c, { view: 'p6', code: 'kTS' }).tugas[0], d = get(c, { view: 'p6', code: 'kT' }).tugas[0];
-  assert.equal(s.token, t.token); assert.equal(d.token, undefined, 'akun salesman tidak melihat token');
+  assert.equal(s.token, t.token); assert.equal(d.token, t.token, 'akun DT yang boleh menilai juga melihat token untuk dibagikan');
 });
 
 test('unggah tugas: after sebelum before ditolak, before lalu after selesai, terlambat, kedaluwarsa', () => {
@@ -139,7 +142,7 @@ test('unggah tugas: after sebelum before ditolak, before lalu after selesai, ter
 
 test('laporan: dua kali sehari satu baris, jam pertama tetap; salesman ditolak', () => {
   const c = setup();
-  assert.equal(post(c, { action: 'kirimLaporan', code: 'kT', ringkasan: 'x' }).error, 'forbidden');
+  assert.equal(post(c, { action: 'kirimLaporan', code: 'kSALES', ringkasan: 'x' }).error, 'invalid_code');
   assert.equal(post(c, { action: 'kirimLaporan', code: 'kTS', ringkasan: 'a' }).dikirim_pada, '2026-12-02T09:00:00');
   c.clock.now = '2026-12-02T17:30:00';
   assert.equal(post(c, { action: 'kirimLaporan', code: 'kTS', ringkasan: 'b' }).dikirim_pada, '2026-12-02T09:00:00');
@@ -199,4 +202,16 @@ test('catatan per P: tersimpan, dipangkas 120 karakter, kunci asing dibuang, ter
   assert.deepEqual(get(c, { view: 'p6', code: 'kTS' }).penilaian[0].catatan_p, {});
   c.tabs.PENILAIAN_6P[1][c.tabs.PENILAIAN_6P[0].indexOf('catatan_p')] = '{rusak';   // sel rusak di sheet tidak merusak view
   assert.deepEqual(get(c, { view: 'p6', code: 'kTS' }).penilaian[0].catatan_p, {});
+});
+
+test('oleh tercatat dt:<kode> untuk akun DT, spv:<kode> untuk supervisor, pusat untuk pusat', () => {
+  const c = setup();
+  nilai(c, { code: 'kT' }); nilai(c, { code: 'kTS', kategori: 'odol' }); nilai(c, { code: 'kP', dt: '15241000', kategori: 'kosong', facing_ul: 1 });
+  const rows = c.tabs.PENILAIAN_6P, oleh = rows[0].indexOf('dinilai_oleh');
+  assert.deepEqual(rows.slice(1, 3).map(r => r[oleh]), ['dt:15241000', 'spv:15241000']);
+});
+
+test('Foto Toko dan SSTD tetap hanya untuk supervisor dan pusat (izin DT hanya untuk 6P)', () => {
+  const c = setup();
+  assert.equal(get(c, { view: 'foto', code: 'kT' }).boleh_nilai, false);
 });

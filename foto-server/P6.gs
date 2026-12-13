@@ -111,7 +111,7 @@ const toko6_ = sc => tokoUntukDt_(stores_(), sc).filter(t => t.channel === CH_6P
 // ---------- GET ----------
 function respondP6_(me, sc, reg, tglWanted) {
   const now = nowWit_(), hariIni = now.slice(0, 10), tgl = /^\d{4}-\d{2}-\d{2}$/.test(tglWanted || '') ? tglWanted : hariIni;
-  const kat = kategori6_(), boleh = bolehNilai_(me);
+  const kat = kategori6_(), boleh = boleh6_(me);
   const penilaian = rows6_('PENILAIAN_6P').filter(o => o.dt_kode === sc.dt_kode && o.tanggal === tgl).map(nilaiOut_);
   const batasLama = hariMundur_(hariIni, 14).pop();
   const tugas = rows6_('TUGAS_6P').filter(t => t.dt_kode === sc.dt_kode && !/^sstd_/.test(t.kategori) && (tgl6_(t.dibuat_pada) >= batasLama || !t.after_file_id))   // tugas SSTD tampil di bagian SSTD (view=sstd)
@@ -206,12 +206,12 @@ function respondP6Img_(sc, file) {
 // ---------- POST ----------
 function simpanPenilaian_(body) {
   const a = masuk6_(body.code, body.dt); if (a.error) return a;
-  if (!bolehNilai_(a.me)) return { error: 'forbidden', message: 'Hanya Supervisor atau pusat yang menilai 6P.' };
+  if (!boleh6_(a.me)) return { error: 'forbidden', message: 'Hanya akun DT atau pusat yang menilai 6P.' };
   const kat = kategori6_().find(k => k.k === String(body.kategori || ''));
   if (!kat || !kat.aktif) return { error: 'bad_request', message: 'Kategori tidak aktif.' };
   if (kat.target == null) return { error: 'bad_request', message: 'Target SOS kategori ini belum diisi di KONFIG_6P.' };
   const tokoId = String(body.toko || '');
-  if (!toko6_(a.sc).some(t => t.id === tokoId)) return { error: 'bad_toko', message: 'Toko ini bukan toko supermarket SBA App untuk DT Anda.' };
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(tokoId)) return { error: 'bad_request', message: 'Kode toko tidak sah.' };   // kode Outlet Master; dt_kode dari akun membatasi baris ke DT sendiri
   const p5 = ['product', 'pack', 'price', 'preposition', 'promo'];
   if (!p5.every(p => isBool_(body[p]))) return { error: 'bad_request', message: 'Isi Ya atau Tidak untuk semua P.' };
   const ul = +body.facing_ul, total = +body.facing_total, sos = sos6_(ul, total);
@@ -238,11 +238,13 @@ function simpanPenilaian_(body) {
     return { ok: true, skor: skor, sos: sos, placement: placement, file_id: fileId };
   } finally { lock.releaseLock(); }
 }
-const oleh6_ = me => me.peran === 'pusat' ? 'pusat' : 'spv:' + me.dt_kode;
+/** Menilai 6P: pusat dan semua akun DT (DSS, OM, supervisor). Akun salesman sudah ditolak findMe_. Foto Toko dan SSTD tetap memakai bolehNilai_. */
+const boleh6_ = me => me.peran === 'pusat' || me.peran === 'dt';
+const oleh6_ = me => me.peran === 'pusat' ? 'pusat' : (me.spv ? 'spv:' : 'dt:') + me.dt_kode;
 
 function buatTugas_(body) {
   const a = masuk6_(body.code, body.dt); if (a.error) return a;
-  if (!bolehNilai_(a.me)) return { error: 'forbidden', message: 'Hanya Supervisor atau pusat yang membuat tugas.' };
+  if (!boleh6_(a.me)) return { error: 'forbidden', message: 'Hanya akun DT atau pusat yang membuat tugas.' };
   const jenis = String(body.penerima_jenis || ''), nama = String(body.penerima_nama || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAMA);
   if (jenis !== 'salesman' && jenis !== 'sba') return { error: 'bad_request', message: 'Pilih penerima: salesman atau SBA.' };
   if (!nama) return { error: 'bad_request', message: 'Isi nama penerima.' };
@@ -281,7 +283,7 @@ function unggahTugas_(body) {
 
 function kirimLaporan_(body) {
   const a = masuk6_(body.code, body.dt); if (a.error) return a;
-  if (!bolehNilai_(a.me)) return { error: 'forbidden', message: 'Hanya Supervisor atau pusat yang mengirim laporan.' };
+  if (!boleh6_(a.me)) return { error: 'forbidden', message: 'Hanya akun DT atau pusat yang mengirim laporan.' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const now = nowWit_(), tgl = now.slice(0, 10);
