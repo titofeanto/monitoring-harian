@@ -122,3 +122,11 @@ test('SKU Fokus: insentif per SOQ dari NORMS_SKU, dan hanya qty > 0 bila SOQ tid
   const it = model(Object.assign(norms(5), { SKU_KPI: [['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd'], ['Fokus', 'LOCAL MINIS BIG', 'BP-P1', '', '']] }), { rate_sku_fokus: 1000 }).dsrList.find(x => x.kode === '21').kunj[0].kpi.FOKUS.ada[0];
   assert.equal(it.soq, 5); assert.equal(it.sisa, 3); assert.equal(it.got, false);
 });
+
+test('bpParentSku: LEVEL-9 ke parent_sku dari master produk, nilai terbanyak; tanpa parent_sku tidak masuk', () => {
+  const m = model({ MASTER_PRODUK: [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku'],
+    ['P1', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR1'], ['P1B', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR1'], ['P1C', 'BP-P1', 'PERSONAL CARE', 'Sabun', 'PAR2'],
+    ['P2', 'BP-P2', 'PERSONAL CARE', 'Odol', ''], ['F1', 'BP-F1', 'FOODS', 'Kecap', 'PAR9']] });
+  assert.deepEqual(JSON.parse(JSON.stringify(m.bpParentSku)), { 'BP-P1': 'PAR1', 'BP-F1': 'PAR9' });
+  assert.deepEqual(JSON.parse(JSON.stringify(model({}).bpParentSku)), {}, 'master tanpa kolom parent_sku: kosong, tanpa galat');
+});
