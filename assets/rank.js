@@ -10,17 +10,43 @@
   const nf = v => Math.round(v).toLocaleString('id-ID');
   const nf1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
   let DATA = null, CODE = '';
+  const BAND = { open: false, dt: '', st: '', data: null, msg: '' };   // banding JJ dengan data HO (hanya pembanding)
   const S = { scope: '', bu: '', grup: 'total', kpi: { jasper: 'ss', non: 'ps' }, q: '', limit: 60, sel: '', open: false, rd: {} };   // scope '' = Semua DT, bu '' = Semua BU
 
   async function fetchRank(code) {
     const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
-    const url = base + (base.includes('?') ? '&' : '?') + 'view=rank&code=' + encodeURIComponent(code);
+    const url = base + (base.includes('?') ? '&' : '?') + 'view=rank&code=' + encodeURIComponent(code) + window.MHToko.param(DATA && DATA.peran);
     let last;
     for (let i = 0; i < 4; i++) { // Apps Script kadang membalas 404 sesaat
       try { const res = await fetch(url); if (res.ok) return (window.MHWho ? window.MHWho.set(await res.json()) : await res.json()); last = new Error('http_' + res.status); } catch (err) { last = err; }
       await new Promise(r => setTimeout(r, 1500 * (i + 1)));
     }
     throw last;
+  }
+  async function muatBand(dt) {
+    BAND.dt = dt; BAND.st = 'muat'; BAND.data = null; BAND.msg = ''; render();
+    const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
+    try {
+      const res = await fetch(base + (base.includes('?') ? '&' : '?') + 'view=banding&code=' + encodeURIComponent(CODE) + '&dt=' + encodeURIComponent(dt));
+      const d = res.ok ? await res.json() : null;
+      if (BAND.dt !== dt) return;
+      if (d && d.mode === 'banding') { BAND.data = d; BAND.st = 'ok'; } else { BAND.st = 'gagal'; BAND.msg = (d && d.message) || ''; }
+    } catch (e) { if (BAND.dt === dt) BAND.st = 'gagal'; }
+    render();
+  }
+  const bandDt = () => DATA.peran === 'dt' ? DATA.me.dt_kode : S.scope;
+  function bandHtml() {
+    if (DATA.peran !== 'pusat' && DATA.peran !== 'dt') return '';
+    const dt = bandDt(); let b;
+    if (!dt) b = '<p class="hint">Pilih satu DT di atas untuk membandingkan dengan data HO.</p>';
+    else if (BAND.dt !== dt || !BAND.st) b = '<p class="hint">Buka untuk memuat.</p>';
+    else if (BAND.st === 'muat') b = '<p class="hint">Memuat…</p>';
+    else if (BAND.st === 'gagal' || !BAND.data) b = '<p class="hint">Gagal memuat' + (BAND.msg ? ': ' + esc(BAND.msg) : '') + '.</p>';
+    else {
+      const d = BAND.data;
+      b = '<p class="hint">Angka JJ dari extract DMS (toko pilihan HO) ' + esc(tgl(d.tanggalData)) + '. HO dari scorecard' + (d.adaHo ? '' : ' (belum diupload)') + '. Selisih = JJ dikurangi HO, dalam poin persen.</p><div class="rk-list">' + d.rows.map(r => '<div class="rk"><div class="nm">' + esc(r.label) + '</div><div class="hint">JJ ' + (r.jj.n ? nf(r.jj.hit) + ' dari ' + nf(r.jj.n) + ' (' + p0(r.jj.pct) + ')' : 'belum ada') + ' · HO ' + (r.ho ? p0(r.ho.pct) : 'belum ada') + (r.selisih == null ? '' : ' · selisih <b' + (r.perhatian ? ' class="neg"' : '') + '>' + (r.selisih > 0 ? '+' : '') + nf1(r.selisih) + '</b>') + '</div></div>').join('') + '</div><div class="row"><button type="button" class="btn plain ic" id="rkBandCopy">Salin selisih untuk HO</button></div>';
+    }
+    return '<details class="box" id="rkBandBox"' + (BAND.open ? ' open' : '') + '><summary><span>Banding dengan data HO</span></summary>' + b + '</details>';
   }
   function banner(txt) { const b = $('csBanner'); b.hidden = !txt; b.textContent = txt || ''; }
   function note(kind) {
@@ -35,7 +61,7 @@
     if (!silent) { loginErr(msg); return; }
     if (badCode) { $('appScreen').hidden = true; $('loginScreen').hidden = false; window.MHBoot.invalid(msg); } else window.MHBoot.fail(msg);
   }
-  function readCache(code) { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (c && c.code === code) return c; } catch (e) { /* salinan rusak */ } return null; }
+  function readCache(code) { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (c && c.code === code && c.data && c.data.toko === window.MHToko.get()) return c; } catch (e) { /* salinan rusak */ } return null; }
   function writeCache(code, data) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ code, data, at: Date.now() })); } catch (e) { /* penuh / mode privat */ } }
 
   /* ---- papan ----
@@ -123,6 +149,9 @@
     const q = S.q.trim().toLowerCase(), hit = r => !q || (r.nama + ' ' + r.kode + ' ' + r.dt_nama).toLowerCase().includes(q);
     const list = P.rows.filter(x => hit(x.r)), show = list.slice(0, S.limit), top = key === 'total' ? 1 : Math.max(1e-9, ...P.rows.map(x => x.nl.v), key === 'asrt' && S.bu ? 0 : 1e-9);
     const total = hasTotal(), bisaBu = S.grup === 'non' && BUKPI.includes(key) && Object.keys(bus()).length;
+    const tk = window.MHToko.bolehPilih(DATA.peran) ? '<div class="st-seg rkx-tk" id="rkToko" role="group" aria-label="Toko yang dihitung">' + ['pilihan', 'semua'].map(v => '<button type="button" data-toko="' + v + '" aria-pressed="' + (window.MHToko.get() === v) + '">' + window.MHToko.label(v) + '</button>').join('') + '</div>' : '';
+    const al = DATA.dts.filter(d => (d.alasan || []).indexOf('daftar_banded_kosong') >= 0).map(d => d.nama), kr = DATA.dts.filter(d => d.status === 'ok' && d.riwayatLengkap === false).map(d => d.nama);
+    const catat = (['banded', 'total'].includes(key) && al.length ? '<p class="hint">Daftar SKU Banded belum diupload untuk ' + esc(al.join(', ')) + ', jadi Banded DT itu belum dihitung.</p>' : '') + (['banded', 'total'].includes(key) && kr.length ? '<p class="hint">Riwayat kuartal ' + esc(kr.join(', ')) + ' belum lengkap, jadi Banded bisa lebih rendah dari sebenarnya.</p>' : '') + (DATA.toko === 'pilihan' && DATA.dts.some(d => (d.alasan || []).indexOf('tanpa_toko_pilihan') >= 0) ? '<p class="hint">Belum ada toko ditandai remark di Outlet Master untuk sebagian DT. Pilih Semua outlet untuk melihat semuanya.</p>' : '');
     const seg = total ? '<div class="st-seg" id="rkGrup" role="group" aria-label="Kelompok KPI">' + [['total', 'Total'], ['jasper', 'Jasper'], ['non', 'Non Jasper']].map(g => '<button type="button" data-grup="' + g[0] + '" aria-pressed="' + (S.grup === g[0]) + '">' + g[1] + '</button>').join('') + '</div>' : '';
     const pil = S.grup === 'jasper' ? chips('rkKpi', 'Pilih KPI Jasper', JAS, key) : S.grup === 'non' ? chips('rkKpi', 'Pilih KPI non Jasper', total ? NON : NON.filter(c => BUKPI.includes(c[0])), key) : '';
     const bu = bisaBu ? '<label class="rkx-bu"><span>BU</span><select id="rkBu">' + (total ? [['', 'Semua BU']] : []).concat(Object.keys(bus()).map(k => [k, bus()[k].label])).map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === S.bu ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>' : '';
@@ -133,12 +162,12 @@
     const cara = key === 'total' ? 'Skor 0-100 dari lima KPI berbobot (' + esc(bob) + '). Angka merah: di bawah 70%. Minimal ' + nf(DATA.minToko) + ' toko untuk dapat peringkat.'
       : key === 'ss' ? 'SS dibanding target bulan ini.' : key === 'pupl' ? 'Norms SKU tercapai: Pasti Untung (Width, NPD) dan Pasti Laku (Everbilled, Redlines).' : key === 'fokus' ? 'SKU Fokus yang terjual di tiap toko, dari SKU yang pernah dibeli toko itu bulan ini.' : key === 'r2g' ? 'Rata-rata SS, E2E, E2S, Pasti Untung, dan Pasti Laku, masing-masing dibatasi 100%.'
       : key === 'hadir' ? 'Hari dengan kunjungan geo 1 pertama jam 09.00 atau lebih awal.' + (DATA.peran === 'pusat' ? '' : ' Hanya DT Anda.') : key === 'fop' ? 'Toko yang order di 3 minggu atau lebih bulan ini. "16/20 toko" = toko WEEKLY dari total toko; "SPM 8/7" = SPM WEEKLY dari jumlah SPM.' : key === 'banded' ? 'Toko yang tercapai Banded kuartal ini.' : key === 'asrt' ? (S.bu ? 'Rata-rata lines per toko aktif di BU ini.' : 'Lines dibanding target, naik 15% dari Q4 2025.') : 'Toko Full dihitung penuh, Lite setengah.';
-    return '<section class="card rkx-l" aria-label="Peringkat"><div class="st-h"><h2>' + (key === 'total' ? 'Ranking salesman' : 'Ranking ' + nama(key)) + '</h2><p>Data DMS s.d. ' + esc(tgl(DATA.tanggalData)) + '</p></div>' + seg + pil + '<div class="rkx-bs">' + bu +
+    return '<section class="card rkx-l" aria-label="Peringkat"><div class="st-h"><h2>' + (key === 'total' ? 'Ranking salesman' : 'Ranking ' + nama(key)) + '</h2><p>Data DMS s.d. ' + esc(tgl(DATA.tanggalData)) + '</p></div>' + tk + seg + pil + '<div class="rkx-bs">' + bu +
       (P.rows.length > 6 || q ? '<label class="sbox">' + svg(ICON_SEARCH) + '<input type="search" id="rkQ" placeholder="Cari salesman" autocomplete="off" value="' + esc(S.q) + '"><button type="button" class="clr" id="rkClr" aria-label="Hapus pencarian"' + (S.q ? '' : ' hidden') + '>' + svg(ICON_X) + '</button></label>' : '') + '</div>' +
       (!P.rows.length ? '<div class="empty">' + kosong + '</div>' : !list.length ? '<div class="empty">Tidak ada salesman yang cocok. <button type="button" class="lnk" id="rkReset">Hapus pencarian</button></div>'
         : '<div class="rk-list rkn-list" id="rkList">' + show.map(x => trow(x, top, kode(x.r) === S.sel && (S.open || wide()))).join('') + '</div>' + (list.length > S.limit ? '<button type="button" class="btn plain more" id="rkMore">Tampilkan lebih banyak (' + nf(list.length - S.limit) + ' lagi)</button>' : '')) +
       (P.low.length ? '<details class="box"><summary><span>' + (key === 'total' ? 'Belum diperingkat (kurang dari ' + nf(DATA.minToko) + ' toko)' : NON.some(c => c[0] === key) ? 'Belum cukup data atau toko' : 'Belum ada data') + ' · ' + nf(P.low.length) + '</span></summary><div class="rk-list">' + P.low.slice(0, 60).map(r => trow({ r, rank: null, nl: null }, 0, kode(r) === S.sel && (S.open || wide()))).join('') + '</div></details>' : '') +
-      (P.belumTransaksi > 0 && !S.scope ? '<p class="hint">' + nf(P.belumTransaksi) + ' toko monitoring belum bertransaksi di BU ini, jadi belum ikut peringkat.</p>' : '') + (failed.length ? '<p class="hint">Ranking belum bisa dihitung untuk ' + esc(failed.join(', ')) + '.</p>' : '') +
+      (P.belumTransaksi > 0 && !S.scope ? '<p class="hint">' + nf(P.belumTransaksi) + ' toko monitoring belum bertransaksi di BU ini, jadi belum ikut peringkat.</p>' : '') + (failed.length ? '<p class="hint">Ranking belum bisa dihitung untuk ' + esc(failed.join(', ')) + '.</p>' : '') + catat + bandHtml() +
       '<details class="how"><summary>Cara baca</summary><p class="hint">' + cara + '</p></details><div class="row rkx-a"><button type="button" class="btn main ic" id="rkWa">Kirim ke WhatsApp</button><button type="button" class="btn plain ic" id="rkCopy">Salin teks</button></div></section>';
   }
 
@@ -258,6 +287,8 @@
   }
 
   document.addEventListener('click', e => {
+    if (e.target.closest('#rkBandCopy') && BAND.data) { navigator.clipboard.writeText(window.MHToko.bandingTeks(BAND.data)).then(() => toast('Selisih disalin. Tempel untuk HO.'), () => toast('Browser tidak mengizinkan salin otomatis.')); return; }
+    const tkb = e.target.closest('[data-toko]'); if (tkb) { if (window.MHToko.get() !== tkb.dataset.toko) { window.MHToko.set(tkb.dataset.toko); render(); note('wait'); login(CODE, true, true); } return; }
     const g = e.target.closest('[data-grup]'); if (g) { S.grup = g.dataset.grup; S.limit = 60; render(); const n = document.querySelector('[data-grup="' + S.grup + '"]'); if (n) n.focus({ preventScroll: true }); return; }
     const ke = e.target.closest('[data-ke]'); if (ke) { const k = ke.dataset.ke.split('~'); if (/^index\.html/.test(ke.getAttribute('href'))) try { sessionStorage.setItem('mh_dsr', JSON.stringify({ dt: k[0], kode: k[1], nama: (semuaDsr().find(x => kode(x) === ke.dataset.ke) || {}).dt_nama || '' })); } catch (err) { /* mode privat */ } return; }
     const gs = e.target.closest('[data-geser]'); if (gs) { const o = [...$('rdSel').options], i = $('rdSel').selectedIndex; S.sel = o[(i + +gs.dataset.geser + o.length) % o.length].value; S.pilih = true; render(); const n = document.querySelector('[data-geser="' + gs.dataset.geser + '"]'); if (n) n.focus({ preventScroll: true }); return; }
@@ -272,6 +303,11 @@
     if (e.target.closest('#rkCopy')) { navigator.clipboard.writeText(text()).then(() => toast('Teks ranking disalin. Tempel di grup WhatsApp.'), () => toast('Browser tidak mengizinkan salin otomatis. Pakai tombol WhatsApp.')); return; }
     $('syncPop').hidden = true;
   });
+  document.addEventListener('toggle', e => {
+    if (!e.target || e.target.id !== 'rkBandBox') return;
+    BAND.open = e.target.open;
+    const dt = bandDt(); if (BAND.open && dt && (BAND.dt !== dt || !BAND.st || BAND.st === 'gagal')) muatBand(dt);
+  }, true);
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && S.open && !wide()) { e.preventDefault(); closeSheet(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-sel]')) { e.preventDefault(); pick(e.target.dataset.sel); }

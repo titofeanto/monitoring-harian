@@ -146,8 +146,16 @@ test('laporan salesman: MTD dan hari ini dengan tanda OK atau Kurang; alasan Ban
   const kurang = L.teks(L.blokSales(x({ model: Object.assign({}, model, { hkLeft: 1 }) })));
   assert.match(kurang, /Status: Kurang Rp 650\.000/);                  // kebutuhan 900 rb, omset 250 rb
   const tanpa = L.teks(L.blokSales(x({ rank: { bulan: '2026-11', total: { belumCukup: [], rows: [] } } })));
-  assert.match(tanpa, /Banded: belum ada \(salesman belum masuk data Great Sales bulan ini\)/);
-  const tanpaBanded = L.teks(L.blokSales(x({ rank: { bulan: '2026-11', total: { belumCukup: [], rows: [{ kode: '101', dt_kode: 'D01', kpi: { banded: { n: 0, tanpaData: true }, fop: { n: 0, tanpaData: false } } }] } } })));
-  assert.match(tanpaBanded, /Banded: belum ada \(daftar SKU Banded belum diupload\)/); assert.match(tanpaBanded, /Weekly FOP: belum ada \(belum ada toko Great Sales atas nama salesman ini\)/);
+  assert.match(tanpa, /Banded: belum ada \(salesman belum punya toko di data bulan ini\)/);
+  const rk = (toko, alasan, kpi) => ({ bulan: '2026-11', toko, dts: [{ kode: 'D01', alasan }], total: { belumCukup: [], rows: kpi ? [{ kode: '101', dt_kode: 'D01', kpi }] : [] } });
+  const tanpaBanded = L.teks(L.blokSales(x({ rank: rk('pilihan', ['daftar_banded_kosong', 'tanpa_toko_pilihan'], { banded: { n: 0, tanpaData: true }, fop: { n: 0, tanpaData: true } }) })));
+  assert.match(tanpaBanded, /Banded \(toko pilihan HO\): belum ada \(daftar SKU Banded belum diupload\)/);
+  assert.match(tanpaBanded, /Weekly FOP \(toko pilihan HO\): belum ada \(belum ada toko ditandai remark di Outlet Master\)/);
+  const adaSemua = L.teks(L.blokSales(x({ rank: rk('semua', [], { banded: { n: 10, hit: 5, pct: 0.5, target: 0.8 }, fop: { n: 10, weekly: 4, pct: 0.4, target: 0.8 } }) })));
+  assert.match(adaSemua, /Banded \(semua outlet\): 50 %/); assert.match(adaSemua, /Weekly FOP \(semua outlet\): 40 %/);
+  assert.ok(!/hitungan JJ/.test(adaSemua));
+  const kosongSemua = L.teks(L.blokSales(x({ rank: rk('semua', [], { banded: { n: 0, tanpaData: true }, fop: { n: 0, tanpaData: false } }) })));
+  assert.match(kosongSemua, /Banded \(semua outlet\): belum ada \(belum ada toko dengan daftar Banded\)/);
+  assert.match(kosongSemua, /Weekly FOP \(semua outlet\): belum ada \(belum ada toko atas nama salesman ini\)/);
   assert.match(L.teks(L.blokSales(x({ rank: null, rankStatus: 'gagal' }))), /Banded: belum ada \(gagal dimuat/);
 });

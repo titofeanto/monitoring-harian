@@ -100,8 +100,8 @@ test('7. atribusi total: semua BU digabung, qty terbanyak, seri = kode lebih kec
     ['10', 'FOODS', 'B', 'F1', 5, '2026-11-03'], ['9', 'HOME CARE', 'B', 'H1', 5, '2026-11-03'],                                                    // B: seri -> 9
     ['21', 'FOODS', 'C', 'F1', 5, '2026-11-03'], ['21', 'FOODS', 'C', 'F1', -5, '2026-11-04'],                                                      // C: nol -> tanpa pemilik
   ];
-  const out = plain(g.computeSalesRank_({ dms: [HDR, ...rows], produk, outletMaster: [], dsr: [['kode_dsr', 'nama_dsr', 'channel'], ['22', 'Budi', 'GT']], stores: [{ outlet_kode: 'A', remark: 'LOCAL SPM', status: 'ACTIVE' }],
-    bandedSku: [], cfg: cfg(), hist: [], dtKode: 'D1', moq: 3 }));
+  const out = plain(g.computeSalesRank_({ dms: [HDR, ...rows], produk, outletMaster: [], dsr: [['kode_dsr', 'nama_dsr', 'channel'], ['22', 'Budi', 'GT']], stores: [{ o: 'A', g: 'SPM', pilihan: true, bp: [] }],
+    prior: {}, cfg: cfg(), dtKode: 'D1', moq: 3 }));
   const by = Object.fromEntries(out.total.stores.map(s => [s.o, s]));
   assert.equal(by.A.sm, '22'); assert.equal(by.B.sm, '9'); assert.equal(by.C, undefined);
   assert.equal(by.A.g, 'SPM'); assert.equal(by.A.wk, 2); assert.equal(by.A.ln, 2);   // minggu 45 dan 46; dua basepack (Foods 4, Home Care 6) >= 3

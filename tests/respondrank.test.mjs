@@ -17,7 +17,7 @@ const sm = (kode, nama, n, weekly, extra = {}) => Object.assign({ kode, nama, to
 // Atribusi total (plan 022): tiap salesman 10 toko dengan kode toko yang HARUS tidak bocor ('KODETOKO...').
 const totalOf = (r, sales) => ({ stores: sales.flatMap(s => Array.from({ length: 10 }, (_, i) => ({ o: 'KODETOKO' + r.dt_kode + s.kode + i, sm: s.kode, g: i % 2 ? 'SPM' : 'MINIS', wk: i < 7 ? 3 : 1, bh: i < 5 ? 1 : 0, ln: 4 }))),
   names: Object.fromEntries(sales.map(s => [s.kode, s.nama])), inactive: {} });
-const dtRes = (r, sales) => ({ dist_kode: r.dt_kode, dist_nama: r.nama_dt, stores: 9, bulan: '2026-11', tanggalData: '2026-11-17', catatan: {}, bu: { FOODS: { label: 'Foods', sales, belumTransaksi: 1 } }, total: totalOf(r, sales) });
+const dtRes = (r, sales) => ({ dist_kode: r.dt_kode, dist_nama: r.nama_dt, alasan: r.dt_kode === 'DA' ? ['daftar_banded_kosong'] : [], riwayatLengkap: r.dt_kode === 'DA' ? false : true, stores: 9, bulan: '2026-11', tanggalData: '2026-11-17', catatan: {}, bu: { FOODS: { label: 'Foods', sales, belumTransaksi: 1 } }, total: totalOf(r, sales) });
 const DATA = {
   DA: [sm('1', 'Ani', 10, 8), sm('2', 'Budi', 10, 6), sm('3', 'Cici', 3, 3)],     // Cici n<5: belum cukup
   DB: [sm('1', 'Dedi', 10, 8), sm('2', 'Eka', 10, 8), sm('3', 'Fani', 10, 5)],    // Dedi dan Eka nilai kembar 0.8 = Ani
@@ -26,18 +26,18 @@ const DATA = {
 function setup({ failDt = [] } = {}) {
   const ss = { getSheetByName: () => null, getSpreadsheetTimeZone: () => 'Asia/Jayapura' };
   const ctx = loadGs({ SpreadsheetApp: { getActiveSpreadsheet: () => ss }, globals: { Session: { getScriptTimeZone: () => 'Asia/Jayapura' } } });
-  ctx.__reg = reg; ctx.__data = DATA; ctx.__fail = failDt; ctx.__dtRes = dtRes;
+  ctx.__calls = []; ctx.__reg = reg; ctx.__data = DATA; ctx.__fail = failDt; ctx.__dtRes = dtRes;
   vm.runInContext(`
     readRegistry_ = () => __reg;
     readObjs_ = () => [];
     readGsCfg_ = () => ({ rank_min_toko: 5 });
     r2gForDt_ = r => ({ periode: '2026-11', dsr: { '1': { pct: 0.7, nKomp: 5, ss: { pct: 0.7, aktual: 123456789, target: 1 }, e2e: { pct: 0.7, a: 7, t: 10 }, e2s: { pct: 0.7, a: 7, t: 10 }, pastiUntung: { pct: 0.7, ach: 7, tot: 10 }, pastiLaku: { pct: 0.7, ach: 7, tot: 10 } } } });
-    salesRankForDt_ = r => __fail.includes(r.dt_kode) ? { dist_kode: r.dt_kode, dist_nama: r.nama_dt, error: 'Error: rahasia sheet ' + r.sheet_id } : __dtRes(r, __data[r.dt_kode]);
+    salesRankForDt_ = (r, cfg, variant) => (__calls.push([r.dt_kode, variant]), 0) || __fail.includes(r.dt_kode) ? { dist_kode: r.dt_kode, dist_nama: r.nama_dt, error: 'Error: rahasia sheet ' + r.sheet_id } : __dtRes(r, __data[r.dt_kode]);
   `, ctx);
   return ctx;
 }
 const body = o => JSON.parse(o.getContent());
-const call = (ctx, code) => body(ctx.doGet({ parameter: { view: 'rank', code } }));
+const call = (ctx, code, toko) => body(ctx.doGet({ parameter: Object.assign({ view: 'rank', code }, toko ? { toko } : {}) }));
 const keysDeep = (v, acc = new Set()) => { if (v && typeof v === 'object') Object.keys(v).forEach(k => { acc.add(k); keysDeep(v[k], acc); }); return acc; };
 
 test('a. akun DT-A menerima baris DT-B (lintas DT) dan peran pusat juga', () => {
@@ -114,4 +114,29 @@ test('e. satu DT galat tidak menggagalkan respons dan pesan galat tidak bocor', 
   assert.deepEqual(out.dts.map(d => [d.kode, d.status]), [['DA', 'ok'], ['DB', 'error']]);
   assert.ok(out.bu.FOODS.fop.every(r => r.dt_kode === 'DA'));
   assert.ok(!JSON.stringify(out).includes('rahasia'));
+});
+
+test('f. varian toko: bawaan pilihan, toko=semua diteruskan, cache terpisah per varian', () => {
+  const ctx = setup();
+  assert.equal(call(ctx, 'kodeP').toko, 'pilihan');
+  assert.deepEqual(ctx.__calls.map(c => c[1]), ['pilihan', 'pilihan']);
+  assert.equal(call(ctx, 'kodeP', 'semua').toko, 'semua');
+  assert.deepEqual(ctx.__calls.map(c => c[1]), ['pilihan', 'pilihan', 'semua', 'semua']);
+  const n = ctx.__calls.length;
+  call(ctx, 'kodeP', 'semua'); call(ctx, 'kodeA', 'pilihan');
+  assert.equal(ctx.__calls.length, n, 'varian yang sama dilayani dari cache');
+  assert.equal(call(ctx, 'kodeP', 'sembarang').toko, 'pilihan');
+});
+
+test('g. rankVariantFor_: salesman selalu semua, nilai aneh jadi pilihan', () => {
+  const g = setup();
+  assert.equal(g.rankVariantFor_({ peran: 'sales' }, 'pilihan'), 'semua');
+  assert.equal(g.rankVariantFor_({ peran: 'pusat' }, undefined), 'pilihan');
+  assert.equal(g.rankVariantFor_({ peran: 'dt' }, 'semua'), 'semua');
+  assert.equal(g.rankVariantFor_({ peran: 'dt' }, 'x'), 'pilihan');
+});
+
+test('h. alasan dan riwayat per DT ikut di dts[] tanpa bocor kode toko', () => {
+  const out = call(setup(), 'kodeA');
+  assert.deepEqual(out.dts.map(d => [d.kode, d.alasan, d.riwayatLengkap]), [['DA', ['daftar_banded_kosong'], false], ['DB', [], true]]);
 });

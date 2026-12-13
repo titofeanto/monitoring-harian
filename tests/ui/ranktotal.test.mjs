@@ -122,3 +122,23 @@ test('skor total kosong: mulai dari Jasper; kode tanpa KPI tidak tampil', { skip
     assert.match(h, /data-grup="jasper" aria-pressed="true"/); assert.equal(list(h).length, 5); assert.ok(!/KODEASING/.test(h)); assert.ok(!/NaN|undefined/.test(h.slice(h.indexOf('id="rkCard"'), h.indexOf('id="toast"'))));
   } finally { fs.rmSync(f, { force: true }); srv.close(); }
 });
+
+test('Pemilih toko pilihan HO atau semua outlet muncul untuk peran non-salesman dan tersimpan', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = await dom('/ranking.html?fx=dummy-rank&multi=1');
+    assert.match(h, /id="rkToko"/);
+    assert.match(h, /data-toko="pilihan" aria-pressed="true">Toko pilihan HO/);
+    assert.match(h, /data-toko="semua" aria-pressed="false">Semua outlet/);
+    const h2 = await dom('/ranking.html?fx=dummy-rank&multi=1' + click('[data-toko="semua"]'));
+    assert.match(h2, /data-toko="semua" aria-pressed="true">Semua outlet/);
+  } finally { srv.close(); }
+});
+
+test('Panel banding dengan HO muncul untuk Pusat dan minta pilih satu DT', { skip: !has && 'Chrome tidak ada' }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = await dom('/ranking.html?fx=dummy-rank&multi=1');
+    assert.match(h, /id="rkBandBox"/); assert.match(h, /Pilih satu DT di atas untuk membandingkan dengan data HO/);
+  } finally { srv.close(); }
+});

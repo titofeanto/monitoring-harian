@@ -13,17 +13,15 @@ const FOODS = 'FOODS', HC = 'HOME CARE', PC = 'PERSONAL CARE';
 
 // SKU F1..F5 Foods (F1 dan F2 satu basepack), H1/H2 Home Care, P1 Personal Care.
 const produk = [['SKUCode', 'LEVEL-9', 'BU'],
-  ['F1', 'BPF1', 'FOODS'], ['F2', 'BPF1', 'FOODS'], ['F3', 'BPF3', 'FOODS'], ['F4', 'BPF4', 'FOODS'], ['F5', 'BPF5', 'FOODS'],
+  ['F1', 'BPF1', 'FOODS'], ['F2', 'BPF1', 'FOODS'], ['F3', 'BPF3', 'FOODS'], ['F4', 'BPF4', 'FOODS'], ['F5', 'BPF5', 'FOODS'], ['F6', 'BPF6', 'FOODS'],
   ['H1', 'BPH1', 'HOME CARE'], ['H2', 'BPH2', 'HOME CARE'], ['P1', 'BPP1', 'PERSONAL CARE']];
-const banded = [
-  ...['F1', 'F2', 'F3', 'F4', 'F5', 'H1', 'H2', 'X9'].map(k => ({ channel: 'SPM', sku_kode: k, sku_nama: 'SKU ' + k })), // X9 tidak ada di MASTER_PRODUK
-  ...['F1', 'F2', 'F3', 'F4', 'H1'].map(k => ({ channel: 'MINIS', sku_kode: k, sku_nama: 'SKU ' + k })),
-];
+const BP_SPM = ['BPF1', 'BPF3', 'BPF4', 'BPF5', 'BPF6', 'BPH1', 'BPH2', 'BPX9'];   // BPX9 tidak ada di MASTER_PRODUK
+const BP_MINIS = ['BPF1', 'BPF3', 'BPF4', 'BPF5', 'BPH1'];
 const dsrTab = [['kode_dsr', 'nama_dsr', 'channel'], ['21', 'Ani', 'GT'], ['22', 'Budi', 'GT'], ['31', 'Citra', 'GT'], ['41', 'Dewi', 'GT']];
-const st = (kode, remark = 'LOCAL SPM', status = 'ACTIVE') => ({ outlet_kode: kode, outlet_nama: 'Toko ' + kode, remark, status });
+const st = (kode, g = 'SPM', bp = g === 'SPM' ? BP_SPM : BP_MINIS) => ({ o: kode, g, pilihan: true, bp });
 const run = (rows, o = {}) => plain(g.computeSalesRank_({
-  dms: [HDR, ...rows], produk, outletMaster: o.om || [], dsr: o.dsr || dsrTab, stores: o.stores || [], bandedSku: banded,
-  cfg: cfg(), hist: o.hist || [], dtKode: 'D1', moq: 3,
+  dms: [HDR, ...rows], produk, outletMaster: o.om || [], dsr: o.dsr || dsrTab, stores: o.stores || [], prior: o.prior || {},
+  cfg: cfg(), dtKode: 'D1', moq: 3,
 }));
 const sal = (out, bu, kode) => out.bu[bu].sales.find(s => s.kode === kode);
 
@@ -52,31 +50,34 @@ test('3. FOP BU: hanya baris BU itu; retur membatalkan minggu; WEEKLY = 3 minggu
     r('21', FOODS, 'M1', 'F1', 5, '2026-11-17'), r('21', FOODS, 'M1', 'F1', -5, '2026-11-18'),
     r('21', HC, 'M1', 'H1', 3, '2026-11-24'),
   ];
-  const out = run(rows, { stores: [st('A'), st('M1', 'LOCAL MINIS')] });
+  const out = run(rows, { stores: [st('A'), st('M1', 'MINIS')] });
   assert.deepEqual(sal(out, FOODS, '21').fop, { n: 2, weekly: 1, pct: 0.5, spmN: 1, spmWeekly: 1 });
   assert.deepEqual(sal(out, HC, '21').fop, { n: 2, weekly: 0, pct: 0, spmN: 1, spmWeekly: 0 });
 });
 
-test('4. Banded BU: SKU BU lain tidak ikut, ambang channel, kuartal sama ya / lain tidak, SKU tanpa BU dicatat', () => {
+test('4. Banded BU: basepack BU lain tidak ikut, ambang grup, riwayat kuartal dari prior, basepack tanpa BU dicatat, toko tanpa daftar tidak dihitung', () => {
   const rows = [
     ...['F1', 'F2', 'F3'].map(k => r('21', FOODS, 'A', k, 2, '2026-11-03')),
     r('31', HC, 'A', 'H2', 2, '2026-11-04'), r('41', PC, 'A', 'P1', 2, '2026-11-05'),
     ...['F1', 'F2', 'F3'].map(k => r('21', FOODS, 'B', k, 2, '2026-11-03')),
-    ...['F1', 'F2', 'F3'].map(k => r('21', FOODS, 'M1', k, 2, '2026-11-03')),
+    ...['F1', 'F3', 'F4'].map(k => r('21', FOODS, 'M1', k, 2, '2026-11-03')),
     ...['F1', 'F2'].map(k => r('21', FOODS, 'M2', k, 2, '2026-11-03')),
+    r('21', FOODS, 'Z', 'F1', 2, '2026-11-03'), r('21', FOODS, 'R', 'F1', 2, '2026-11-03'), r('21', FOODS, 'R', 'F1', -2, '2026-11-04'), r('21', FOODS, 'R', 'F5', 2, '2026-11-05'),
   ];
-  const hist = [{ periode: '2026-10', outlet_kode: 'A', banded_sku: 'F4,H1' }, { periode: '2026-09', outlet_kode: 'B', banded_sku: 'F4' }];
-  const out = run(rows, { stores: [st('A'), st('B'), st('M1', 'LOCAL MINIS'), st('M2', 'LOCAL MINIS')], hist });
-  // Foods SPM punya 5 SKU: A 3 bulan ini + F4 (Okt, Q4 sama) = 4/5 = 0,8 tercapai; B 3/5 = 0,6 (F4 dari Sep = Q3, tidak ikut).
-  // Foods Minis punya 4 SKU: M1 3/4 = 0,75 >= 0,7 tercapai; M2 2/4 = 0,5 tidak. H1 dari hist A tidak menambah Foods.
-  assert.deepEqual(sal(out, FOODS, '21').banded, { n: 4, hit: 2, pct: 0.5 });
-  // Home Care SPM punya 2 SKU (H1, H2): A beli H2 bulan ini + H1 dari hist Okt = 2/2 tercapai.
+  const prior = { A: { BPF4: true, BPF5: true, BPH1: true } };
+  const out = run(rows, { stores: [st('A'), st('B'), st('M1', 'MINIS'), st('M2', 'MINIS'), st('Z', 'SPM', []), st('R')], prior });
+  // Foods SPM punya 5 basepack (F1/F2 satu basepack): A beli BPF1, BPF3 + BPF4, BPF5 dari riwayat = 4/5 = 0,8 tercapai; B 2/5 tidak.
+  // Foods Minis punya 4 basepack: M1 3/4 = 0,75 >= 0,7 tercapai; M2 1/4 tidak. R: retur membatalkan BPF1, hanya BPF5 = 1/5 tidak. Z tanpa daftar tidak dihitung.
+  assert.deepEqual(sal(out, FOODS, '21').banded, { n: 5, hit: 2, pct: 0.4 });
+  // Home Care SPM punya 2 basepack (BPH1, BPH2): A beli H2 + BPH1 dari riwayat = 2/2 tercapai.
   assert.deepEqual(sal(out, HC, '31').banded, { n: 1, hit: 1, pct: 1 });
-  // Personal Care tidak punya SKU banded: toko tidak dihitung Banded, tetap dihitung FOP.
+  // Personal Care tidak punya basepack banded: tidak dihitung Banded, tetap dihitung FOP.
   assert.equal(sal(out, PC, '41').tokoBanded, 0);
   assert.equal(sal(out, PC, '41').banded.pct, null);
   assert.equal(sal(out, PC, '41').tokoFop, 1);
-  assert.equal(out.catatan.bandedTanpaBu, 1);   // X9
+  assert.equal(sal(out, FOODS, '21').tokoFop, 6);   // Z tetap masuk FOP
+  assert.equal(out.catatan.bandedTanpaBu, 1);       // BPX9
+  assert.equal(out.catatan.tokoTanpaDaftar, 1);     // Z
 });
 
 test('5. Assortment BU: basepack, MOQ 3, retur, hanya SPM/MINIS, toko tanpa qty bersih positif tidak aktif', () => {
@@ -94,8 +95,8 @@ test('5. Assortment BU: basepack, MOQ 3, retur, hanya SPM/MINIS, toko tanpa qty 
   assert.equal(sal(out, FOODS, '21').tokoAsrt, 2);
 });
 
-test('6. toko monitoring tanpa transaksi BU dihitung belumTransaksi (INACTIVE dan OTHERS tidak)', () => {
-  const stores = [st('A'), st('B'), st('C'), st('D', 'LOCAL SPM', 'INACTIVE'), st('E', 'OTHERS')];
+test('6. toko tanpa transaksi BU dihitung belumTransaksi', () => {
+  const stores = [st('A'), st('B'), st('C')];
   const out = run([r('21', FOODS, 'A', 'F1', 2, '2026-11-03'), r('31', HC, 'B', 'H1', 2, '2026-11-03')], { stores });
   assert.equal(out.bu[FOODS].belumTransaksi, 2);   // B, C
   assert.equal(out.bu[HC].belumTransaksi, 2);      // A, C
@@ -132,7 +133,7 @@ test('8. rankSales_: urutan menurun, seri berbagi peringkat, n < minimal tanpa p
 
 test('9. DMS kosong atau tanpa kolom Sub_division: hasil kosong tanpa galat', () => {
   assert.deepEqual(plain(g.computeSalesRank_({ dms: [] })).bu, {});
-  const noBu = plain(g.computeSalesRank_({ dms: [['Salesman', 'Outlet', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate'], ['21', 'A', 'F1', 2, '2026-11-03']], produk, stores: [st('A')], bandedSku: banded, cfg: cfg() }));
+  const noBu = plain(g.computeSalesRank_({ dms: [['Salesman', 'Outlet', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate'], ['21', 'A', 'F1', 2, '2026-11-03']], produk, stores: [st('A')], cfg: cfg() }));
   assert.deepEqual(noBu.bu, {});
   assert.deepEqual(plain(g.rankSales_([], 5)).bu, {});
   assert.deepEqual(plain(g.rankSales_([{ error: 'x' }], 5)).bu, {});
@@ -149,7 +150,7 @@ test('10. respondGs_ memuat ranking; satu DT gagal tidak menggagalkan DT lain', 
   const ctx = loadGs({
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ({ getSheetByName: n => (n === 'MASTER_PRODUK' ? sh(produk) : null) }) },
   });
-  ctx.__pay = { sidD1: { builtAt: 't1', tabs: { DMS_EXTRACT: [HDR, r('21', FOODS, 'A', 'F1', 2, '2026-11-03')], OUTLET_MASTER: [], DSR: dsrTab } } };
+  ctx.__pay = { sidD1: { builtAt: 't1', tabs: { DMS_EXTRACT: [HDR, r('21', FOODS, 'A', 'F1', 2, '2026-11-03')], OUTLET_MASTER: [['Outlet Code', 'Outlet Type Desc', 'Banner Desc', 'Active'], ['D1A', 'LOCAL SUPERMARKET', 'LOCAL SPM', 'Active']], DSR: dsrTab } } };
   // getPayload_ palsu: D1 ada, D2 gagal baca
   ctx.getPayload_ = id => { if (!ctx.__pay[id]) throw new Error('gagal baca ' + id); return ctx.__pay[id]; };
   const reg = [{ peran: 'dt', dt_kode: 'D1', sheet_id: 'sidD1', nama_dt: 'DT Satu' }, { peran: 'dt', dt_kode: 'D2', sheet_id: 'sidD2', nama_dt: 'DT Dua' }];

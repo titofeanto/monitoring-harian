@@ -152,5 +152,28 @@
   function isiJalur() { [].forEach.call(document.querySelectorAll('[data-jalur]'), el => { el.innerHTML = '<span>' + jalur(el.dataset.jalur) + '</span><a href="index.html#jas">Jasper Saya</a>'; }); }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', isiJalur); else isiJalur(); }
 
+  /* Varian toko untuk Banded dan Weekly FOP: 'pilihan' = toko pilihan HO (bawaan), 'semua' = semua outlet aktif. Salesman selalu semua outlet (diatur server). */
+  const TOKO_KEY = 'mh_toko_view';
+  const TOKO_LABEL = { pilihan: 'Toko pilihan HO', semua: 'Semua outlet' };
+  const MHToko = {
+    get() { try { return window.localStorage.getItem(TOKO_KEY) === 'semua' ? 'semua' : 'pilihan'; } catch (e) { return 'pilihan'; } },
+    set(v) { try { window.localStorage.setItem(TOKO_KEY, v === 'semua' ? 'semua' : 'pilihan'); } catch (e) { /* mode privat */ } },
+    bolehPilih: peran => peran !== 'sales',
+    label: v => TOKO_LABEL[v === 'semua' ? 'semua' : 'pilihan'],
+    /** Teks selisih JJ dan HO (dari ?view=banding) untuk dikirim sebagai feedback ke HO. */
+    bandingTeks(b) {
+      const pc = v => Math.round(v * 100) + '%', tg = t => String(t || '').slice(0, 10);
+      const out = ['Banding JJ dengan HO · ' + ((b.dt && b.dt.nama) || '') + ' · data JJ ' + tg(b.tanggalData) + ' (toko pilihan HO)'];
+      (b.rows || []).forEach(r => {
+        const j = r.jj && r.jj.n ? 'JJ ' + r.jj.hit + ' dari ' + r.jj.n + ' (' + pc(r.jj.pct) + ')' : 'JJ belum ada';
+        const h = r.ho ? 'HO ' + pc(r.ho.pct) : 'HO belum ada';
+        out.push(r.label + ': ' + j + ', ' + h + (r.selisih === null || r.selisih === undefined ? '' : ', selisih ' + (r.selisih > 0 ? '+' : '') + r.selisih + ' poin' + (r.perhatian ? ' (perlu dicek)' : '')));
+      });
+      return out.join('\n');
+    },
+    param(peran) { return MHToko.bolehPilih(peran) ? '&toko=' + MHToko.get() : ''; },
+  };
+  window.MHToko = MHToko;
+
   window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow };
 })();

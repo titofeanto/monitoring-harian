@@ -220,8 +220,11 @@ export function buildDummy({ seed = 2026, tanpaData = false, katKosong = false, 
       ['asrt', 'Assortment', 'asrt', 'bw', 1, 1.1, 1, 0.8, 200000, 150000, 50000, ''],
       ['eco', 'ECO', 'eco', 'bw', 1, 1.1, 1, 0.8, 200000, 150000, 50000, ''],
       ['bp', 'Basepack toko', 'bp', 'bw', 1, 1.1, 1, 0.8, 150000, 100000, 50000, '']];
-    const om = [['Outlet Code', 'Outlet Name', 'Salesman', 'PJP Day', 'Outlet Type Desc', 'Outlet sub-Type Description']];
-    g.stores.forEach(s => om.push([def.kode + s.suffix, s.nama, def.sales.find(x => x.kode === s.sm).nama, s.pjp, s.ch === 'GT' ? 'LOCAL GT' : KANAL[s.ch], s.ch === 'SPM' ? 'Supermarket' : s.ch === 'MINIS' ? 'Minimarket' : 'Toko']));
+    const om = [['Outlet Code', 'Outlet Name', 'Salesman', 'PJP Day', 'Outlet Type Desc', 'Outlet sub-Type Description', 'Banner Desc', 'Active']];
+    g.stores.forEach(s => om.push([def.kode + s.suffix, s.nama, def.sales.find(x => x.kode === s.sm).nama, s.pjp, s.ch === 'GT' ? 'LOCAL GT' : KANAL[s.ch], s.ch === 'SPM' ? 'Supermarket' : s.ch === 'MINIS' ? 'Minimarket' : 'Toko', s.remark, s.status === 'INACTIVE' ? 'Inactive' : 'Active']));
+    // SKU_KPI jenis BANDED per channel (basepack dari SKU banded katalog), format tool upload.
+    const skuKpi = [['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd']];
+    ['SPM', 'MINIS'].forEach(ch => [...new Set(cat.banded[ch].map(x => cat.skus.find(k => k.code === x.code).bp))].forEach(bp => skuKpi.push(['BANDED', KANAL[ch], bp, cat.bps.find(b => b.code === bp).name, ''])));
     const produk = [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack']].concat(cat.skus.map(s => [s.code, s.bp, s.bu, cat.bps.find(b => b.code === s.bp).name]));
     // NORMS_SKU: 3 baris per toko monitoring (target SOQ), campuran tercapai dan belum.
     const norms = [['PACKTYPE', 'OutletCode', 'LEVEL-9', 'SUB DIVISION2', 'Target SOQ (in pcs)']];
@@ -245,7 +248,7 @@ export function buildDummy({ seed = 2026, tanpaData = false, katKosong = false, 
     dts[def.kode] = {
       CONFIG: [['key', 'value'], ['dt_kode', def.kode], ['dt_nama', def.nama], ['periode', BULAN], ['tanggal_data', DATA_UNTIL], ['ngdms_tanggal_data', DATA_UNTIL], ['hk_total', 25], ['hk_run', 13],
         ['band_green', 90], ['band_amber', 70], ['rate_sku_fokus', 1000], ['rate_npd_regular', 1000], ['rate_npd_thematic', 1000], ['npd_thematic_eco_min', 0.5], ['add_mid_pct', 0.4], ['add_reward', 100000]],
-      TARGET: target, DMS_EXTRACT: g.dms, NORMS_SKU: norms, SKU_FOKUS: focus, DSR: dsr, OUTLET_MASTER: om, KPI: kpi, MASTER_PRODUK: produk,
+      TARGET: target, DMS_EXTRACT: g.dms, NORMS_SKU: norms, SKU_FOKUS: focus, DSR: dsr, OUTLET_MASTER: om, SKU_KPI: skuKpi, KPI: kpi, MASTER_PRODUK: produk,
       HARI_LIBUR: [['tanggal', 'keterangan'], ['2026-08-17', 'Hari Kemerdekaan'], ['2026-12-25', 'Natal'], ['2027-01-01', 'Tahun Baru']],
       NGDMS_ASRT: ngd, HASIL_PERHITUNGAN: hasil,
     };

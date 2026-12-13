@@ -36,6 +36,10 @@
     return (t.rows || []).concat(t.belumCukup || []).find(r => String(r.kode) === String(kode)) || null;
   };
 
+  /** Pemilih toko yang dihitung untuk Banded dan Weekly FOP (Supervisor, DT, Pusat). Salesman tidak melihatnya: server memakai semua outlet. */
+  const tokoBar = () => '<div class="st-seg rkx-tk" role="group" aria-label="Toko yang dihitung">' + ['pilihan', 'semua'].map(v => '<button type="button" data-toko="' + v + '" aria-pressed="' + (window.MHToko.get() === v) + '">' + window.MHToko.label(v) + '</button>').join('') + '</div>';
+  const ikatToko = (el, ulang) => el.querySelectorAll('[data-toko]').forEach(b => { b.onclick = () => { if (window.MHToko.get() === b.dataset.toko) return; window.MHToko.set(b.dataset.toko); ST.at.rank = 0; ST.rank = ''; ulang(); }; });
+
   /** Semua angka halaman, murni. x = { M, model, d, rank, hadir } */
   function hitung(x) {
     const { M, model, d } = x, c = M.calc(d, model.rules, M.zeroSim());
@@ -84,7 +88,7 @@
       ['fop', 'Weekly FOP', () => { const z = gs && gs.fop; return z && z.n ? { pct: z.pct, m: z.weekly + ' dari ' + z.n + ' toko order minimal ' + need + ' minggu bulan ini' + (z.n > z.weekly ? ', ' + (z.n - z.weekly) + ' belum' : '') } : g('fop', y => ({ pct: y.pct, m: y.weekly + ' dari ' + y.n + ' toko order tiap minggu' })); }],
       ['asrt', 'Assortment', () => { const z = gs && gs.asrt; return z && z.tokoTarget ? { pct: z.pct, m: nf.format(z.aktual) + ' SKU berbeda dari target ' + nf.format(Math.round(z.target)) + ' (rata-rata 3 bulan + 15%), ' + z.tokoNaik + ' dari ' + z.tokoTarget + ' toko sudah naik' } : g('asrt', y => ({ pct: y.pct, m: nf.format(y.lines) + ' lines, target ' + nf.format(y.target) })); }],
     ];
-    h += '<section class="card st-top"><div class="st-h"><h2>Great Sales</h2><p>Bukan Jasper, tetapi membuat Jasper lebih mudah</p></div><ul class="js-list">' + NJ.map(n => {
+    h += '<section class="card st-top"><div class="st-h"><h2>Great Sales</h2><p>Bukan Jasper, tetapi membuat Jasper lebih mudah</p></div>' + (x.model.sales ? '' : tokoBar()) + '<ul class="js-list">' + NJ.map(n => {
       const z = n[2](), muat = st.rank === 'muat' && !gs;
       return baris({ n: n[1], m: z ? z.m : muat ? '' : KOSONG[n[0]], v: z ? p0(z.pct) : muat ? MUAT : '–', p: z ? z.pct : null, neg: z && z.pct < 0.7, mati: !z, a: U.jalur(n[0]), h: 'great-sales.html#' + n[0], hl: 'Buka ' + n[1] });
     }).join('') +
@@ -115,9 +119,9 @@
     if (ST.code !== code) { ST.code = code; ST.rank = ST.hadir = ''; ST.data = {}; ST.at = {}; }
     if (ST[view] === 'muat' || Date.now() - (ST.at[view] || 0) < (ST[view] === 'gagal' ? 15e3 : 3e5)) return;   // gagal dicoba lagi, data lebih dari 5 menit diambil ulang
     ST[view] = 'muat'; ST.at[view] = Date.now();
-    try { const c = JSON.parse(localStorage.getItem(KEY[view]) || 'null'); if (c && c.code === code && c.data && c.data.mode === view) ST.data[view] = c.data; } catch (e) { /* salinan rusak */ }
+    try { const c = JSON.parse(localStorage.getItem(KEY[view]) || 'null'); if (c && c.code === code && c.data && c.data.mode === view && (view !== 'rank' || c.data.toko === window.MHToko.get())) ST.data[view] = c.data; } catch (e) { /* salinan rusak */ }
     const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
-    ambil(base + (base.includes('?') ? '&' : '?') + 'view=' + view + '&code=' + encodeURIComponent(code), 3).then(d => {
+    ambil(base + (base.includes('?') ? '&' : '?') + 'view=' + view + '&code=' + encodeURIComponent(code) + (view === 'rank' ? window.MHToko.param('') : ''), 3).then(d => {
       if (ST.code !== code) return;
       if (d && d.mode === view) { ST.data[view] = d; try { localStorage.setItem(KEY[view], JSON.stringify({ code, data: d, at: Date.now() })); } catch (e) { /* penuh */ } }
       ST[view] = 'ok'; selesai();
@@ -132,11 +136,12 @@
       if (!x.d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       el.innerHTML = html(x, { rank: ST.data.rank ? 'ok' : ST.rank, hadir: ST.data.hadir ? 'ok' : ST.hadir });
       el.querySelectorAll('[data-ke]').forEach(b => { b.onclick = () => ctx.buka(b.dataset.ke); });
+      ikatToko(el, () => { gambar(); muat(ctx.code, 'rank', gambar); });
       el.querySelector('[data-jswa]').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(teks(x)), '_blank');
       el.querySelector('[data-jscp]').onclick = () => navigator.clipboard.writeText(teks(x)).then(() => ctx.toast('Teks disalin'), () => ctx.toast('Browser tidak mengizinkan salin otomatis'));
     };
     gambar();
     if (ctx.code) { muat(ctx.code, 'rank', gambar); muat(ctx.code, 'hadir', gambar); }
   }
-  window.MHJasper = { muat, data: v => ST.data[v] || null, status: v => ST[v], render, hitung, hadirOf, rankOf, html, teks };
+  window.MHJasper = { tokoBar, ikatToko, muat, data: v => ST.data[v] || null, status: v => ST[v], render, hitung, hadirOf, rankOf, html, teks };
 })();

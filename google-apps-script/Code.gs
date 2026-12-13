@@ -138,7 +138,8 @@ function doGet(e) {
     if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
     if (p.view === 'stok') return jsonMe_(me, respondStok_(me, reg, String(p.dt || '').trim()));
     if (p.view === 'hadir') return jsonMe_(me, respondHadir_(me, reg, String(p.dt || '').trim()));
-    if (p.view === 'rank') return jsonMe_(me, respondRank_(me, reg));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
+    if (p.view === 'rank') return jsonMe_(me, respondRank_(me, reg, String(p.toko || '').trim()));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
+    if (p.view === 'banding') return jsonMe_(me, respondBanding_(me, reg, String(p.dt || '').trim()));   // pembanding HO vs JJ: DT sendiri, atau pusat per DT
     if (p.view === 'poidm') return jsonMe_(me, respondPoIdm_(me, reg, String(p.dt || '').trim(), String(p.hal || '')));   // halaman PO IDM: hanya DT di PO_IDM_DTS
     if (p.view === 'kategori') return jsonMe_(me, respondKategori_(me, reg));   // menu Kategori (plan 034): peran pusat semua DT, peran dt hanya DT sendiri
 
@@ -886,7 +887,7 @@ function respondGs_(me, reg, dtWanted) {
     Object.keys(kodes).filter(k => !have[k]).forEach(k => mon.noDt.push({ dist_kode: k, dist_nama: kodes[k], stores: toko.filter(t => String(t.dist_kode) === k).length }));
   }
   // Ranking sales per BU (FOP, Banded, Assortment) dari DT dalam cakupan; DT yang gagal tidak menggagalkan yang lain.
-  const rankRes = asrtDts.map(x => salesRankForDt_(x, toko, bandedSku, cfg, hist));
+  const rankRes = asrtDts.map(x => salesRankForDt_(x, cfg, 'pilihan'));
   const ranking = rankSales_(rankRes, cfg.rank_min_toko);
   ranking.perDt = rankRes.map(d => ({ dist_kode: d.dist_kode, dist_nama: d.dist_nama, stores: d.stores || 0, status: d.error ? 'error' : d.bulan ? 'ok' : 'tanpa_data', error: d.error || '' }));
   const dts = me.peran === 'pusat' ? reg.filter(r => r.peran === 'dt' && r.sheet_id).map(r => ({ kode: r.dt_kode, nama: r.nama_dt })) : null;
@@ -1036,6 +1037,96 @@ function asrtChannelOf_(typeDesc) {
   if (t.indexOf('SUPERMARKET') >= 0 || /\bSPM\b/.test(t)) return 'SPM';
   if (t.indexOf('MINIS') >= 0) return 'MINIS';
   return t ? 'LAIN' : '';
+}
+
+// ====================== Banded dan FOP dari referensi sendiri (rancangan 2026-12-13) ======================
+// Toko dan daftar basepack Banded dibentuk dari OUTLET_MASTER + SKU_KPI per DT, bukan dari data HO bulanan.
+
+function rankColIdx_(hdr, alts) {
+  const h = (hdr || []).map(x => String(x).replace(/\s+/g, ' ').trim().toLowerCase());
+  for (let i = 0; i < alts.length; i++) { const k = h.indexOf(alts[i].toLowerCase()); if (k >= 0) return k; }
+  return -1;
+}
+
+/**
+ * Pure. Toko aktif grup SPM/MINIS satu DT, tiap toko dengan daftar basepack Banded-nya.
+ * in_ = { outletMaster, skuKpi (array 2D, baris 1 header), cfg, dtKode, tanggal 'YYYY-MM-DD' }
+ * return { stores: [{ o, g: 'SPM'|'MINIS', pilihan, bp: [basepack] }], alasan: ['daftar_banded_kosong'|'tanpa_toko_pilihan'] }
+ * pilihan = nilai kolom Remark (bila ada, kalau tidak Banner Desc) cocok dengan cfg.remark_spm / remark_minis.
+ * Daftar bp: baris BANDED yang channel-nya persis sub-type toko; kalau tidak ada, persis Outlet Type; kalau tidak ada,
+ * baris yang channel-nya berdiri untuk grup toko (asrtChannelOf_). Baris dengan berlaku_sd < tanggal dilewati.
+ */
+function rankStoresFromRef_(in_) {
+  const om = in_.outletMaster || [], kpi = in_.skuKpi || [], cfg = in_.cfg || {}, dtKode = in_.dtKode, tanggal = in_.tanggal || '';
+  const up = v => String(v === null || v === undefined ? '' : v).trim().toUpperCase();
+  const alasan = [], stores = [];
+  const rows = [];
+  if (kpi.length) {
+    const j = rankColIdx_(kpi[0], ['jenis']), c = rankColIdx_(kpi[0], ['channel']), b = rankColIdx_(kpi[0], ['LEVEL-9', 'basepack']), d = rankColIdx_(kpi[0], ['berlaku_sd', 'berlaku s/d']);
+    if (j >= 0 && c >= 0 && b >= 0) kpi.slice(1).forEach(r => {
+      if (up(r[j]) !== 'BANDED') return;
+      const bp = String(r[b] === undefined ? '' : r[b]).trim(), ch = up(r[c]); if (!bp || !ch) return;
+      const sd = d >= 0 ? asrtIso_(r[d]) : '';
+      if (sd && tanggal && sd < tanggal) return;
+      rows.push({ ch: ch, grp: asrtChannelOf_(ch), bp: bp });
+    });
+  }
+  if (!rows.length) alasan.push('daftar_banded_kosong');
+  if (om.length) {
+    const cC = rankColIdx_(om[0], ['Outlet Code']), cT = rankColIdx_(om[0], ['Outlet Type Desc']), cS = rankColIdx_(om[0], ['Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Desc']),
+      cA = rankColIdx_(om[0], ['Active']);
+    let cR = rankColIdx_(om[0], ['Remark']); if (cR < 0) cR = rankColIdx_(om[0], ['Banner Desc']);
+    const remarkOf = { SPM: monList_(cfg.remark_spm), MINIS: monList_(cfg.remark_minis) };
+    const cache = Object.create(null);
+    if (cC >= 0 && cT >= 0) om.slice(1).forEach(r => {
+      let o = String(r[cC] === undefined ? '' : r[cC]).trim(); if (!o) return;
+      if (dtKode && o.indexOf(dtKode) === 0 && o.length > dtKode.length) o = o.slice(dtKode.length);
+      if (cA >= 0 && ['ACTIVE', 'Y', 'YES', '1', 'TRUE'].indexOf(up(r[cA])) < 0) return;
+      const grp = asrtChannelOf_(r[cT]); if (grp !== 'SPM' && grp !== 'MINIS') return;
+      const type = up(r[cT]), sub = cS >= 0 ? up(r[cS]) : '', key = grp + '|' + type + '|' + sub;
+      if (!cache[key]) {
+        let pick = sub ? rows.filter(x => x.ch === sub) : [];
+        if (!pick.length) pick = rows.filter(x => x.ch === type);
+        if (!pick.length) pick = rows.filter(x => x.grp === grp);
+        const seen = Object.create(null);
+        cache[key] = pick.filter(x => !seen[x.bp] && (seen[x.bp] = true)).map(x => x.bp);
+      }
+      const rm = cR >= 0 ? up(r[cR]) : '';
+      stores.push({ o: o, g: grp, pilihan: !!rm && remarkOf[grp].indexOf(rm) >= 0, bp: cache[key].slice() });
+    });
+  }
+  if (!stores.some(s => s.pilihan)) alasan.push('tanpa_toko_pilihan');
+  return { stores: stores, alasan: alasan };
+}
+
+/**
+ * Pure. Basepack yang sudah dibeli tiap toko di bulan-bulan sebelum bulan data dalam kuartal yang sama (dari TREND_OUTLET:
+ * outlet | bulan | sku, SKU dipisah koma). Bulan data sendiri diambil dari extract, jadi tidak dibaca di sini.
+ * return { prior: { outlet: { basepack: true } }, lengkap } ; lengkap = setiap bulan kuartal sebelum bulan data ada di trend.
+ */
+function rankPriorFromTrend_(in_) {
+  const bulan = in_.bulan, dtKode = in_.dtKode, tr = in_.trend || [], produk = in_.produk || [];
+  const sku2bp = Object.create(null);
+  if (produk.length) {
+    const pS = rankColIdx_(produk[0], ['SKUCode']), pB = rankColIdx_(produk[0], ['LEVEL-9']);
+    if (pS >= 0 && pB >= 0) produk.slice(1).forEach(r => { const a = String(r[pS]).trim(), b = String(r[pB]).trim(); if (a && b) sku2bp[a] = b; });
+  }
+  const prior = Object.create(null), ada = Object.create(null);
+  if (tr.length) {
+    const cO = rankColIdx_(tr[0], ['outlet']), cB = rankColIdx_(tr[0], ['bulan']), cK = rankColIdx_(tr[0], ['sku']);
+    if (cO >= 0 && cB >= 0 && cK >= 0) tr.slice(1).forEach(r => {
+      const p = String(r[cB]).trim().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(p) || p >= bulan || monQuarter_(p) !== monQuarter_(bulan)) return;
+      ada[p] = true;
+      let o = String(r[cO]).trim(); if (!o) return;
+      if (dtKode && o.indexOf(dtKode) === 0 && o.length > dtKode.length) o = o.slice(dtKode.length);
+      String(r[cK] === undefined ? '' : r[cK]).split(',').forEach(k => { const bp = sku2bp[k.trim()]; if (bp) { prior[o] = prior[o] || {}; prior[o][bp] = true; } });
+    });
+  }
+  const y = +bulan.slice(0, 4), m = +bulan.slice(5, 7), q0 = Math.floor((m - 1) / 3) * 3 + 1;
+  let lengkap = true;
+  for (let k = q0; k < m; k++) if (!ada[y + '-' + (k < 10 ? '0' : '') + k]) lengkap = false;
+  return { prior: prior, lengkap: lengkap };
 }
 
 /** 'dd/MM/yyyy' atau 'yyyy-MM-dd' -> 'yyyy-MM-dd' ('' kalau tidak terbaca). */
@@ -1236,7 +1327,8 @@ function rankCodeLess_(a, b) {
  * Pure. Peringkat salesman per BU untuk Weekly FOP, Banded, Assortment, satu DT, bulan data terbaru.
  * in_ = { dms, produk, outletMaster, dsr, stores, bandedSku, cfg, hist, dtKode, moq }
  *   dms, produk, outletMaster, dsr = array 2D (baris 1 header) seperti tab Sheet DT
- *   stores = [{outlet_kode, outlet_nama, remark, status}] toko monitoring DT itu; bandedSku, cfg, hist seperti computeMon_
+ *   stores = [{o, g:'SPM'|'MINIS', bp:[basepack Banded toko itu]}] dari rankStoresFromRef_ (sudah disaring varian);
+ *   prior = { outlet: { basepack: true } } dari rankPriorFromTrend_; cfg = GS_CONFIG (banded_spm, banded_minis, fop_weekly)
  * return { bulan, tanggalData,
  *   bu: { '<BU>': { label, sales: [{ kode, nama, tokoFop, fop:{n,weekly,pct,spmN,spmWeekly}, tokoBanded, banded:{n,hit,pct}, tokoAsrt, asrt:{toko,lines,perToko} }],
  *                   belumTransaksi } },
@@ -1245,7 +1337,7 @@ function rankCodeLess_(a, b) {
 function computeSalesRank_(in_) {
   const col = (hdr, alts) => { const h = hdr.map(x => String(x).replace(/\s+/g, ' ').trim().toLowerCase()); for (let i = 0; i < alts.length; i++) { const k = h.indexOf(alts[i].toLowerCase()); if (k >= 0) return k; } return -1; };
   const dms = in_.dms || [], produk = in_.produk || [], outletMaster = in_.outletMaster || [], dsr = in_.dsr || [];
-  const stores = in_.stores || [], bandedSku = in_.bandedSku || [], hist = in_.hist || [], cfg = in_.cfg || {};
+  const stores = in_.stores || [], prior = in_.prior || {}, cfg = in_.cfg || {};
   const moq = in_.moq || ASRT_MOQ, dtKode = in_.dtKode;
   const out = { bulan: '', tanggalData: '', bu: {}, catatan: { bandedTanpaBu: 0, salesTanpaNama: 0 }, total: { stores: [], names: {}, inactive: {} } };
   if (!dms.length) return out;
@@ -1289,32 +1381,17 @@ function computeSalesRank_(in_) {
       chOf[c] = asrtChannelOf_(cT >= 0 ? r[cT] : '');
     });
   }
-  // Toko monitoring (aturan sama dengan computeMon_)
-  const remarkOf = { SPM: monList_(cfg.remark_spm), MINIS: monList_(cfg.remark_minis) };
-  const monitored = [];
-  stores.forEach(s => {
-    if (String(s.status || '').trim().toUpperCase() === 'INACTIVE') return;
-    const r = String(s.remark || '').trim().toUpperCase();
-    const g = remarkOf.SPM.indexOf(r) >= 0 ? 'SPM' : remarkOf.MINIS.indexOf(r) >= 0 ? 'MINIS' : '';
-    if (g) monitored.push({ o: String(s.outlet_kode).trim(), g: g });
-  });
-  // EVB kuartal: SKU banded yang dibeli di bulan lain dalam kuartal yang sama (dari GS_BULANAN)
-  const prior = Object.create(null);
-  hist.forEach(h => {
-    if (String(h.periode) >= bulan || monQuarter_(h.periode) !== monQuarter_(bulan)) return;
-    const o = String(h.outlet_kode).trim(); prior[o] = prior[o] || {};
-    String(h.banded_sku || '').split(',').forEach(k => { k = k.trim(); if (k) prior[o][k] = true; });
-  });
+  // Toko yang dihitung: sudah ditentukan pemanggil (rankStoresFromRef_). Daftar basepack Banded melekat di tiap toko.
+  const monitored = stores.map(x => ({ o: String(x.o).trim(), g: x.g, bp: x.bp || [] }));
 
   // Satu putaran baris DMS bulan data
-  const att = Object.create(null), wk = Object.create(null), bpNet = Object.create(null), skuNet = Object.create(null);
+  const att = Object.create(null), wk = Object.create(null), bpNet = Object.create(null);
   const attAll = Object.create(null), wkAll = Object.create(null), bpAll = Object.create(null);   // gabungan semua BU, untuk skor total DSR (plan 022)
   const add = (root, a, b, c, q) => { const x = root[a] = root[a] || {}, y = x[b] = x[b] || {}; y[c] = (y[c] || 0) + q; };
   body.forEach(r => {
     const d = asrtIso_(r[cD]); if (!d || d.slice(0, 7) !== bulan) return;
     const o = String(r[cO]).trim(); if (!o) return;
     const q = asrtNum_(r[cQ]), k = cK >= 0 ? String(r[cK]).trim() : '';
-    if (k) { const y = skuNet[o] = skuNet[o] || {}; y[k] = (y[k] || 0) + q; }
     const smAll = rankSmCode_(r[cS]);
     if (smAll) { const y = attAll[o] = attAll[o] || {}; y[smAll] = (y[smAll] || 0) + q; }
     { const y = wkAll[o] = wkAll[o] || {}, w = monIsoWeek_(d); y[w] = (y[w] || 0) + q; }
@@ -1327,8 +1404,11 @@ function computeSalesRank_(in_) {
   });
 
   const need = Math.max(1, Math.round(cfg.fop_weekly || 3));
-  const tanpaBu = Object.create(null); bandedSku.forEach(b => { if (!sku2bu[String(b.sku_kode).trim()]) tanpaBu[String(b.sku_kode).trim()] = true; });
+  // BU sebuah basepack = BU SKU pertama yang memetakannya (MASTER_PRODUK)
+  const bp2bu = Object.create(null); Object.keys(sku2bp).forEach(k => { if (sku2bu[k] && !bp2bu[sku2bp[k]]) bp2bu[sku2bp[k]] = sku2bu[k]; });
+  const tanpaBu = Object.create(null); monitored.forEach(m => m.bp.forEach(b => { if (!bp2bu[b]) tanpaBu[b] = true; }));
   out.catatan.bandedTanpaBu = Object.keys(tanpaBu).length;
+  out.catatan.tokoTanpaDaftar = monitored.filter(m => !m.bp.length).length;
   const namedSeen = Object.create(null);
 
   RANK_BU.forEach(def => {
@@ -1352,10 +1432,10 @@ function computeSalesRank_(in_) {
       e.tokoFop++; e.fop.n++;
       if (m.g === 'SPM') e.fop.spmN++;
       if (ws >= need) { e.fop.weekly++; if (m.g === 'SPM') e.fop.spmWeekly++; }
-      // Banded: hanya SKU banded BU ini untuk channel toko
-      const list = bandedSku.filter(b => b.channel === m.g && sku2bu[String(b.sku_kode).trim()] === bu);
+      // Banded: hanya basepack banded BU ini dari daftar toko; terbeli = qty bersih bulan data > 0 atau ada di riwayat kuartal
+      const list = m.bp.filter(b => bp2bu[b] === bu);
       if (!list.length) return;
-      const bought = list.filter(b => { const k = String(b.sku_kode).trim(); return ((skuNet[m.o] || {})[k] || 0) > 0 || (prior[m.o] && prior[m.o][k]); }).length;
+      const bought = list.filter(b => ((bpAll[m.o] || {})[b] || 0) > 0 || (prior[m.o] && prior[m.o][b])).length;
       const thr = m.g === 'SPM' ? cfg.banded_spm : cfg.banded_minis;
       e.tokoBanded++; e.banded.n++;
       if (Math.round(bought / list.length * 1000) / 1000 >= thr) e.banded.hit++;
@@ -1382,7 +1462,7 @@ function computeSalesRank_(in_) {
 
   // Atribusi TOTAL (semua BU digabung): salesman dengan qty bersih total terbanyak (seri: kode lebih kecil).
   // Per toko dikeluarkan hanya angka ringkas; PS dan target Assortment ditempel kemudian oleh computeDsrTotals_.
-  const grpOf = Object.create(null); monitored.forEach(m => { grpOf[m.o] = m.g; });
+  const grpOf = Object.create(null), bpOf = Object.create(null); monitored.forEach(m => { grpOf[m.o] = m.g; bpOf[m.o] = m.bp; });
   Object.keys(attAll).forEach(o => {
     let best = '', bq = 0;
     Object.keys(attAll[o]).forEach(sm => { const q = attAll[o][sm]; if (q > bq || (q === bq && q > 0 && rankCodeLess_(sm, best))) { best = sm; bq = q; } });
@@ -1391,9 +1471,9 @@ function computeSalesRank_(in_) {
     const wks = Object.keys(wkAll[o] || {}).filter(w => wkAll[o][w] > 0).length;
     let bh = null;
     if (g) {
-      const list = bandedSku.filter(b => b.channel === g);
+      const list = bpOf[o] || [];
       if (list.length) {
-        const bought = list.filter(b => { const k = String(b.sku_kode).trim(); return ((skuNet[o] || {})[k] || 0) > 0 || (prior[o] && prior[o][k]); }).length;
+        const bought = list.filter(b => ((bpAll[o] || {})[b] || 0) > 0 || (prior[o] && prior[o][b])).length;
         const thr = g === 'SPM' ? cfg.banded_spm : cfg.banded_minis;
         bh = Math.round(bought / list.length * 1000) / 1000 >= thr ? 1 : 0;
       }
@@ -1817,18 +1897,22 @@ function rankPublicRow_(r) {
   return o;
 }
 
+/** Varian toko Ranking: salesman selalu 'semua' (memaksimalkan semua outlet); peran lain bawaan 'pilihan' (toko pilihan HO). */
+function rankVariantFor_(me, toko) {
+  if (me && me.peran === 'sales') return 'semua';
+  return String(toko || '') === 'semua' ? 'semua' : 'pilihan';
+}
+
 /** Ranking bersama semua DT untuk akun mana pun (sudah lolos kode akses di doGet). Tanpa filter cakupan, tapi hanya bidang aman. */
-function respondRank_(me, reg) {
+function respondRank_(me, reg, toko) {
   const mine = me.peran === 'dt' ? me.dt_kode : '';
-  const hit = cacheGet_('respondrank_v3');
+  const variant = rankVariantFor_(me, toko);
+  const hit = cacheGet_('respondrank_v4_' + variant);
   if (hit) return Object.assign({ mode: 'rank', peran: me.peran, me: { dt_kode: mine } }, hit);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const toko = readObjs_(ss, 'GS_TOKO');
-  const bandedSku = readObjs_(ss, 'GS_BANDED_SKU').map(b => ({ channel: str_(b.channel), sku_kode: str_(b.sku_kode), sku_nama: str_(b.sku_nama) }));
   const cfg = readGsCfg_(ss);
-  const hist = readObjs_(ss, 'GS_BULANAN');
   const dts = reg.filter(x => x.peran === 'dt' && x.sheet_id);
-  const rankRes = dts.map(x => salesRankForDt_(x, toko, bandedSku, cfg, hist));
+  const rankRes = dts.map(x => salesRankForDt_(x, cfg, variant));
   const rk = rankSales_(rankRes, cfg.rank_min_toko);
   const bu = Object.create(null);
   Object.keys(rk.bu).forEach(k => {
@@ -1836,11 +1920,52 @@ function respondRank_(me, reg) {
     bu[k] = { label: b.label, fop: b.fop.map(rankPublicRow_), banded: b.banded.map(rankPublicRow_), asrt: b.asrt.map(rankPublicRow_),
       belumCukup: { fop: b.belumCukup.fop.map(rankPublicRow_), banded: b.belumCukup.banded.map(rankPublicRow_), asrt: b.belumCukup.asrt.map(rankPublicRow_) }, belumTransaksi: b.belumTransaksi };
   });
-  const body = { tanggalData: rk.tanggalData, bulan: rk.bulan, minToko: rk.minToko,
-    dts: rankRes.map(d => ({ kode: d.dist_kode, nama: d.dist_nama, status: d.error ? 'error' : d.bulan ? 'ok' : 'tanpa_data' })), bu: bu,
+  const body = { toko: variant, tanggalData: rk.tanggalData, bulan: rk.bulan, minToko: rk.minToko,
+    dts: rankRes.map(d => ({ kode: d.dist_kode, nama: d.dist_nama, status: d.error ? 'error' : d.bulan ? 'ok' : 'tanpa_data', alasan: d.alasan || [], riwayatLengkap: d.riwayatLengkap !== false })), bu: bu,
     total: rankTotalForRes_(ss, dts, rankRes, cfg) };
-  if (!rankRes.some(d => d.error)) cachePut_('respondrank_v3', body);   // hasil dengan DT galat tidak disimpan, supaya pulih begitu DT itu normal
+  if (!rankRes.some(d => d.error)) cachePut_('respondrank_v4_' + variant, body);   // hasil dengan DT galat tidak disimpan, supaya pulih begitu DT itu normal
   return Object.assign({ mode: 'rank', peran: me.peran, me: { dt_kode: mine } }, body);
+}
+
+// ====================== Pembanding HO vs JJ ======================
+// Data HO (GS_SCORECARD) hanya pembanding. Angka JJ (varian toko pilihan) dihitung dari extract; selisihnya dipakai pemilik untuk feedback ke HO.
+const BANDING_KPI = [['FOP_SPM', 'Weekly FOP SPM', 'fop', 'SPM'], ['FOP_MINIS', 'Weekly FOP Minis', 'fop', 'MINIS'], ['BANDED_SPM', 'Banded SPM', 'banded', 'SPM'], ['BANDED_MINIS', 'Banded Minis', 'banded', 'MINIS']];
+
+/**
+ * Pure. in_ = { jj: hasil salesRankForDt_ varian pilihan (grupN, grupBandedN, total.stores[{g,wk,bh}], bulan, tanggalData), scorecard: [{tanggal,kpi,aktual}], need }
+ * return { bulan, tanggalData, rows: [{ kpi, label, jj:{hit,n,pct}, ho:{pct,tanggal}|null, selisih (poin persentase, JJ dikurangi HO)|null, perhatian (selisih >= 5 poin) }] }
+ */
+function bandingHoJj_(in_) {
+  const jj = in_.jj || {}, need = in_.need || 3, st = (jj.total && jj.total.stores) || [], ho = Object.create(null);
+  (in_.scorecard || []).forEach(r => {
+    const k = String(r.kpi || '').trim(), t = String(r.tanggal || ''), v = gsNum_(r.aktual); if (v === null) return;
+    if (!ho[k] || t >= ho[k].tanggal) ho[k] = { pct: v > 1 ? v / 100 : v, tanggal: t };
+  });
+  const rows = BANDING_KPI.map(c => {
+    const own = st.filter(s => s.g === c[3]);
+    const hit = c[2] === 'fop' ? own.filter(s => s.wk >= need).length : own.filter(s => s.bh === 1).length;
+    const n = ((c[2] === 'fop' ? jj.grupN : jj.grupBandedN) || {})[c[3]] || 0, pct = n ? hit / n : null, h = ho[c[0]] || null;
+    const selisih = pct !== null && h ? Math.round((pct - h.pct) * 1000) / 10 : null;
+    return { kpi: c[0], label: c[1], jj: { hit: hit, n: n, pct: pct }, ho: h, selisih: selisih, perhatian: selisih !== null && Math.abs(selisih) >= 5 };
+  });
+  return { bulan: jj.bulan || '', tanggalData: jj.tanggalData || '', rows: rows };
+}
+
+/** Respons ?view=banding: peran dt = DT sendiri, pusat = DT pilihan (dt=). GS_SCORECARD tidak punya kolom DT, jadi dianggap milik DT yang dibandingkan. */
+function respondBanding_(me, reg, dtWanted) {
+  const kode = me.peran === 'dt' ? me.dt_kode : dtWanted;
+  const x = reg.find(r => r.peran === 'dt' && r.sheet_id && r.dt_kode === kode);
+  if (!x) return { error: 'bad_request', message: 'Pilih DT yang dibandingkan.' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), cfg = readGsCfg_(ss);
+  const jj = salesRankForDt_(x, cfg, 'pilihan');
+  if (jj.error) return { error: 'server_error', message: 'Hitungan JJ untuk DT ini gagal.' };
+  const sh = ss.getSheetByName('GS_SCORECARD'), score = [];
+  if (sh && sh.getLastRow() > 1) {
+    const v = sh.getDataRange().getValues(), h = v[0].map(c => String(c).trim());
+    v.slice(1).forEach(r => { const o = {}; h.forEach((k, i) => { o[k] = r[i] instanceof Date ? Utilities.formatDate(r[i], ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : r[i]; }); score.push(o); });
+  }
+  const out = bandingHoJj_({ jj: jj, scorecard: score, need: Math.max(1, Math.round(cfg.fop_weekly || 3)) });
+  return Object.assign({ mode: 'banding', dt: { kode: x.dt_kode, nama: x.nama_dt }, adaHo: score.length > 0, alasan: jj.alasan || [] }, out);
 }
 
 /** Skor total DSR (plan 022) untuk respons view=rank: gabungan hasil per DT + PS + target Assortment + R2G, lalu diperingkat. */
@@ -1870,20 +1995,39 @@ function rankSig_(parts) {
   return (h >>> 0).toString(36);
 }
 
-/** Ranking satu DT (cache 5 menit). Gagal -> { dist_kode, dist_nama, error } supaya DT lain tetap jalan. */
-function salesRankForDt_(r, toko, bandedSku, cfg, hist) {
+/** Tanggal data terbaru ('YYYY-MM-DD') di array DMS_EXTRACT 2D; '' bila tidak ada. */
+function rankMaxDate_(dms) {
+  if (!dms || !dms.length) return '';
+  const h = dms[0].map(x => String(x).replace(/\s+/g, ' ').trim().toLowerCase());
+  let c = -1; ['invdate', 'tanggal'].forEach(n => { if (c < 0) c = h.indexOf(n); });
+  if (c < 0) return '';
+  let max = ''; for (let i = 1; i < dms.length; i++) { const d = asrtIso_(dms[i][c]); if (d > max) max = d; }
+  return max;
+}
+
+/**
+ * Ranking satu DT (cache 5 menit). variant 'pilihan' = hanya toko ber-remark pilihan HO, 'semua' = semua toko aktif SPM/MINIS.
+ * Toko dan daftar Banded dari OUTLET_MASTER + SKU_KPI, riwayat kuartal dari TREND_OUTLET (payload DT utuh, bukan versi salesman).
+ * Gagal -> { dist_kode, dist_nama, error } supaya DT lain tetap jalan.
+ */
+function salesRankForDt_(r, cfg, variant) {
   try {
-    const mine = toko.filter(t => String(t.dist_kode).trim() === String(r.dt_kode).trim());
-    const myHist = (hist || []).filter(h => String(h.dist_kode) === String(r.dt_kode));
-    const payload = getPayload_(r.sheet_id);
-    const key = 'rank_v2_' + r.sheet_id + '_' + payload.builtAt + '_' + rankSig_([mine.map(t => [t.outlet_kode, t.remark, t.status]), bandedSku, cfg, myHist.length]);
+    const payload = getPayload_(r.sheet_id), T = payload.tabs;
+    const key = 'rank_v3_' + r.sheet_id + '_' + payload.builtAt + '_' + variant + '_' + rankSig_([T.SKU_KPI || [], cfg]);
     const hit = cacheGet_(key);
     if (hit) return hit;
+    const tanggal = rankMaxDate_(T.DMS_EXTRACT);
     const sh = SpreadsheetApp.openById(r.sheet_id).getSheetByName('MASTER_PRODUK');
     const produk = sh ? sh.getDataRange().getValues() : [];
-    const res = computeSalesRank_({ dms: payload.tabs.DMS_EXTRACT || [], produk: produk, outletMaster: payload.tabs.OUTLET_MASTER || [], dsr: payload.tabs.DSR || [],
-      stores: mine, bandedSku: bandedSku, cfg: cfg, hist: myHist, dtKode: r.dt_kode, moq: ASRT_MOQ });
-    res.dist_kode = r.dt_kode; res.dist_nama = r.nama_dt; res.stores = mine.length;
+    const ref = rankStoresFromRef_({ outletMaster: T.OUTLET_MASTER || [], skuKpi: T.SKU_KPI || [], cfg: cfg, dtKode: r.dt_kode, tanggal: tanggal });
+    const pr = tanggal ? rankPriorFromTrend_({ trend: T.TREND_OUTLET || [], produk: produk, bulan: tanggal.slice(0, 7), dtKode: r.dt_kode }) : { prior: {}, lengkap: true };
+    const stores = variant === 'pilihan' ? ref.stores.filter(x => x.pilihan) : ref.stores;
+    const res = computeSalesRank_({ dms: T.DMS_EXTRACT || [], produk: produk, outletMaster: T.OUTLET_MASTER || [], dsr: T.DSR || [],
+      stores: stores, prior: pr.prior, cfg: cfg, dtKode: r.dt_kode, moq: ASRT_MOQ });
+    res.dist_kode = r.dt_kode; res.dist_nama = r.nama_dt; res.stores = stores.length;
+    res.grupN = { SPM: stores.filter(x => x.g === 'SPM').length, MINIS: stores.filter(x => x.g === 'MINIS').length };
+    res.grupBandedN = { SPM: stores.filter(x => x.g === 'SPM' && x.bp.length).length, MINIS: stores.filter(x => x.g === 'MINIS' && x.bp.length).length };
+    res.alasan = ref.alasan.filter(a => variant === 'pilihan' || a !== 'tanpa_toko_pilihan'); res.riwayatLengkap = pr.lengkap;
     cachePut_(key, res);
     return res;
   } catch (err) {
@@ -2559,10 +2703,9 @@ function respondKategori_(me, reg) {
   });
   // Salesman per toko: atribusi yang sama dengan ranking (qty bersih terbanyak, computeSalesRank_ lewat salesRankForDt_, cache bersama).
   try {
-    const bandedSku = readObjs_(ss, 'GS_BANDED_SKU').map(b => ({ channel: str_(b.channel), sku_kode: str_(b.sku_kode), sku_nama: str_(b.sku_nama) }));
-    const cfg = readGsCfg_(ss), hist = readObjs_(ss, 'GS_BULANAN'), smIdx = Object.create(null);
+    const cfg = readGsCfg_(ss), smIdx = Object.create(null);
     allDts.filter(x => mine[x.dt_kode] && x.sheet_id).forEach(x => {
-      const rk = salesRankForDt_(x, tokoRows, bandedSku, cfg, hist);
+      const rk = salesRankForDt_(x, cfg, 'semua');
       if (!rk || rk.error || !rk.total) { tidakAda.push(x.dt_kode); return; }
       const names = rk.total.names || {};
       (rk.total.stores || []).forEach(s => {

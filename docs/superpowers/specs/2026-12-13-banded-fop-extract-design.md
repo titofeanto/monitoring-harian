@@ -1,6 +1,6 @@
 # Banded dan Weekly FOP dari extract harian (tanpa data HO bulanan)
 
-Tanggal: 2026-12-13. Pemilik: Deputy Account Manager Timika dan Sorong. Status: menunggu persetujuan.
+Tanggal: 2026-12-13. Pemilik: Deputy Account Manager Timika dan Sorong. Status: disetujui pemilik, dikerjakan (13 Des 2026).
 
 ## Maksud
 
@@ -12,7 +12,7 @@ Kebutuhan pemilik (disepakati 13 Des 2026):
 3. Pencapaian dicocokkan dengan DMS extract harian, dan dengan trend penjualan per outlet per bulan (`TREND_OUTLET`) untuk bulan-bulan sebelumnya dalam kuartal yang sama.
 4. Salesman memaksimalkan semua outlet ("prepare for the worst"), walau HO hanya meminta toko pilihan. Supervisor dan Pusat bisa memilih "Toko pilihan HO" atau "Semua outlet".
 5. Angka JJ boleh sedikit berbeda dari scorecard HO. Bila toko pilihan dipakai dan aktif, angkanya harus mirip scorecard HO.
-6. Data HO lama (`GS_TOKO`, `GS_BANDED_SKU`, `GS_BULANAN`) tidak dipakai lagi.
+6. Data HO lama (`GS_TOKO`, `GS_BANDED_SKU`, `GS_BULANAN`) tidak dipakai lagi. Pemilik lebih percaya monitoring mandiri: data HO (`GS_SCORECARD`) hanya pembanding, fungsinya mencari selisih antara HO dan hitungan JJ supaya bisa jadi feedback ke HO (`?view=banding`, panel "Banding dengan data HO" di Ranking untuk Pusat dan DT; selisih dalam poin persen, tanda perlu dicek bila >= 5 poin, tombol salin teks untuk HO).
 
 ## Tujuan, bukan tujuan, anti-tujuan
 
@@ -60,6 +60,8 @@ Ini pilihan saya, bukan kesepakatan dengan pemilik. Pemilik boleh mengubahnya.
 - **Atribusi dan penyebut.** Tidak berubah: toko diatribusikan ke salesman dengan qty bersih terbanyak di extract; toko aktif tanpa transaksi bulan ini tidak masuk penyebut salesman mana pun dan dihitung di "belum transaksi". Batas `rank_min_toko` tetap.
 - **Toko pilihan kosong.** Bila varian `pilihan` tidak punya satu pun toko bertanda, tampil pesan kosong yang menjelaskan ("belum ada toko ditandai remark di Outlet Master"), tidak otomatis pindah ke `semua`.
 - **Cadangan "hitungan JJ" di Laporan** dibuang bersama perbaikan ini. Ia juga bergantung pada daftar Banded di SKU_KPI, jadi tidak berguna sebagai cadangan; pesan kosong yang jelas menggantikannya.
+- **Pembanding HO.** Level DT dan KPI (FOP SPM, FOP Minis, Banded SPM, Banded Minis), JJ varian `pilihan` dibanding snapshot terbaru `GS_SCORECARD`. `GS_SCORECARD` tidak punya kolom DT, jadi dianggap milik DT yang dibandingkan. Per toko tidak dibandingkan (skema `GS_OUTLET` HO belum pasti).
+- **Salesman.** `view=rank` ditolak untuk akun salesman, jadi Banded dan FOP di Jasper Saya dan Laporan salesman tetap kosong sampai ada jalur data khusus salesman (tindak lanjut).
 - **Urutan peluncuran.** Dibangun dan diuji dengan fixture. Perbandingan Oktober dengan `GS_SCORECARD` dilakukan setelah pemilik mengupload SKU KPI (Banded) dan menandai remark; sebelum itu rilis tetap aman karena menampilkan pesan kosong yang jelas.
 
 ## Yang diserahkan ke pembuat

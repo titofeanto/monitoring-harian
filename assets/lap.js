@@ -30,14 +30,19 @@
   const merek = n => { const w = String(n || '').trim().split(/\s+/)[0] || '?'; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
   const ringkasSku = list => { const m = new Map(); list.forEach(n => { const k = merek(n); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(e => e[0] + ' ' + e[1]).join(' · '); };
   const kosong = x => x.rankStatus === 'muat' ? 'memuat' : x.rankStatus === 'gagal' ? 'gagal dimuat, buka ulang tab' : 'belum ada';
+  /** Label varian dari server: "(toko pilihan HO)" atau "(semua outlet)"; kosong bila respons lama tanpa varian. */
+  const tag = x => x.rank && x.rank.toko ? ' (' + (x.rank.toko === 'semua' ? 'semua outlet' : 'toko pilihan HO') + ')' : '';
+  const infoDt = x => ((x.rank && x.rank.dts) || []).find(d => String(d.kode) === String(x.model.dt.kode)) || {};
   /** Alasan sebuah KPI distribusi kosong, supaya "belum ada" tidak membingungkan. Banded dan FOP dihitung per toko untuk satu bulan, bukan per hari. */
   const alasan = (x, k, id) => {
     if (x.rankStatus === 'muat' || x.rankStatus === 'gagal') return kosong(x);
-    if (!k) return 'salesman belum masuk data Great Sales bulan ini';
+    const al = infoDt(x).alasan || [];
+    if (id === 'banded' && al.indexOf('daftar_banded_kosong') >= 0) return 'daftar SKU Banded belum diupload';
+    if (al.indexOf('tanpa_toko_pilihan') >= 0 && x.rank.toko === 'pilihan') return 'belum ada toko ditandai remark di Outlet Master';
+    if (!k) return 'salesman belum punya toko di data bulan ini';
     const z = k[id];
     if (!z) return 'belum ada';
-    if (z.tanpaData) return id === 'banded' ? 'daftar SKU Banded belum diupload' : 'belum ada data';
-    if (!z.n) return 'belum ada toko Great Sales atas nama salesman ini';
+    if (z.tanpaData || !z.n) return id === 'banded' && z.tanpaData ? 'belum ada toko dengan daftar Banded' : 'belum ada toko atas nama salesman ini';
     return 'belum ada';
   };
 
@@ -75,7 +80,7 @@
     const ds = [{ t: 'bagian', a: 'Distribusi bulan berjalan' }];
     KPI.forEach(([id, nama, f]) => {
       const z = kpi(k, id);
-      ds.push(z ? { t: 'baris', a: nama, v: pc(z.pct), s: z[f] + ' dari ' + z.n + ' toko, target ' + pc(z.target), p: z.pct, target: z.target } : { t: 'baris', a: nama, v: 'belum ada', s: alasan(x, k, id) });
+      ds.push(z ? { t: 'baris', a: nama + tag(x), v: pc(z.pct), s: z[f] + ' dari ' + z.n + ' toko, target ' + pc(z.target), p: z.pct, target: z.target } : { t: 'baris', a: nama + tag(x), v: 'belum ada', s: alasan(x, k, id) });
     });
     const fk = d.sku.iq.fokus;
     ds.push(fk.tot ? { t: 'baris', a: 'SKU Fokus', v: pc(fk.ach / fk.tot), s: fk.ach + ' dari ' + fk.tot + ' SKU toko tercapai', p: fk.ach / fk.tot } : { t: 'baris', a: 'SKU Fokus', v: 'belum ada' });
@@ -136,7 +141,7 @@
     KPI.forEach(([id, nama, f]) => {
       const baris = L.map(d => ({ d, z: kpi(kpiOf(x, d.kode), id) })), ada = baris.filter(b => b.z);
       const a = ada.reduce((n, b) => n + b.z[f], 0), t = ada.reduce((n, b) => n + b.z.n, 0), target = ada.length ? ada[0].z.target : null;
-      const k = [{ t: 'bagian', a: nama + (t ? ': ' + a + ' dari ' + t + ' toko, ' + pc(a / t) + ', target ' + pc(target) : ': ' + kosong(x)) }];
+      const k = [{ t: 'bagian', a: nama + tag(x) + (t ? ': ' + a + ' dari ' + t + ' toko, ' + pc(a / t) + ', target ' + pc(target) : ': ' + kosong(x)) }];
       baris.forEach(b => k.push(b.z ? { t: 'baris', a: b.d.nama, v: pc(b.z.pct), s: nama + ' ' + b.z[f] + ' dari ' + b.z.n + ' toko', p: b.z.pct, target: b.z.target } : { t: 'baris', a: b.d.nama, v: '–', s: nama + ' ' + kosong(x) }));
       out.push(...g(id, k));
     });
@@ -346,6 +351,7 @@
       const tombol = (m, t) => '<button type="button" class="chip" data-lm="' + m + '" aria-pressed="' + (mode === m) + '">' + t + '</button>';
       el.innerHTML = '<section class="card st-top"><div class="st-h"><h2>Laporan</h2><p>' + ({ semua: 'Rekap semua salesman, untuk dikirim Supervisor', harian: 'Capaian harian seluruh salesman, untuk dibagikan ke grup', saya: 'Pilih nama di atas, lalu bagikan ke Supervisor' }[mode]) + '</p></div>' +
         (sales ? '' : '<div class="chips" role="group" aria-label="Jenis laporan">' + tombol('saya', 'Salesman') + tombol('semua', 'Supervisor') + tombol('harian', 'Harian grup') + '</div>') +
+        (sales ? '' : J.tokoBar()) +
         '<details class="po-sl lap-isi"' + (BUKA ? ' open' : '') + '><summary><span class="po-sl-l">Isi laporan</span><b>' + (n === daftar.length ? 'Semua bagian' : n + ' dari ' + daftar.length + ' bagian') + '</b></summary><div class="po-sl-b"><ul class="po-sl-list">' +
         daftar.map(i => '<li><label><input type="checkbox" data-lisi="' + i[0] + '"' + (on.has(i[0]) ? ' checked' : '') + '><span><b>' + i[1] + '</b></span></label></li>').join('') + '</ul></div></details>' +
         '<div class="lap-act"><button type="button" class="btn main" data-lbagi>Bagikan gambar</button><button type="button" class="btn plain" data-lsalin>Salin teks</button></div></section>' +
@@ -354,6 +360,7 @@
       pre.textContent = isi;
       cv.dataset.tinggi = gambar(cv, blok);
       if (ctx.code) muatFoto(blok, ctx.code, ctx.model.dt.kode, lukisTab);
+      J.ikatToko(el, () => { lukisTab(); if (ctx.code) J.muat(ctx.code, 'rank', lukisTab); });
       el.querySelectorAll('[data-lm]').forEach(b => { b.onclick = () => { MODE = b.dataset.lm; lukisTab(); }; });
       const det = el.querySelector('.lap-isi'); det.ontoggle = () => { BUKA = det.open; };
       el.querySelectorAll('[data-lisi]').forEach(c => { c.onchange = () => {

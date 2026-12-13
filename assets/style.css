@@ -1367,6 +1367,7 @@ details.how>summary{color:var(--ink);font-weight:500}
 .st-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
 .st-seg button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer;padding:0 4px}
 .st-seg small{font-size:12px;font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.st-seg.rkx-tk{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
 .st-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .st-fb .btn,.st-fb #sl-sbu,.st-fb .po-sl[open]{grid-column:1/-1}
 .st-fb .btn{min-height:44px;justify-self:start}
