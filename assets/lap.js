@@ -29,30 +29,53 @@
   /** Daftar SKU diringkas per merek (kata pertama nama SKU), terbanyak dulu: "Rinso 5 · Dove 4". */
   const merek = n => { const w = String(n || '').trim().split(/\s+/)[0] || '?'; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
   const ringkasSku = list => { const m = new Map(); list.forEach(n => { const k = merek(n); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(e => e[0] + ' ' + e[1]).join(' · '); };
-  const kosong = x => x.rankStatus === 'muat' ? 'memuat' : 'belum ada';
+  const kosong = x => x.rankStatus === 'muat' ? 'memuat' : x.rankStatus === 'gagal' ? 'gagal dimuat, buka ulang tab' : 'belum ada';
+  /** Alasan sebuah KPI distribusi kosong, supaya "belum ada" tidak membingungkan. Banded dan FOP dihitung per toko untuk satu bulan, bukan per hari. */
+  const alasan = (x, k, id) => {
+    if (x.rankStatus === 'muat' || x.rankStatus === 'gagal') return kosong(x);
+    if (!k) return 'salesman belum masuk data Great Sales bulan ini';
+    const z = k[id];
+    if (!z) return 'belum ada';
+    if (z.tanpaData) return id === 'banded' ? 'daftar SKU Banded belum diupload' : 'belum ada data';
+    if (!z.n) return 'belum ada toko Great Sales atas nama salesman ini';
+    return 'belum ada';
+  };
 
   const kepala = (x, judul) => {
     const data = x.model.lastUploadDate, out = [{ t: 'judul', a: judul, b: x.model.dt.nama + ' · data ' + (tgl(data) || 'belum ada') }];
     if (data && x.hariIni && data !== x.hariIni) out.push({ t: 'catatan', a: 'Data terakhir ' + tgl(data) + ', bukan hari ini.' });
     return out;
   };
-  const penjualan = (x, hari, a, t) => {
-    const { rpFull, rp } = M(), sisa = Math.max(0, t - a);
-    return [{ t: 'bagian', a: 'Penjualan' }, { t: 'baris', a: 'Hari ini', v: rpFull(hari) },
-      { t: 'baris', a: 'Bulan berjalan', v: t ? pc(a / t) : '–', s: t ? rp(a) + ' dari ' + rp(t) : rp(a) + ', target belum ada', p: t ? a / t : null },
-      { t: 'baris', a: 'Perlu per hari', v: !t ? '–' : !sisa ? 'Target tercapai' : x.model.hkLeft ? rp(sisa / x.model.hkLeft) : '–', s: x.model.hkLeft + ' hari kerja tersisa' }];
+  /** Status hari data terakhir: omset hari itu dibanding kebutuhan harian = kekurangan sebelum hari itu / hari kerja tersisa (termasuk hari itu). */
+  const statusHari = (x, hari, kemarin, t) => {
+    if (!t) return null;
+    const awal = Math.max(0, t - kemarin), hk = x.model.hkLeft;
+    if (!awal) return { tercapai: true };
+    if (!hk) return null;
+    const perlu = awal / hk;
+    return { perlu, ok: hari >= perlu, selisih: Math.max(0, perlu - hari) };
+  };
+  const labelHari = x => !x.model.lastUploadDate || x.model.lastUploadDate === x.hariIni ? 'Hari ini' : 'Hari terakhir (' + tgl(x.model.lastUploadDate) + ')';
+  const penjualan = (x, hari, a, t, kemarin) => {
+    const { rpFull, rp } = M(), sisa = Math.max(0, t - a), st = statusHari(x, hari, kemarin, t), lb = labelHari(x);
+    return [{ t: 'bagian', a: 'Bulan berjalan (MTD)' },
+      { t: 'baris', a: 'Capaian', v: t ? pc(a / t) : '–', s: t ? rp(a) + ' dari ' + rp(t) + (sisa ? ', kurang ' + rp(sisa) : '') : rp(a) + ', target belum ada', p: t ? a / t : null },
+      { t: 'baris', a: 'Perlu per hari', v: !t ? '–' : !sisa ? 'Target tercapai' : x.model.hkLeft ? rp(sisa / x.model.hkLeft) : '–', s: x.model.hkLeft + ' hari kerja tersisa' },
+      { t: 'bagian', a: lb },
+      { t: 'baris', a: 'Omset', v: rpFull(hari), s: st && st.perlu ? 'Kebutuhan hari ini ' + rp(st.perlu) : '' },
+      st ? { t: 'baris', a: 'Status', v: st.tercapai ? 'Target bulan tercapai' : st.ok ? 'OK' : 'Kurang ' + rp(st.selisih), s: st.tercapai ? '' : st.ok ? 'Di atas kebutuhan harian' : 'Di bawah kebutuhan harian', p: st.tercapai || st.ok ? 1 : hari / st.perlu, target: 1 } : { t: 'baris', a: 'Status', v: '–', s: 'Target atau hari kerja belum ada' }];
   };
 
   function blokSales(x) {
     const d = x.d, { rp } = M(), k = kpiOf(x, d.kode), out = kepala(x, 'Laporan · ' + d.nama);
-    out.push(...g('jual', penjualan(x, d.ss.omsetHariIni, d.ss.aktual, d.ss.target)));
+    out.push(...g('jual', penjualan(x, d.ss.omsetHariIni, d.ss.aktual, d.ss.target, d.ss.omsetKemarin)));
     const t = [{ t: 'bagian', a: 'Toko belanja hari ini: ' + d.hari.toko.length }];
     d.hari.toko.forEach(o => t.push({ t: 'item', a: o.nama || o.kode, v: rp(o.omset) }));
     out.push(...g('toko', t));
     const ds = [{ t: 'bagian', a: 'Distribusi bulan berjalan' }];
     KPI.forEach(([id, nama, f]) => {
       const z = kpi(k, id);
-      ds.push(z ? { t: 'baris', a: nama, v: pc(z.pct), s: z[f] + ' dari ' + z.n + ' toko, target ' + pc(z.target), p: z.pct, target: z.target } : { t: 'baris', a: nama, v: kosong(x) });
+      ds.push(z ? { t: 'baris', a: nama, v: pc(z.pct), s: z[f] + ' dari ' + z.n + ' toko, target ' + pc(z.target), p: z.pct, target: z.target } : { t: 'baris', a: nama, v: 'belum ada', s: alasan(x, k, id) });
     });
     const fk = d.sku.iq.fokus;
     ds.push(fk.tot ? { t: 'baris', a: 'SKU Fokus', v: pc(fk.ach / fk.tot), s: fk.ach + ' dari ' + fk.tot + ' SKU toko tercapai', p: fk.ach / fk.tot } : { t: 'baris', a: 'SKU Fokus', v: 'belum ada' });
@@ -106,7 +129,7 @@
 
   function blokSpv(x) {
     const { rp } = M(), L = x.model.dsrList, sum = f => L.reduce((n, d) => n + f(d), 0), out = kepala(x, 'Laporan Supervisor');
-    const j = penjualan(x, sum(d => d.ss.omsetHariIni), sum(d => d.ss.aktual), sum(d => d.ss.target));
+    const j = penjualan(x, sum(d => d.ss.omsetHariIni), sum(d => d.ss.aktual), sum(d => d.ss.target), sum(d => d.ss.omsetKemarin));
     j.push({ t: 'bagian', a: 'Per salesman: penjualan' });
     L.forEach(d => j.push({ t: 'baris', a: d.nama, v: d.ss.target ? pc(d.ss.aktual / d.ss.target) : '–', s: 'Hari ini ' + rp(d.ss.omsetHariIni) + ', ' + d.hari.toko.length + ' toko', p: d.ss.target ? d.ss.aktual / d.ss.target : null }));
     out.push(...g('jual', j));
@@ -132,26 +155,29 @@
     const m = x.model, L = m.dsrList, sum = f => L.reduce((n, d) => n + f(d), 0), tf = m.hkTotal ? m.hkRun / m.hkTotal : NaN, data = m.lastUploadDate;
     const out = [{ t: 'judul', a: 'Monitoring Harian · Secondary Sales', b: m.dt.nama + ' · data ' + (tgl(data) || 'belum ada'), logo: true }];
     if (data && x.hariIni && data !== x.hariIni) out.push({ t: 'catatan', a: 'Data terakhir ' + tgl(data) + ', bukan hari ini.' });
-    const A = sum(d => d.ss.aktual), T = sum(d => d.ss.target), sisa = Math.max(0, T - A);
+    const A = sum(d => d.ss.aktual), T = sum(d => d.ss.target), K = sum(d => d.ss.omsetKemarin), H = sum(d => d.ss.omsetHariIni), sisa = Math.max(0, T - A), lb = labelHari(x);
     const perHari = (a, t) => !t ? '–' : t <= a ? 'Tercapai' : m.hkLeft ? jt((t - a) / m.hkLeft) : '–';
     const kurang = (a, t) => t && a < t * (isFinite(tf) ? tf : 0.8);
-    out.push(...g('ringkas', [{ t: 'hero', p: T ? A / T : null, sub: jt(A) + ' dari ' + jt(T) + (T > A ? ', kurang ' + jt(sisa) : ', target tercapai'), tf,
-      stat: [['Hari kerja', m.hkRun + ' dari ' + m.hkTotal], ['Sisa', m.hkLeft + ' hari'], ['Perlu per hari', perHari(A, T)]] }]));
-    const kolom = ['', 'Target', 'Aktual', '%', 'Per hari'], w = [350, 150, 150, 110, 208];
-    const dsr = [{ t: 'bagian', a: 'Per salesman' }, { t: 'tabel', kolom: ['Salesman'].concat(kolom.slice(1)), w, baris: L.map(d => {
-      const s = d.ss, as = d.asrt, hasA = as && as.ada && as.target, ec = d.eco && d.eco.pjp ? d.eco.tx / d.eco.pjp : null;
-      return { c: [d.nama, jt(s.target), jt(s.aktual), s.target ? pc(s.aktual / s.target) : '–', perHari(s.aktual, s.target)], bad: kurang(s.aktual, s.target),
-        s: 'Hari ini ' + jt(s.omsetHariIni) + ' · Assortment ' + (hasA ? pc(as.aktual / as.target) : '–') + ' · ECO ' + (ec == null ? '–' : pc(ec)) };
-    }), total: { c: ['Total DT', jt(T), jt(A), T ? pc(A / T) : '–', perHari(A, T)], bad: kurang(A, T) } }];
+    const cek = st => !st ? { v: '–', bad: false } : st.tercapai ? { v: 'Tercapai', bad: false } : st.ok ? { v: 'OK', bad: false } : { v: 'Kurang', bad: true };
+    const stT = statusHari(x, H, K, T), cT = cek(stT);
+    out.push(...g('ringkas', [{ t: 'hero', p: T ? A / T : null, sub: 'MTD ' + jt(A) + ' dari ' + jt(T) + (T > A ? ', kurang ' + jt(sisa) : ', target tercapai'), tf,
+      stat: [['Hari kerja', m.hkRun + ' dari ' + m.hkTotal], ['Sisa', m.hkLeft + ' hari'], ['Perlu per hari', perHari(A, T)]],
+      judul2: lb, stat2: [['Omset', jt(H)], ['Kebutuhan', stT && stT.perlu ? jt(stT.perlu) : '–'], ['Status', cT.v + (stT && !stT.ok && !stT.tercapai ? ' ' + jt(stT.selisih) : ''), cT.bad]] }]));
+    const w = [290, 140, 140, 100, 150, 148];
+    const dsr = [{ t: 'bagian', a: 'Per salesman: MTD dan ' + lb }, { t: 'tabel', kolom: ['Salesman', 'Target', 'MTD', '%', 'Omset', 'Cek'], w, baris: L.map(d => {
+      const s = d.ss, as = d.asrt, hasA = as && as.ada && as.target, ec = d.eco && d.eco.pjp ? d.eco.tx / d.eco.pjp : null, st = statusHari(x, s.omsetHariIni, s.omsetKemarin, s.target), c = cek(st);
+      return { c: [d.nama, jt(s.target), jt(s.aktual), s.target ? pc(s.aktual / s.target) : '–', jt(s.omsetHariIni), c.v], bad: kurang(s.aktual, s.target), badC: c.bad,
+        s: (st && st.perlu ? 'Kebutuhan hari ini ' + jt(st.perlu) + ' · ' : '') + 'Assortment ' + (hasA ? pc(as.aktual / as.target) : '–') + ' · ECO ' + (ec == null ? '–' : pc(ec)) };
+    }), total: { c: ['Total DT', jt(T), jt(A), T ? pc(A / T) : '–', jt(H), cT.v], bad: kurang(A, T), badC: cT.bad } }];
     out.push(...g('dsr', dsr));
     const BU = M().BU, BL = M().BU_LONG, bu = BU.map(b => ({ b, t: sum(d => d.ss.bu[b].t), a: sum(d => d.ss.bu[b].a) })).filter(r => r.t || r.a);
-    out.push(...g('bu', [{ t: 'bagian', a: 'Per business unit' }, { t: 'tabel', kolom: ['Business Unit'].concat(kolom.slice(1)), w, baris: bu.map(r => ({ c: [BL[r.b], jt(r.t), jt(r.a), r.t ? pc(r.a / r.t) : '–', perHari(r.a, r.t)], bad: kurang(r.a, r.t) })) }]));
-    out.push({ t: 'kaki', a: 'JJ · Monitoring Harian. Merah = di bawah timegone' + (isFinite(tf) ? ' ' + pc(tf) : '') + '. Nilai dalam rupiah.' });
+    out.push(...g('bu', [{ t: 'bagian', a: 'Per business unit (MTD)' }, { t: 'tabel', kolom: ['Business Unit', 'Target', 'MTD', '%', 'Per hari'], w: [350, 150, 150, 110, 208], baris: bu.map(r => ({ c: [BL[r.b], jt(r.t), jt(r.a), r.t ? pc(r.a / r.t) : '–', perHari(r.a, r.t)], bad: kurang(r.a, r.t) })) }]));
+    out.push({ t: 'kaki', a: 'JJ · Monitoring Harian. Merah = di bawah timegone' + (isFinite(tf) ? ' ' + pc(tf) : '') + '. OK = omset hari itu mencapai kebutuhan harian. Nilai dalam rupiah.' });
     return out;
   }
 
-  const teks = blok => blok.filter(b => b.t !== 'foto' && b.t !== 'grid').map(b => b.t === 'hero' ? '\n*Capaian SS DT: ' + pc(b.p) + '*\n' + b.sub + '\n' + b.stat.map(z => z[0] + ' ' + z[1]).join(' · ')
-    : b.t === 'tabel' ? b.baris.concat(b.total ? [b.total] : []).map(r => (r === b.total ? '*' + r.c[0] + '*' : '- ' + r.c[0]) + ': ' + r.c[3] + ' (' + r.c[2] + ' dari ' + r.c[1] + '), per hari ' + r.c[4] + (r.s ? '\n  ' + r.s : '')).join('\n')
+  const teks = blok => blok.filter(b => b.t !== 'foto' && b.t !== 'grid').map(b => b.t === 'hero' ? '\n*Capaian SS DT (MTD): ' + pc(b.p) + '*\n' + b.sub + '\n' + b.stat.map(z => z[0] + ' ' + z[1]).join(' · ') + (b.stat2 ? '\n*' + b.judul2 + '*\n' + b.stat2.map(z => z[0] + ' ' + z[1]).join(' · ') : '')
+    : b.t === 'tabel' ? b.baris.concat(b.total ? [b.total] : []).map(r => (r === b.total ? '*' + r.c[0] + '*' : '- ' + r.c[0]) + ': ' + r.c[3] + ' (' + r.c[2] + ' dari ' + r.c[1] + ')' + (b.kolom.length > 5 ? ', omset ' + r.c[4] + ', ' + r.c[5] : ', per hari ' + r.c[4]) + (r.s ? '\n  ' + r.s : '')).join('\n')
     : b.t === 'kaki' ? '\n' + b.a : b.t === 'judul' ? '*' + b.a + '*\n' + b.b : b.t === 'bagian' ? '\n*' + b.a + '*' : b.t === 'catatan' ? b.a
     : b.t === 'item' ? '- ' + b.a + (b.v ? ' ' + b.v : '') + (b.s ? ': ' + b.s : '') : b.a + ': ' + b.v + (b.s ? ' (' + b.s + ')' : '')).join('\n');
 
@@ -222,6 +248,12 @@
         y += 16; const kw = bw / b.stat.length;
         b.stat.forEach((z, i) => { huruf(g, 'kecil'); tulis(z[0], 'kecil', PAD + i * kw, y + 36, C.ink2); huruf(g, 'nilai'); tulis(z[1], 'nilai', PAD + i * kw, y + 80, C.ink); });
         y += 96;
+        if (b.stat2) {
+          y += 8; if (gambar) { g.fillStyle = C.line; g.fillRect(PAD, y, bw, 2); } y += 8;
+          huruf(g, 'bagian'); y += 52; tulis(b.judul2, 'bagian', PAD, y, C.ink);
+          b.stat2.forEach((z, i) => { huruf(g, 'kecil'); tulis(z[0], 'kecil', PAD + i * kw, y + 44, C.ink2); huruf(g, 'nilai'); tulis(z[1], 'nilai', PAD + i * kw, y + 88, z[2] ? C.bad : C.ink); });
+          y += 104;
+        }
       } else if (b.t === 'tabel') {
         const X = [PAD]; b.w.forEach(w => X.push(X[X.length - 1] + w)); const n = b.w.length;
         y += 8; huruf(g, 'kecil'); y += 40;
@@ -233,7 +265,7 @@
           if (gambar && r.tot) { g.fillStyle = '#F4F4F5'; g.fillRect(PAD - 12, y + 6, W - 2 * PAD + 24, h - 6); }
           let yy = y + 8 + 36;
           nm.forEach((t, i) => { tulis(t, 'selb', PAD, yy + i * 42, C.ink); });
-          for (let i = 1; i < n; i++) tulis(r.c[i], i === 3 ? 'selb' : 'sel', X[i + 1] - 12, yy, i === 3 && r.bad ? C.bad : C.ink, true);
+          for (let i = 1; i < n; i++) tulis(r.c[i], (i === 3 || (i === 5 && n === 6)) ? 'selb' : 'sel', X[i + 1] - 12, yy, (i === 3 && r.bad) || (i === 5 && r.badC) ? C.bad : C.ink, true);
           yy += (nm.length - 1) * 42; sub.forEach(t => { yy += 38; tulis(t, 'kecil', PAD, yy, C.ink2); });
           y += h; if (gambar && !r.tot) { g.fillStyle = C.line; g.fillRect(PAD, y, W - 2 * PAD, 1); }
         });

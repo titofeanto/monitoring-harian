@@ -42,8 +42,8 @@ test('hari: toko belanja tanggal data terakhir dan SKU Fokus bersih > 0', () => 
 test('laporan salesman: penjualan, Banded dan FOP terhadap target, SKU Fokus, DT lain tidak ikut', () => {
   const t = L.teks(L.blokSales(x()));
   assert.match(t, /Andi/);
-  assert.match(t, /Hari ini.*Rp 250\.000/);
-  assert.match(t, /Bulan berjalan: 35 %/);            // (100+200+50+70-70)/1000 = 350/1000
+  assert.match(t, /Omset: Rp 250\.000/);
+  assert.match(t, /Capaian: 35 %/);            // (100+200+50+70-70)/1000 = 350/1000
   assert.match(t, /Toko belanja hari ini: 1/);
   assert.match(t, /Banded: 30 % \(3 dari 10 toko, target 74 %\)/);
   assert.match(t, /Weekly FOP: 90 % \(9 dari 10 toko, target 80 %\)/);
@@ -63,8 +63,8 @@ test('salesman tanpa faktur hari itu, Ranking gagal, data lama', () => {
 test('laporan Supervisor merekap semua salesman', () => {
   const t = L.teks(L.blokSpv(x()));
   assert.match(t, /Supervisor/);
-  assert.match(t, /Hari ini.*Rp 250\.000/);
-  assert.match(t, /Bulan berjalan.*Rp 440\.000 dari Rp 1,5 Jt/);
+  assert.match(t, /Omset: Rp 250\.000/);
+  assert.match(t, /Capaian: 29 % \(Rp 440\.000 dari Rp 1,5 Jt/);
   assert.match(t, /Andi[\s\S]*Budi/);
   assert.match(t, /Budi.*0 toko/);
   assert.match(t, /Budi.*Banded belum ada/);
@@ -108,7 +108,7 @@ test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasny
 
 test('Laporan harian grup: ringkasan DT, per salesman, per BU, teks dan blok', () => {
   const z = { t: 0, a: 0 };
-  const d = (nama, t, a, hari, bu) => ({ nama, ss: { target: t, aktual: a, omsetHariIni: hari, bu }, asrt: { ada: true, target: 10, aktual: 4 }, eco: { pjp: 20, tx: 10 }, hari: { toko: [], fokus: [] } });
+  const d = (nama, t, a, hari, bu) => ({ nama, ss: { target: t, aktual: a, omsetHariIni: hari, omsetKemarin: a - hari, bu }, asrt: { ada: true, target: 10, aktual: 4 }, eco: { pjp: 20, tx: 10 }, hari: { toko: [], fokus: [] } });
   const model = { dt: { nama: 'DT Alfa' }, lastUploadDate: '2026-12-11', hkTotal: 26, hkRun: 11, hkLeft: 15, dsrList: [
     d('Andi', 1000e6, 600e6, 50e6, { bw: { t: 100e6, a: 50e6 }, pc: { t: 400e6, a: 300e6 }, hc: { t: 300e6, a: 150e6 }, fo: { t: 200e6, a: 100e6 } }),
     d('Budi', 500e6, 100e6, 5e6, { bw: z, pc: { t: 500e6, a: 100e6 }, hc: z, fo: z })] };
@@ -123,12 +123,31 @@ test('Laporan harian grup: ringkasan DT, per salesman, per BU, teks dan blok', (
   assert.deepEqual(tabel[0].baris.map(r => r.c[0]), ['Andi', 'Budi']);
   assert.equal(tabel[0].baris[1].bad, true, 'Budi 20% di bawah timegone 42%');
   assert.equal(tabel[0].baris[0].bad, false);
-  assert.match(tabel[0].baris[0].s, /Hari ini 50 Jt · Assortment 40 % · ECO 50 %/);
-  assert.deepEqual(tabel[0].total.c, ['Total DT', '1,5 M', '700 Jt', '47 %', '53,3 Jt']);
+  assert.deepEqual(tabel[0].baris[0].c, ['Andi', '1 M', '600 Jt', '60 %', '50 Jt', 'OK'], 'Andi: 50 Jt >= kebutuhan 450 Jt / 15 hari = 30 Jt');
+  assert.deepEqual(tabel[0].baris[1].c.slice(4), ['5 Jt', 'Kurang'], 'Budi: 5 Jt < 405 Jt / 15 = 27 Jt');
+  assert.equal(tabel[0].baris[1].badC, true); assert.equal(tabel[0].baris[0].badC, false);
+  assert.match(tabel[0].baris[0].s, /Kebutuhan hari ini 30 Jt · Assortment 40 % · ECO 50 %/);
+  assert.deepEqual(tabel[0].total.c, ['Total DT', '1,5 M', '700 Jt', '47 %', '55 Jt', 'Kurang'], 'total: 55 Jt < 855 Jt / 15 = 57 Jt');
+  assert.deepEqual(hero.stat2.map(z => z[1]), ['55 Jt', '57 Jt', 'Kurang 2 Jt']); assert.equal(hero.stat2[2][2], true); assert.equal(hero.judul2, 'Hari ini');
   assert.ok(tabel[1].baris.length >= 3);
-  assert.ok(!/NaN|undefined|Infinity/.test(t), t); assert.match(t, /Capaian SS DT: 47 %/); assert.match(t, /Total DT/);
+  assert.ok(!/NaN|undefined|Infinity/.test(t), t); assert.match(t, /Capaian SS DT \(MTD\): 47 %/); assert.match(t, /Hari ini\*\nOmset 55 Jt · Kebutuhan 57 Jt · Status Kurang 2 Jt/); assert.match(t, /Total DT/);
   assert.equal(blok.at(-1).t, 'kaki');
   assert.ok(!/bukan hari ini/.test(t));
   const hanya = L.pilih(blok, new Set(['ringkas']));
   assert.ok(!hanya.some(b => b.t === 'tabel') && hanya.some(b => b.t === 'hero'), 'bagian bisa dipilih');
+});
+
+test('laporan salesman: MTD dan hari ini dengan tanda OK atau Kurang; alasan Banded dan FOP kosong jelas', () => {
+  const m2 = Object.assign({}, model, { hkLeft: 10 });
+  const ok = L.teks(L.blokSales(x({ model: m2 })));
+  assert.match(ok, /Bulan berjalan \(MTD\)/); assert.match(ok, /\*Hari ini\*/);
+  // Andi: target 1 Jt, kemarin 100 rb -> kebutuhan (1 Jt - 100 rb)/10 = 90 rb; hari ini 250 rb -> OK
+  assert.match(ok, /Status: OK \(Di atas kebutuhan harian\)/); assert.match(ok, /Kebutuhan hari ini Rp 90\.000/);
+  const kurang = L.teks(L.blokSales(x({ model: Object.assign({}, model, { hkLeft: 1 }) })));
+  assert.match(kurang, /Status: Kurang Rp 650\.000/);                  // kebutuhan 900 rb, omset 250 rb
+  const tanpa = L.teks(L.blokSales(x({ rank: { bulan: '2026-11', total: { belumCukup: [], rows: [] } } })));
+  assert.match(tanpa, /Banded: belum ada \(salesman belum masuk data Great Sales bulan ini\)/);
+  const tanpaBanded = L.teks(L.blokSales(x({ rank: { bulan: '2026-11', total: { belumCukup: [], rows: [{ kode: '101', dt_kode: 'D01', kpi: { banded: { n: 0, tanpaData: true }, fop: { n: 0, tanpaData: false } } }] } } })));
+  assert.match(tanpaBanded, /Banded: belum ada \(daftar SKU Banded belum diupload\)/); assert.match(tanpaBanded, /Weekly FOP: belum ada \(belum ada toko Great Sales atas nama salesman ini\)/);
+  assert.match(L.teks(L.blokSales(x({ rank: null, rankStatus: 'gagal' }))), /Banded: belum ada \(gagal dimuat/);
 });
