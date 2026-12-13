@@ -86,7 +86,9 @@
   const whoPaint = m => {
     /* Akun salesman hanya dilayani Monitoring Harian (server menolak halaman lain), jadi kelompok menu lain disembunyikan. */
     const sales = !!m && m.peran === 'sales';
-    nav.querySelectorAll('.side-g').forEach((el, gi) => { el.hidden = sales && GROUPS[gi].p !== 'mon'; });
+    nav.querySelectorAll('.side-g').forEach((el, gi) => { el.hidden = sales && GROUPS[gi].p !== 'mon' && GROUPS[gi].t !== 'Alat'; });
+    /* Salesman juga boleh membuka Kehadiran (hanya hasilnya sendiri); item Alat lain disembunyikan. */
+    nav.querySelectorAll('.side-g').forEach((el, gi) => { if (GROUPS[gi].t === 'Alat') el.querySelectorAll('.side-i').forEach(i => { i.hidden = sales && !/kehadiran\.html/.test(i.getAttribute('href') || ''); }); });
     upl.hidden = !bolehUpload(m);
     ttl.hidden = !bolehUpload(m) && page !== 'tt';
     const el = document.getElementById('sideWho'), t = whoText(m);

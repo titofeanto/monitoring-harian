@@ -9,7 +9,10 @@
   const BLS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   let DATA = null, CODE = '', DT = '', MONTH = '', VIEW = null;
-  const S = { f: 'semua', view: '', open: new Set() };
+  const INC_KEY = 'mh_hadir_inc';   // salesman tidak terdaftar yang dicentang ikut dihitung ('DT|id'), tersimpan di perangkat
+  let incSaved = []; try { incSaved = JSON.parse(localStorage.getItem(INC_KEY) || '[]'); } catch (e) { /* mode privat atau salinan rusak */ }
+  const S = { f: 'semua', view: '', open: new Set(), inc: new Set(Array.isArray(incSaved) ? incSaved : []), tidakBuka: false };
+  const norm = id => /^\d+$/.test(String(id)) ? String(parseInt(id, 10)) : String(id);
   const lebar = () => !!(window.matchMedia && window.matchMedia('(min-width:900px)').matches);
   const viewOf = () => S.view || (lebar() ? 'tabel' : 'ringkas');
 
@@ -62,7 +65,7 @@
     }
     const names = {}; DATA.sales.forEach(s => { if (s[0] === DT) names[s[1]] = s[2]; });
     const ids = new Set(Object.keys(names)); rows.forEach(r => ids.add(r[1]));
-    const sales = [...ids].sort().map(id => {
+    const all = [...ids].sort().map(id => {
       let ok = 0, bad = 0, abs = 0;
       const cs = days.map(dy => {
         if (dy.libur) return { st: 'lib' };
@@ -75,7 +78,12 @@
       const tot = ok + bad + abs;
       return { id, nama: names[id] || '', cs, ok, bad, abs, tot, pct: tot ? ok / tot : null };
     });
-    VIEW = { days, sales, cell };
+    // Salesman terdaftar = ada di tab DSR DT itu (server mengirim `dsr`). Yang tidak terdaftar tidak di bawah supervisi DSS: dipisah dan tidak dihitung, kecuali dicentang.
+    // Tanpa daftar dari server (DT gagal dibaca, atau akun salesman) semua dianggap terdaftar.
+    const regSet = new Set((DATA.dsr || []).map(x => x[0] + '|' + norm(x[1]))), pakaiDaftar = !!DATA.dsr && !DATA.saya && !(DATA.dsrGagal || []).includes(DT);
+    all.forEach(x => { x.terdaftar = !pakaiDaftar || regSet.has(DT + '|' + norm(x.id)); x.ikut = !x.terdaftar && S.inc.has(DT + '|' + x.id); });
+    const sales = all.filter(x => x.terdaftar || x.ikut), tidak = all.filter(x => !x.terdaftar);
+    VIEW = { days, sales, tidak, cell };
   }
 
   /* ---- tampil ---- */
@@ -123,6 +131,15 @@
     document.querySelectorAll('#hdView [data-view]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === viewOf())));
     $('hdWrap').className = tabel && list.length ? 'hd-wrap' : '';
     $('hdWrap').innerHTML = !list.length ? '<div class="empty">Tidak ada salesman yang cocok</div>' : tabel ? h : ring;
+    let box = $('hdTidak');
+    if (!V.tidak.length) { if (box) box.remove(); }
+    else {
+      if (!box) { box = document.createElement('details'); box.id = 'hdTidak'; box.className = 'box'; $('hdWrap').after(box); }
+      const n = V.tidak.filter(x => x.ikut).length;
+      box.open = S.tidakBuka;
+      box.innerHTML = '<summary><span>Tidak terdaftar di DSS · ' + V.tidak.length + ' salesman</span><b>' + (n ? n + ' ikut dihitung' : 'tidak dihitung') + '</b></summary><p class="hint">Salesman ini tidak ada di daftar DSR DT, jadi tidak di bawah supervisi DSS dan tidak masuk angka di atas. Centang untuk ikut dihitung saat perlu membantu mengecek.</p><ul class="hd-inc">' +
+        V.tidak.map(x => '<li><label><input type="checkbox" data-inc="' + esc(x.id) + '"' + (x.ikut ? ' checked' : '') + '><span><b>' + esc(x.id) + '</b>' + (x.nama ? ' ' + esc(x.nama) : '') + '</span><small>' + (x.pct == null ? '–' : Math.round(x.pct * 100) + '% hijau') + '</small></label></li>').join('') + '</ul>';
+    }
     const lib = V.days.filter(x => x.libur).map(x => x.d);
     $('hdNote').textContent = 'Hijau: kunjungan geo code 1 pertama jam 09.00 atau lebih awal, aturan sama dengan laporan nasional. Geo 0: hari itu tidak ada kunjungan geo code 1, jam yang tampil kunjungan paling awal. Minggu tidak dihitung' +
       (lib.length ? '; tanggal ' + lib.join(', ') + ' dianggap libur karena tidak ada kunjungan sama sekali di DT ini' : '') + '. Salesman tanpa nama: isi nama di tool upload (kartu Kehadiran).';
@@ -148,7 +165,7 @@
     try { localStorage.setItem(LS_CODE, code); } catch (e) { /* mode privat */ }
     const withData = d.dts.filter(x => d.rows.some(r => r[0] === x.kode));
     if (!withData.some(x => x.kode === DT)) DT = (withData[0] || d.dts[0]).kode;
-    $('dtSec').hidden = withData.length < 2;
+    $('dtSec').hidden = withData.length < 2 || !!d.saya;
     $('dtChips').innerHTML = withData.map(x => '<button type="button" data-dt="' + esc(x.kode) + '" aria-pressed="' + (x.kode === DT) + '">' + esc(x.nama || x.kode) + '</button>').join('');
     window.MHBoot.done();
     $('loginScreen').hidden = true; $('appScreen').hidden = false;
@@ -196,6 +213,13 @@
     const n = [...document.querySelectorAll('[data-hd]')].find(x => x.dataset.hd === k); if (n) n.focus({ preventScroll: true });
   });
   $('hdCsv').addEventListener('click', csv);
+  document.addEventListener('change', e => {
+    const c = e.target.closest && e.target.closest('[data-inc]'); if (!c) return;
+    const k = DT + '|' + c.dataset.inc; if (c.checked) S.inc.add(k); else S.inc.delete(k);
+    try { localStorage.setItem(INC_KEY, JSON.stringify([...S.inc])); } catch (err) { /* mode privat */ }
+    S.tidakBuka = true; render();
+  });
+  document.addEventListener('toggle', e => { if (e.target && e.target.id === 'hdTidak') S.tidakBuka = e.target.open; }, true);
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); const code = $('codeInput').value.trim(); if (!code) { $('loginErr').textContent = 'Isi kode akses dulu.'; return; } $('loginErr').textContent = ''; login(code); });
   $('logoutBtn').addEventListener('click', () => { try { localStorage.removeItem(LS_CODE); localStorage.removeItem(CACHE_KEY); } catch (e) { /* mode privat */ } location.reload(); });
   let refreshing = false;   // satu permintaan segarkan sekaligus: klik berulang tidak menumpuk permintaan ke Apps Script

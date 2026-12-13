@@ -72,6 +72,16 @@
       stop();
       $('bootProg').hidden = true;
       $('bootActions').hidden = false;
+      /* Jangan terjebak: halaman selain Monitoring Harian bisa menolak akun tertentu (mis. salesman), jadi selalu ada jalan kembali. */
+      if (!$('bootBack')) {
+        const home = location.pathname.split('/').pop() || 'index.html';
+        if (home !== 'index.html' && home !== '') {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn plain'; b.id = 'bootBack'; b.style.width = '100%'; b.textContent = 'Kembali';
+          b.onclick = () => { if (document.referrer && document.referrer.indexOf(location.host) >= 0 && history.length > 1) history.back(); else location.href = 'index.html'; };
+          $('bootActions').appendChild(b);
+        }
+      }
       if ($('bootBox')) $('bootBox').classList.add('is-fail');
     },
   };

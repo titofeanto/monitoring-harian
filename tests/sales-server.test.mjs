@@ -60,7 +60,7 @@ test('salesman tanpa pasangan di CONFIG: toko orang lain tidak ikut', () => {
 
 test('salesman ditolak di semua view lain, POST, dan sebagai akun DT', () => {
   const ctx = setup();
-  for (const view of ['gs', 'stok', 'hadir', 'rank', 'poidm', 'kategori']) assert.equal(get(ctx, { code: 'kodeS21', view }).error, 'forbidden', view);
+  for (const view of ['gs', 'stok', 'rank', 'poidm', 'kategori']) assert.equal(get(ctx, { code: 'kodeS21', view }).error, 'forbidden', view);
   assert.equal(get(ctx, { code: 'kodeS21', dt: 'D01', cek: '1', view: 'x' }).error, 'forbidden');
   assert.equal(ctx.findMe_(reg, 'kodeS21'), null);
   assert.equal(ctx.findMe_(reg, 'kodeS22'), null);

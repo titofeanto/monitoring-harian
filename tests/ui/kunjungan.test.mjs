@@ -66,7 +66,7 @@ test('Kunjungan Toko: tema gelap dan lebar desktop tanpa gulir mendatar', { skip
   } finally { srv.close(); }
 });
 
-test('akun salesman: hanya menu Monitoring Harian, tanpa tombol simpan ke Sheet', { skip }, async () => {
+test('akun salesman: hanya menu Monitoring Harian dan Alat (Kehadiran), tanpa tombol simpan ke Sheet', { skip }, async () => {
   const srv = await startServer(8873, 'light');
   try {
     const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
@@ -74,7 +74,7 @@ test('akun salesman: hanya menu Monitoring Harian, tanpa tombol simpan ke Sheet'
     try { h = (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8873/index.html?probe=1&fx=dummy-kunj-sales' + click('#tab-kunj')], { timeout: 90000, maxBuffer: 30e6 })).stdout; }
     finally { fs.rmSync(prof, { recursive: true, force: true }); }
     const groups = [...h.matchAll(/<div class="side-g[^"]*"( hidden="")?><button type="button" class="side-gt"[^>]*><span>([^<]*)<\/span>/g)].map(m => [m[2], !!m[1]]);
-    assert.deepEqual(groups.filter(g => !g[1]).map(g => g[0]), ['Monitoring Harian']);
+    assert.deepEqual(groups.filter(g => !g[1]).map(g => g[0]), ['Monitoring Harian', 'Alat']);   // Alat hanya memuat Kehadiran (item lain disembunyikan)
     assert.match(h, /id="saveHasilBtn"[^>]*hidden/);
     assert.match(h, /<b>Salesman<\/b>/);
     assert.match(panel(h), /Salesman Timika 1/);

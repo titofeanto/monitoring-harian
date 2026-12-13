@@ -132,7 +132,8 @@ function doGet(e) {
 
     const reg = readRegistry_();
     const sales = findSales_(reg, code);
-    if (sales) return p.view ? jsonOut({ error: 'forbidden', message: 'Akun salesman hanya membuka Monitoring Harian.' }) : jsonMe_(sales, respondSales_(sales, String(p.periode || '').trim()));
+    if (sales && p.view === 'hadir') return jsonMe_(sales, respondHadir_(sales, reg, ''));   // Kehadiran: hanya hasil salesman itu sendiri
+    if (sales) return p.view ? jsonOut({ error: 'forbidden', message: 'Akun salesman hanya membuka Monitoring Harian dan Kehadiran.' }) : jsonMe_(sales, respondSales_(sales, String(p.periode || '').trim()));
     const me = findMe_(reg, code);
     if (!me) { noteBadCode_(); return jsonOut({ error: 'invalid_code' }); }
     if (p.view === 'gs') return jsonMe_(me, respondGs_(me, reg, String(p.dt || '').trim()));
@@ -806,12 +807,15 @@ function respondStok_(me, reg, dtWanted) {
 
 /**
  * Kehadiran salesman: kunjungan pertama per hari (tab KEHADIRAN) dan nama salesman (tab SALES_MASTER) di Sheet pusat.
- * Kode DT hanya melihat salesman DT-nya; kode pusat melihat semua DT (atau satu DT lewat &dt=).
+ * Kode DT hanya melihat salesman DT-nya; kode pusat melihat semua DT (atau satu DT lewat &dt=). Akun salesman hanya melihat barisnya sendiri
+ * (kode_dsr dinormalkan, '021' = '21'). Akun DT dan Pusat juga menerima `dsr` = [[dt_kode, kode]] salesman terdaftar (tab DSR tiap DT, channel '-' tidak
+ * dihitung) supaya halaman bisa memisahkan salesman yang tidak di bawah supervisi DSS; DT yang gagal dibaca masuk `dsrGagal` (dianggap terdaftar semua).
  */
 function respondHadir_(me, reg, dtWanted) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const saya = me.peran === 'sales' ? kodeNum_(me.kode_dsr) : '';
   let dts = reg.filter(x => x.peran === 'dt' && x.sheet_id);
-  if (me.peran === 'dt') dts = dts.filter(x => x.dt_kode === me.dt_kode);
+  if (me.peran === 'dt' || saya) dts = dts.filter(x => x.dt_kode === me.dt_kode);
   else if (dtWanted) dts = dts.filter(x => x.dt_kode === dtWanted);
   const ok = Object.create(null); dts.forEach(x => { ok[x.dt_kode] = true; });
   const read = (name, n) => {
@@ -819,16 +823,28 @@ function respondHadir_(me, reg, dtWanted) {
     if (!sh || sh.getLastRow() < 2) return [];
     return sh.getRange(2, 1, sh.getLastRow() - 1, n).getValues().filter(r => r.some(c => c !== '') && ok[String(r[0])]);
   };
-  const allRows = read('KEHADIRAN', 6);
+  const mine = r => !saya || kodeNum_(r[1]) === saya;
+  const allRows = read('KEHADIRAN', 6).filter(mine);
   const rows = allRows.filter(r => validDay_(cellText_(r[2], ss, 'yyyy-MM-dd')));
   const tanggalRusak = allRows.length - rows.length;
   if (!rows.length) return { error: 'no_data', message: 'Data kehadiran belum diupload untuk DT ini.' };
-  return {
+  const out = {
     mode: 'hadir', catatan: { tanggalRusak: tanggalRusak },
     dts: dts.map(x => ({ kode: x.dt_kode, nama: x.nama_dt })),
-    sales: read('SALES_MASTER', 3).map(r => [String(r[0]), String(r[1]), String(r[2] || '')]),
+    sales: read('SALES_MASTER', 3).filter(mine).map(r => [String(r[0]), String(r[1]), String(r[2] || '')]),
     rows: rows.map(r => [str_(r[0]), str_(r[1]), cellText_(r[2], ss, 'yyyy-MM-dd'), cellText_(r[3], ss, 'HH:mm'), +r[4] ? 1 : 0, +r[5] || 1]),
   };
+  if (saya) { out.saya = saya; return out; }
+  out.dsr = []; out.dsrGagal = [];
+  dts.forEach(x => {
+    try {
+      const t = getPayload_(x.sheet_id).tabs.DSR || [];
+      const h = t.length ? t[0].map(c => String(c).trim().toLowerCase()) : [], cK = h.indexOf('kode_dsr'), cC = h.indexOf('channel');
+      if (cK < 0) { out.dsrGagal.push(x.dt_kode); return; }
+      t.slice(1).forEach(r => { const k = rankSmCode_(r[cK]); if (k && !(cC >= 0 && String(r[cC]).trim() === '-')) out.dsr.push([x.dt_kode, k]); });
+    } catch (err) { out.dsrGagal.push(x.dt_kode); }
+  });
+  return out;
 }
 
 /**
