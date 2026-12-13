@@ -124,6 +124,14 @@
       eye.setAttribute('aria-pressed', String(show));
       inp.focus();
     });
+    /* Penanda Caps Lock buatan sendiri (indikator bawaan Safari disembunyikan lewat CSS karena tampil kurus di dalam kolom). */
+    const caps = document.createElement('p');
+    caps.className = 'lg-caps'; caps.id = 'capsInfo'; caps.hidden = true; caps.setAttribute('role', 'status');
+    caps.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7 8h-4v4H9v-4H5zM9 20h6"/></svg><span>Caps Lock aktif</span>';
+    const box = inp.closest('.lg-input'); if (box && box.parentNode) box.parentNode.insertBefore(caps, box.nextSibling);
+    const cek = e => { const on = !!(e.getModifierState && e.getModifierState('CapsLock')); if (caps.hidden === on) caps.hidden = !on; };
+    inp.addEventListener('keydown', cek); inp.addEventListener('keyup', cek);
+    inp.addEventListener('blur', () => { caps.hidden = true; });
     if (err) {
       const sync = () => { if (err.textContent) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid'); };
       new MutationObserver(sync).observe(err, { childList: true, characterData: true, subtree: true });

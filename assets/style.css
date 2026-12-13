@@ -2474,3 +2474,8 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 
 /* Kolom kode akses: indikator Caps Lock dan tombol isi-otomatis bawaan Safari tampil kurus dan tidak proporsional di dalam kolom, dan sudah ada tombol Tampilkan sendiri */
 #codeInput::-webkit-caps-lock-indicator,#codeInput::-webkit-credentials-auto-fill-button,#codeInput::-webkit-contacts-auto-fill-button{display:none!important;visibility:hidden;pointer-events:none}
+
+/* Penanda Caps Lock di bawah kolom kode akses */
+.lg-caps{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:var(--ink)}
+.lg-caps[hidden]{display:none}
+.lg-caps svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

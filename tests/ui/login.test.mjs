@@ -78,3 +78,18 @@ test('login: klik ganda cepat hanya satu permintaan, tombol berteks "Memeriksa k
     assert.equal(server.log.filter(l => l.sc === sc && /view=rank/.test(l.q)).length, 1, 'satu permintaan walau diklik tiga kali');
   } finally { await page.close(); }
 });
+
+test('login: penanda Caps Lock tampil saat Caps Lock aktif dan hilang saat mati atau kolom ditinggalkan', { skip }, async () => {
+  const page = await open('index.html', 'ui|caps');
+  try {
+    const r = await page.eval(`(function(){var i=document.getElementById('codeInput'),c=document.getElementById('capsInfo'),o={};
+      o.ada=!!c; o.awal=c&&c.hidden;
+      i.dispatchEvent(new KeyboardEvent('keydown',{key:'A',modifierCapsLock:true,bubbles:true})); o.nyala=c&&!c.hidden; o.teks=c&&c.textContent.trim();
+      i.dispatchEvent(new KeyboardEvent('keyup',{key:'a',modifierCapsLock:false,bubbles:true})); o.mati=c&&c.hidden;
+      i.dispatchEvent(new KeyboardEvent('keydown',{key:'A',modifierCapsLock:true,bubbles:true})); i.dispatchEvent(new Event('blur')); o.blur=c&&c.hidden;
+      return o;})()`);
+    assert.equal(r.ada, true); assert.equal(r.awal, true); assert.equal(r.nyala, true); assert.match(r.teks, /Caps Lock aktif/);
+    assert.equal(r.mati, true); assert.equal(r.blur, true);
+    assert.deepEqual(page.errors, []);
+  } finally { await page.close(); }
+});
