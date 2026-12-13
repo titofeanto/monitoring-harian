@@ -138,7 +138,6 @@
       if (s0) {
         m.push(s0.ada ? `<button type="button" class="td-lk td-ok" data-stok="${esc(i.bp)}" aria-expanded="${bk}">Stok DT ${esc(nf1(ctn))} karton</button>` : '<span class="td-no">Stok DT kosong</span>');
         if (s0.itCtn > 0) m.push(`<button type="button" class="td-lk" data-itn="${esc(i.bp)}" aria-expanded="${bi}">Intransit ${esc(nf1(s0.itCtn))} karton, ETA ${esc(s0.itEta ? tgl(s0.itEta) : 'belum ada')}</button>`);
-        else if (!s0.ada) m.push('<span>tidak ada intransit</span>');
         if (s0.ada) pn.push(`<div class="td-codes td-kd"${bk ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code>${z.par ? ' ' + esc(z.par) : ''} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
         if (s0.itCtn > 0) pn.push(`<div class="td-codes td-itl"${bi ? '' : ' hidden'}><small>Shipment intransit (nomor, ETA, jumlah)</small>${s0.itShip.map(z => `<span><code>${esc(z.no)}</code> ETA ${esc(z.eta ? tgl(z.eta) : 'belum ada')} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
       }
@@ -184,33 +183,34 @@
   }
   function tdRekap() {
     const box = CTX && CTX.el.querySelector('#tdRekap'); if (!box) return;
-    if (!todoAktif()) { box.hidden = true; return; }
+    const ro = !todoAktif();   // SPV dan pusat: rekap SKU dan insentif tanpa centang
+    if (ro && !window.MHTodoCalc) { box.hidden = true; return; }
     const C = window.MHTodoCalc, M = CTX.M, esc = M.esc, nf = M.idn.format, rp = v => 'Rp ' + nf(v), byKode = {};
     const toko = LAST.length ? LAST : rows(CTX.d);
     rows(CTX.d).forEach(x => { byKode[x.kode] = x; });
-    const recs = Object.values(TD.state), r = C.ringkas(recs, byKode, CTX.model.kunjTanggal), f = C.ringkasFlag(toko, recs, CTX.model.kunjTanggal, TD.f.flag), T = f.total;
+    const recs = ro ? [] : Object.values(TD.state), flagF = ro ? '' : TD.f.flag, r = ro ? { tugas: 0, sku: 0, lewat: 0, terbaca: 0, menunggu: 0, tidak: 0 } : C.ringkas(recs, byKode, CTX.model.kunjTanggal), f = C.ringkasFlag(toko, recs, CTX.model.kunjTanggal, flagF), T = f.total;
     const sy = { ok: 'Terkirim ke server', jalan: 'Mengirim ke server...', gagal: 'Tersimpan di HP, belum terkirim' }[TD.kirim] || 'Tersimpan di HP';
     const lbl = j => (SKU_JENIS.find(z => z[0] === j) || [j, j])[1], pc = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
     const seg = (ada, est, max) => { const g = max > 0 ? Math.round(ada / max * 20) : 0, e = max > 0 ? Math.min(20 - g, Math.round(est / max * 20)) : 0; return `<div class="kj-seg" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i class="${i < g ? 'on' : i < g + e ? 'est' : ''}"></i>`).join('')}</div>`; };
     const urut = f.flag.slice().sort((a, b) => SKU_JENIS.findIndex(z => z[0] === a.j) - SKU_JENIS.findIndex(z => z[0] === b.j));
-    const uangT = T.rpMax > 0, sel = TD.f.flag ? lbl(TD.f.flag) : 'Semua flag';
+    const uangT = T.rpMax > 0, sel = flagF ? lbl(flagF) : 'Semua flag';
     const baris = x => {
       const uang = x.uang && x.rpMax > 0, pct = uang ? pc(x.rpAda, x.rpMax) : pc(x.sudah, x.n);
-      return `<button type="button" class="kj-fb" data-sflag="${esc(x.j)}" aria-pressed="${TD.f.flag === x.j}"><span class="kj-fh"><b>${esc(lbl(x.j))}</b><span>${uang ? `${rp(x.rpAda)} dari ${rp(x.rpMax)}` : `${nf(x.sudah)}/${nf(x.n)} SKU masuk`} · ${pct}%</span></span>` +
+      return (ro ? `<div class="kj-fb ro">` : `<button type="button" class="kj-fb" data-sflag="${esc(x.j)}" aria-pressed="${TD.f.flag === x.j}">`) + `<span class="kj-fh"><b>${esc(lbl(x.j))}</b><span>${uang ? `${rp(x.rpAda)} dari ${rp(x.rpMax)}` : `${nf(x.sudah)}/${nf(x.n)} SKU masuk`} · ${pct}%</span></span>` +
         seg(uang ? x.rpAda : x.sudah, uang ? x.rpDic : 0, uang ? x.rpMax : x.n) +
-        (uang || x.dic ? `<span class="kj-fs">${uang ? `${nf(x.sudah)}/${nf(x.n)} SKU masuk` : ''}${x.dic ? `${uang ? ' · ' : ''}${nf(x.dic)} dicentang${uang && x.rpDic ? `, tambahan <em>+${rp(x.rpDic)}</em>` : ''}` : ''}</span>` : '') + '</button>`;'
+        (uang || x.dic ? `<span class="kj-fs">${uang ? `${nf(x.sudah)}/${nf(x.n)} SKU masuk` : ''}${x.dic ? `${uang ? ' · ' : ''}${nf(x.dic)} dicentang${uang && x.rpDic ? `, tambahan <em>+${rp(x.rpDic)}</em>` : ''}` : ''}</span>` : '') + (ro ? '</div>' : '</button>');
     };
     const ii = insInfo(toko, M), sub = uangT ? `${rp(T.rpAda)} dari ${rp(T.rpMax)} · ${pc(T.rpAda, T.rpMax)}%` : `${nf(r.tugas)} tugas, ${nf(r.sku - r.lewat)} SKU dicentang`;
     box.hidden = false;
-    box.innerHTML = `<details class="kj-dash"${TD.rekapTutup ? '' : ' open'}><summary><span class="kj-dt"><b>Centang Anda dan data sistem</b><span>${esc(sub)}</span></span></summary>` +
+    box.innerHTML = `<details class="kj-dash"${TD.rekapTutup ? '' : ' open'}><summary><span class="kj-dt"><b>${ro ? 'Insentif dan SKU per flag' : 'Centang Anda dan data sistem'}</b><span>${esc(sub)}</span></span></summary>` +
       (uangT ? `<div class="kj-big"><b>${rp(T.rpAda)}</b><span>dari maksimal ${rp(T.rpMax)} · ${pc(T.rpAda, T.rpMax)}%</span></div>${seg(T.rpAda, T.rpDic, T.rpMax)}` : '') +
-      `<div class="kj-mini"><div><small>Tugas dicentang</small><b>${nf(r.tugas)}</b></div><div><small>SKU dicentang</small><b>${nf(r.sku - r.lewat)}</b><em>${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</em></div>` +
-      `<div><small>Tambahan dari centang</small><b>${uangT ? '+' + rp(T.rpDic) : '-'}</b>${uangT ? `<em>menjadi ${rp(Math.min(T.rpMax, T.rpAda + T.rpDic))}</em>` : ''}</div></div>` +
-      `<div class="kj-ph"><b>Per flag</b>${TD.f.flag ? '<button type="button" class="lnk" data-sflag="">Tampilkan semua flag</button>' : `<span>${esc(sel)}</span>`}</div>` +
+      (ro ? '' : `<div class="kj-mini"><div><small>Tugas dicentang</small><b>${nf(r.tugas)}</b></div><div><small>SKU dicentang</small><b>${nf(r.sku - r.lewat)}</b><em>${nf(r.terbaca)} terbaca · ${nf(r.menunggu)} menunggu</em></div>` +
+      `<div><small>Tambahan dari centang</small><b>${uangT ? '+' + rp(T.rpDic) : '-'}</b>${uangT ? `<em>menjadi ${rp(Math.min(T.rpMax, T.rpAda + T.rpDic))}</em>` : ''}</div></div>`) +
+      `<div class="kj-ph"><b>Per flag</b>${!ro && TD.f.flag ? '<button type="button" class="lnk" data-sflag="">Tampilkan semua flag</button>' : `<span>${esc(sel)}</span>`}</div>` +
       `<div class="kj-fg" role="group" aria-label="Ringkasan per flag">${urut.map(baris).join('')}</div>` +
       (r.tidak ? `<p class="td-warn">${nf(r.tidak)} SKU dicentang tetapi belum terbaca di sistem. Cek apakah order sudah masuk ke DMS dan kode toko di faktur sudah benar.</p><ul class="kj-l">${r.tidakList.slice(0, 10).map(z => `<li>${esc(z.toko)}: ${esc(z.nama)} (${esc(tgl(z.tanggal))})</li>`).join('')}</ul>` : '') +
       (ii ? `<p class="td-ins">Per toko bila tercapai: ${esc(ii)}.</p>` : '') +
-      `<p class="td-s">${esc(sy)} · data sistem s.d. ${esc(tgl(CTX.model.kunjTanggal))}. ${CTX.model.kunjStok ? `Stok DT per ${esc(tgl(CTX.model.kunjStokTanggal))}.` : 'Stok DT belum diupload.'} Nilai final hanya dari data sistem.</p></details>`;
+      `<p class="td-s">${ro ? 'Data' : esc(sy) + ' · data'} sistem s.d. ${esc(tgl(CTX.model.kunjTanggal))}. ${CTX.model.kunjStok ? `Stok DT per ${esc(tgl(CTX.model.kunjStokTanggal))}.` : 'Stok DT belum diupload.'} Nilai final hanya dari data sistem.</p></details>`;
   }
   function tdToggle(b) {
     const v = b.dataset.td, i = v.indexOf('~'), jenis = v.slice(0, i), key = v.slice(i + 1), toko = b.dataset.toko;
@@ -283,7 +283,8 @@
     box.querySelector('#kjLs').innerHTML = !shown.length ? `<div class="empty">${q ? 'Tidak ada toko yang cocok. <button type="button" class="lnk" data-kreset="1">Hapus pencarian dan filter</button>' : ST.f === 'minggu' ? 'Semua toko sudah order minggu ini.' : ST.f === 'hari' ? 'Tidak ada toko PJP ' + hariIni() + '.' : 'Tidak ada toko di filter ini.'}</div>`
       : `<div class="rk-list">${shown.slice(0, ST.limit).map(x => row(x, M)).join('')}</div>` + (shown.length > ST.limit ? `<button type="button" class="btn plain more" data-kmore="1">Tampilkan lebih banyak (${nf(shown.length - ST.limit)} lagi)</button>` : '');
     LAST = shown;
-    if (todoAktif()) { tdTerapkan(box); tdRekap(); }
+    if (todoAktif()) tdTerapkan(box);
+    tdRekap();
   }
 
   /* Filter SKU (cari nama, flag, kategori, sudah dibeli) di bagian atas bersama filter toko. Hanya akun salesman; berlaku untuk semua kartu toko. */

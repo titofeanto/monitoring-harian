@@ -125,6 +125,10 @@ test('To-do kunjungan: akun non salesman tidak melihat to-do', { skip }, async (
     const p = panel(await dom(8892, '&hari=Jumat' + click('#tab-kunj')));
     assert.doesNotMatch(p, /class="box td"/);
     assert.doesNotMatch(p, /Centang Anda dan data sistem/);
+    assert.match(p, /<b>Insentif dan SKU per flag<\/b>/, 'SPV dan pusat melihat rekap SKU dan insentif per flag');
+    assert.match(p, /<div class="kj-fb ro"><span class="kj-fh"><b>/, 'baris flag hanya baca');
+    assert.doesNotMatch(p, /data-sflag|class="kj-mini"|dicentang/, 'tanpa centang dan tanpa tombol filter');
+    assert.doesNotMatch(p, /`;/, 'tidak ada sisa kode di layar');
   } finally { srv.close(); }
 });
 
@@ -160,6 +164,7 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     assert.match(p, /<span class="td-rp">\+1\.000<\/span>/, 'insentif ringkas +1.000 di baris SKU');
     assert.match(p, /<p class="td-ins">Per toko bila tercapai: SKU Fokus \+1\.000\.<\/p>/, "keterangan insentif satu kali di kartu atas");
     assert.equal((p.match(/Nilai final hanya dari data sistem/g) || []).length, 1, 'kalimat itu hanya sekali');
+    assert.doesNotMatch(p, /`;/, 'tidak ada sisa kode di layar');
     assert.equal((p.match(/class="td-ins"/g) || []).length, 1, 'keterangan insentif tidak diulang di tiap toko');
     assert.equal((p.match(/Insentif Rp/g) || []).length, 0, 'tidak ada teks insentif panjang di tiap SKU');
     assert.match(p, /<span class="td-got">SOQ 6 pcs tercapai<\/span>/, 'Fokus yang SOQ-nya tercapai');
