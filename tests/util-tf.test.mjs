@@ -45,3 +45,11 @@ test('kpiRow: cincin, persen, dan bar mengikuti aturan TF dan punya garis TF', (
   assert.match(U.kpiRow({ id: 'y', name: 'FOP', p: 0.2, tone: 'ok', big: '20%' }), /data-tone="bad"/);
   assert.doesNotMatch(U.kpiRow({ id: 'z', name: 'tanpa target', p: NaN, big: '-' }), /tf-m/, 'tanpa target tidak ada bar');
 });
+
+test('tfKuartal: hari kerja kuartal berjalan (Senin sampai Sabtu, tanpa libur) sampai kemarin dibagi total hari kerja kuartal', () => {
+  const { U } = muat();
+  assert.equal(U.tfKuartal([], new Date(Date.UTC(2026, 9, 8, 3))), 6 / 79, 'Q4 2026: 79 hari kerja, 1 sampai 7 Okt = 6');
+  assert.equal(U.tfKuartal(['2026-10-05'], new Date(Date.UTC(2026, 9, 8, 3))), 5 / 78, 'libur 5 Okt dikeluarkan');
+  assert.ok(U.tfKuartal([], new Date(Date.UTC(2026, 9, 1, 3))) > 0, 'hari pertama kuartal tidak 0 (toneTF memakai 100% bila TF 0)');
+  assert.equal(U.tfKuartal(null, new Date(Date.UTC(2026, 11, 31, 3))), 78 / 79, 'hari terakhir kuartal: sampai kemarin');
+});

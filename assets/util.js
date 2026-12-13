@@ -96,6 +96,16 @@
     let tot = 0, run = 0; for (let i = 1; i <= last; i++) { if (new Date(Date.UTC(y, m, i)).getUTCDay() === 0) continue; tot++; if (i <= d.getUTCDate()) run++; }
     return tot ? run / tot : NaN;
   };
+  /** TF kuartal untuk KPI kuartalan (Banded EVB): hari kerja kuartal berjalan sampai kemarin / total hari kerja kuartal (Senin sampai Sabtu, tanpa tanggal libur 'YYYY-MM-DD'). Hari pertama kuartal dihitung 1 hari supaya tidak 0. */
+  const tfKuartal = (libur, now) => {
+    const w = new Date((now && isFinite(now.getTime && now.getTime()) ? now : new Date()).getTime() + 9 * 36e5), y = w.getUTCFullYear(), q0 = Math.floor(w.getUTCMonth() / 3) * 3, hari = Date.UTC(y, w.getUTCMonth(), w.getUTCDate()), L = libur || [];
+    let tot = 0, run = 0;
+    for (let t = Date.UTC(y, q0, 1); t < Date.UTC(y, q0 + 3, 1); t += 864e5) {
+      const d = new Date(t); if (d.getUTCDay() === 0 || L.indexOf(d.toISOString().slice(0, 10)) >= 0) continue;
+      tot++; if (t < hari) run++;
+    }
+    return tot ? Math.max(run, 1) / tot : NaN;
+  };
   const tfSet = v => { if (!(isFinite(v) && v > 0)) return; TF.v = Math.min(1, v); try { localStorage.setItem(TF_KEY, JSON.stringify({ m: ymNow(), v: TF.v })); } catch (e) { /* mode privat */ } };
   const tf = () => {
     if (isFinite(TF.v)) return TF.v;
@@ -207,5 +217,5 @@
   };
   window.MHToko = MHToko;
 
-  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, toneTF, tfMark, tgBar };
+  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, tfKuartal, toneTF, tfMark, tgBar };
 })();

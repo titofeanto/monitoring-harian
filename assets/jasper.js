@@ -53,11 +53,11 @@
 
   /* pita: bar netral (insentif lawan batas atas, bukan KPI). pitaKpi: bar KPI dengan warna dan garis menurut timegone (aturan semua bar). */
   const pita = p => '<div class="tg-bar js-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, (isFinite(p) ? p : 0) * 100)).toFixed(1) + '%"></i>' + '</div>';
-  const pitaKpi = p => U.tgBar(p, 'js-bar');
+  const pitaKpi = (p, t) => U.tgBar(p, 'js-bar', t);
   const MUAT = 'Memuat…', NIHIL = 'Data belum ada';
   function baris(o) {
-    return '<li><div class="js-r' + (o.mati ? ' off' : '') + '"><span class="js-n"><b>' + o.n + '</b>' + (o.m ? '<small>' + o.m + '</small>' : '') + '</span><span class="js-p' + (o.p != null && isFinite(o.p) ? ' t-' + U.toneTF(o.p, U.tf()) : (o.neg ? ' neg' : '')) + '">' + o.v + '</span>' +
-      (o.p != null && isFinite(o.p) ? pitaKpi(o.p) : '') + (o.a ? '<span class="js-a">' + o.a + '</span>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
+    return '<li><div class="js-r' + (o.mati ? ' off' : '') + '"><span class="js-n"><b>' + o.n + '</b>' + (o.m ? '<small>' + o.m + '</small>' : '') + '</span><span class="js-p' + (o.p != null && isFinite(o.p) ? ' t-' + U.toneTF(o.p, o.t === undefined ? U.tf() : o.t) : (o.neg ? ' neg' : '')) + '">' + o.v + '</span>' +
+      (o.p != null && isFinite(o.p) ? pitaKpi(o.p, o.t) : '') + (o.a ? '<span class="js-a">' + o.a + '</span>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
   }
 
   function html(x, st) {
@@ -94,7 +94,7 @@
       const z = n[2](), muat = st.rank === 'muat' && !gs;
       // Akun salesman hanya membuka Monitoring Harian (server menolak halaman Great Sales): rincian per toko ada di Kunjungan Toko, Perfect Store (status dari HO) tanpa tautan.
       const sales = !!x.model.sales, tautan = sales ? (n[0] === 'ps' ? {} : { ke: 'kunj', hl: 'Lihat per toko di Kunjungan Toko' }) : { h: 'great-sales.html#' + n[0], hl: 'Buka ' + n[1] };
-      return baris(Object.assign({ n: n[1], m: z ? z.m : muat ? '' : KOSONG[n[0]], v: z ? p0(z.pct) : muat ? MUAT : '–', p: z ? z.pct : null, neg: z && z.pct < 0.7, mati: !z, a: U.jalur(n[0]) }, tautan));
+      return baris(Object.assign({ n: n[1], m: z ? z.m : muat ? '' : KOSONG[n[0]], v: z ? p0(z.pct) : muat ? MUAT : '–', p: z ? z.pct : null, neg: z && z.pct < 0.7, mati: !z, a: U.jalur(n[0]) }, n[0] === 'banded' ? { t: U.tfKuartal(model.libur) } : {}, tautan));
     }).join('') +
       baris({ n: 'BU Partnership', m: 'Sewa pajangan (AOE) dan target OT', v: '–', mati: true, a: U.jalur('bup') + '. Dibantu <b>Perfect Store</b>. Data belum dimasukkan' }) +
       baris({ n: 'Aktivitas tematik', m: 'NPD Thematic ' + v.q.bigBets.ach + ' dari ' + v.q.bigBets.tot, v: v.q.bigBets.tot ? p0(v.q.bigBets.ach / v.q.bigBets.tot) : '–', p: v.q.bigBets.tot ? v.q.bigBets.ach / v.q.bigBets.tot : null, mati: !v.q.bigBets.tot, a: U.jalur('tema') }) + '</ul></section>';
