@@ -105,7 +105,8 @@
    * o.bpOk   = bp -> bool
    * o.tanggal = 'YYYY-MM-DD' tanggal data terakhir; o.target = minggu belanja per bulan (bawaan 3)
    * o.jasper = toko -> { bp: {rp, moq, jenis} } daftar NPD insentif Jasper untuk tipe toko itu (kosong bila tidak ada daftar bulan ini)
-   * o.fokusRate = rupiah insentif per SKU Fokus yang terjual di satu toko (0 = tidak ditampilkan)
+   * o.fokusRate = rupiah insentif per SKU Fokus yang SOQ-nya tercapai di satu toko (0 = tidak ditampilkan)
+   * o.soq = (kodeToko, bp) -> SOQ norms dalam pcs (0 = tidak ada, dipakai aturan lama qty > 0)
    */
   function hitung(o) {
     const tanggal = o.tanggal, ym = tanggal.slice(0, 7), target = o.target || 3;
@@ -114,16 +115,16 @@
     const per = {};
     (o.tx || []).forEach(x => {
       if (!x.o || !x.iso || x.iso.slice(0, 7) !== ym) return;
-      const p = per[x.o] = per[x.o] || { wk: {}, sku: {}, bp: {}, last: '' };
+      const p = per[x.o] = per[x.o] || { wk: {}, sku: {}, bp: {}, hari: {}, last: '' };
       const w = isoWeek(x.iso); p.wk[w] = (p.wk[w] || 0) + (+x.g || 0);
       if (x.sku) p.sku[x.sku] = (p.sku[x.sku] || 0) + (+x.q || 0);
-      if (x.bp) p.bp[x.bp] = (p.bp[x.bp] || 0) + (+x.q || 0);
+      if (x.bp) { p.bp[x.bp] = (p.bp[x.bp] || 0) + (+x.q || 0); const h = p.hari[x.bp] = p.hari[x.bp] || {}; h[x.iso] = (h[x.iso] || 0) + (+x.q || 0); }
       if ((+x.g || 0) > 0 && x.iso > p.last) p.last = x.iso;
     });
     const bln3 = [geserBulan(ym, -1), geserBulan(ym, -2), geserBulan(ym, -3)], ly = geserBulan(ym, -12);
     const hitTrend = (kode, b) => { const l = ((o.trend || {})[kode] || {})[b]; return l ? l.filter(skuOk).length : null; };
     return (o.toko || []).map(t => {
-      const p = per[t.kode] || { wk: {}, sku: {}, bp: {}, last: '' };
+      const p = per[t.kode] || { wk: {}, sku: {}, bp: {}, hari: {}, last: '' };
       const beli = weeks.filter(x => p.wk[x.w] > 0).map(x => x.w);
       let sisa = 0; for (let i = Math.max(pos, 0); i < weeks.length; i++) if (weeks[i].kerja && !(weeks[i].w in p.wk && p.wk[weeks[i].w] > 0)) sisa++;
       const n = beli.length, kurang = Math.max(0, target - n);
@@ -134,15 +135,27 @@
       const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {}, jasper = o.jasper ? o.jasper(t) || {} : {};
       JENIS.forEach(([j]) => {
         const l = daftar[j].filter(x => bpOk(x.bp)).map(x => {
-          const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : Object.assign({}, x), jp = jasper[x.bp];
-          if (jp) y.jp = { rp: jp.rp, moq: jp.moq, jenis: jp.jenis };
-          if (j === 'FOKUS' && o.fokusRate > 0) y.rp = o.fokusRate;
+          const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : Object.assign({}, x), jp = jasper[x.bp], qty = Math.max(0, p.bp[x.bp] || 0);
+          y.qty = qty;
+          if (jp) { y.jp = { rp: jp.rp, moq: jp.moq, jenis: jp.jenis }; y.jp.best = Math.max(0, ...Object.values(p.hari[x.bp] || {})); y.jp.got = y.jp.best >= jp.moq; }
+          if (j === 'FOKUS') {
+            const soq = o.soq ? o.soq(t.kode, x.bp) || 0 : 0;
+            // Fokus dapat insentif bila qty bulan ini >= SOQ norms; tanpa SOQ dipakai aturan lama (qty > 0)
+            if (o.fokusRate > 0) { y.rp = o.fokusRate; y.soq = soq; y.sisa = soq > 0 ? Math.max(0, soq - qty) : null; y.got = soq > 0 ? qty >= soq : qty > 0; }
+          }
           return y;
         });
         kpi[j] = { total: l.length, ada: l.filter(x => (p.bp[x.bp] || 0) > 0), kurang: l.filter(x => !((p.bp[x.bp] || 0) > 0)) };
       });
+      // Insentif yang sudah didapat di toko ini bulan ini (dari data sistem): Fokus yang SOQ-nya tercapai, Jasper yang MOQ-nya tercapai (satu kali per basepack)
+      const ins = { fokusN: 0, fokusRp: 0, jasperN: 0, jasperRp: 0, total: 0 }, jpSudah = {};
+      JENIS.forEach(([j]) => kpi[j].ada.concat(kpi[j].kurang).forEach(i => {
+        if (j === 'FOKUS' && i.got && i.rp > 0) { ins.fokusN++; ins.fokusRp += i.rp; }
+        if (i.jp && i.jp.got && !jpSudah[i.bp]) { jpSudah[i.bp] = 1; ins.jasperN++; ins.jasperRp += i.jp.rp; }
+      }));
+      ins.total = ins.fokusRp + ins.jasperRp;
       return {
-        kode: t.kode, nama: t.nama || t.kode, pjp: t.pjp || '', ch: t.ch || '', sub: t.sub || '', bersama: !!t.bersama,
+        ins, kode: t.kode, nama: t.nama || t.kode, pjp: t.pjp || '', ch: t.ch || '', sub: t.sub || '', bersama: !!t.bersama,
         minggu: n, target, mingguIni: beli.indexOf(wNow) >= 0, sisa, status, terakhir: p.last,
         asrt: { now: asNow, avg3, n3: h3.length, ly: asLy, naik3: avg3 === null ? null : asNow > avg3, naikLy: asLy === null ? null : asNow > asLy },
         kpi,

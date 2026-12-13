@@ -110,3 +110,15 @@ test('diagnosa mapping: master tanpa kolom Emp Code dicatat, master yang cocok t
   assert.ok(m.note.some(n => /tanpa kolom Emp Code/.test(n)));
   assert.ok(!m.warn.some(w => /tanpa toko|Emp Code dan nama/.test(w)), m.warn.join('|'));
 });
+
+test('SKU Fokus: insentif per SOQ dari NORMS_SKU, dan hanya qty > 0 bila SOQ tidak ada', () => {
+  const norms = soq => ({ NORMS_SKU: [['PACKTYPE', 'OutletCode', 'LEVEL-9', 'SUB DIVISION2', 'Target SOQ (in pcs)'], ['Everbilled', 'A1', 'BP-P1', 'PERSONAL CARE', soq]],
+    SKU_FOKUS: [['channel', 'LEVEL-9'], ['LOCAL MINIS BIG', 'BP-P1']] });
+  const f = (soq, extra) => { const m = model(Object.assign(norms(soq), extra || {})), d = m.dsrList.find(x => x.kode === '21'); return { sku: d.sku, kunj: d.kunj[0] }; };
+  // A1 membeli P1 sebanyak 2 pcs di extract dasar
+  assert.equal(f(5).sku.fokus, 0, 'qty 2 < SOQ 5: belum dapat insentif');
+  assert.equal(f(2).sku.fokus, 1, 'qty 2 >= SOQ 2: dapat');
+  assert.equal(f('').sku.fokus, 1, 'tanpa SOQ di norms: aturan lama qty > 0');
+  const it = model(Object.assign(norms(5), { SKU_KPI: [['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd'], ['Fokus', 'LOCAL MINIS BIG', 'BP-P1', '', '']] }), { rate_sku_fokus: 1000 }).dsrList.find(x => x.kode === '21').kunj[0].kpi.FOKUS.ada[0];
+  assert.equal(it.soq, 5); assert.equal(it.sisa, 3); assert.equal(it.got, false);
+});

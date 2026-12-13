@@ -145,7 +145,7 @@
   /* ---- bedah satu salesman ---- */
   const poinTxt = (a, b) => nf1(Math.abs(a - b) * 100) + ' poin';
   const kurang = (t, n, a) => Math.max(0, Math.ceil(t * n - a - 1e-9));
-  const LINK = { ss: ['index.html#jas', 'Buka Jasper Saya'], pupl: ['index.html#fruit', 'Buka Low Hanging Fruit'], fokus: ['index.html#fruit', 'Buka Low Hanging Fruit'], r2g: ['index.html', 'Buka Ringkasan'], hadir: ['kehadiran.html', 'Buka Kehadiran'],
+  const LINK = { ss: ['index.html#jas', 'Buka Jasper Saya'], pupl: ['index.html#fruit', 'Buka Tambah Insentifku'], fokus: ['index.html#fruit', 'Buka Tambah Insentifku'], r2g: ['index.html', 'Buka Ringkasan'], hadir: ['kehadiran.html', 'Buka Kehadiran'],
     ps: ['great-sales.html#ps', 'Buka Perfect Store'], banded: ['great-sales.html#banded', 'Buka Banded'], fop: ['great-sales.html#fop', 'Buka Weekly FOP'], asrt: ['great-sales.html#asrt', 'Buka Assortment'] };
   function rinci(r, key, nl) {
     const k = r.kpi || {}, x = k[key], km = k.r2g && k.r2g.komponen, L = [], ln = (a, b, p) => L.push('<li><span>' + a + '</span><b>' + b + '</b>' + (p != null && isFinite(p) ? '<div class="bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, p * 100)).toFixed(0) + '%"></i></div>' : '') + '</li>');

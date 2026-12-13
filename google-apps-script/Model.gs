@@ -302,12 +302,15 @@ function buildModel(payload, now) {
 
   const tN = table(T.NORMS_SKU), nPt = tN.col('PACKTYPE'), nOut = tN.col('OutletCode'), nSku = tN.col('LEVEL-9'), nSub = tN.col('SUB DIVISION2'), nSoq = tN.col('Target SOQ (in pcs)', 'Target SOQ', 'SOQ');
   let normsUnmapped = 0;
+  /* SOQ per toko per basepack dari NORMS_SKU (angka terbesar bila ada beberapa baris): dipakai SKU Fokus, yang dapat insentif bila qty bulan ini >= SOQ. */
+  const soqBy = {};
   if (tN.rows.length && (nPt < 0 || nOut < 0 || nSoq < 0)) warn.push('Tab NORMS_SKU: kolom PACKTYPE/OutletCode/Target SOQ tidak ditemukan.');
   else tN.rows.forEach(r => {
     const suffix = str(r[nOut]).replace(/^B/i, ''); if (!suffix) return;
     const pt = str(r[nPt]), sku = str(at(r, nSku)), soq = num(r[nSoq]);
     const kode = ownerFor(suffix, toBu(at(r, nSub)) || base2bu[sku]);
     if (!kode || !iq[kode]) { normsUnmapped++; return; }
+    if (soq > 0 && sku) { const m = soqBy[suffix] = soqBy[suffix] || {}; if (!(m[sku] >= soq)) m[sku] = soq; }
     const qty = (qtyBy[suffix] && qtyBy[suffix][sku]) || 0, ach = soq > 0 && qty >= soq, b = iq[kode];
     if (pt === 'Everbilled' || pt === 'Redlines') { b.pastiLaku.tot++; if (ach) b.pastiLaku.ach++; }
     else if (pt === 'Width') { b.pastiUntung.tot++; if (ach) b.pastiUntung.ach++; }
@@ -345,8 +348,10 @@ function buildModel(payload, now) {
       // Sama dengan v13: hanya basepack yang pernah terbeli di toko itu yang dihitung.
       const qty = qtyBy[suffix] && qtyBy[suffix][bp]; if (qty === undefined) return;
       const kode = ownerFor(suffix, base2bu[bp]); if (!kode || !iq[kode]) return;
-      iq[kode].fokus.tot++; if (qty > 0) iq[kode].fokus.ach++;
-      pushDetail(suffix, kode, bp, 'SKU Fokus', 1, qty, qty > 0);
+      // Insentif SKU Fokus per SOQ (brief Jasper: per Assortment SoQ). Tanpa SOQ di NORMS_SKU untuk toko dan SKU itu, dipakai aturan lama: qty > 0.
+      const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0, ach = soq > 0 ? qty >= soq : qty > 0;
+      iq[kode].fokus.tot++; if (ach) iq[kode].fokus.ach++;
+      pushDetail(suffix, kode, bp, 'SKU Fokus', soq > 0 ? soq : 1, qty, ach);
     }));
   });
 
@@ -475,7 +480,7 @@ function buildModel(payload, now) {
     Object.values(pjpMaster).forEach(list => list.forEach(x => { if (normName(x.sm) === normName(d.nama)) toko.push(x); }));
     return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
       skuOk: sku => okBp(sku2base[sku]), bpOk: okBp, buOf: bp => base2bu[bp] || '',
-      fokusRate: num(cfg.rate_sku_fokus), jasper: npdAktif ? t => { const m = {}; [t.sub, t.ch].forEach(tp => (npdBySub[str(tp).toUpperCase()] || []).forEach(it => { if (!m[it.bp]) m[it.bp] = it; })); return m; } : null });
+      fokusRate: num(cfg.rate_sku_fokus), soq: (kode, bp) => (soqBy[kode] && soqBy[kode][bp]) || 0, jasper: npdAktif ? t => { const m = {}; [t.sub, t.ch].forEach(tp => (npdBySub[str(tp).toUpperCase()] || []).forEach(it => { if (!m[it.bp]) m[it.bp] = it; })); return m; } : null });
   }
 
   /* Model per DSR */

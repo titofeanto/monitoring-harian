@@ -158,8 +158,12 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     const h = await jalan(''), p = panel(h);
     assert.match(p, /data-bp="BP-HC-01"[^>]*data-rp="1000"[\s\S]*?<span class="td-ex">juga COTC<\/span>/, 'flag lain hanya ditulis bila beda dari bagiannya');
     assert.match(p, /<span class="td-rp">\+1\.000<\/span>/, 'insentif ringkas +1.000 di baris SKU');
-    assert.match(p, /<p class="td-ins">Insentif per toko jika terjual: SKU Fokus \+1\.000\. Nilai final hanya dari data sistem<\/p>/, 'keterangan insentif satu kali di atas');
+    assert.match(p, /<p class="td-ins">Insentif per toko jika SOQ atau MOQ tercapai: SKU Fokus \+1\.000\. Nilai final hanya dari data sistem<\/p>/, 'keterangan insentif satu kali di atas');
     assert.equal((p.match(/Insentif Rp/g) || []).length, 0, 'tidak ada teks insentif panjang di tiap SKU');
+    assert.match(p, /<span class="td-got">SOQ 6 pcs tercapai<\/span>/, 'Fokus yang SOQ-nya tercapai');
+    assert.match(p, /<span class="td-rp got">\+1\.000<\/span>/, 'insentif yang sudah didapat berwarna hijau');
+    assert.match(p, /<span class="td-soq">SOQ 500 pcs, sisa \d+ pcs<\/span>/, 'sisa SOQ untuk SKU yang belum tercapai');
+    assert.match(p, /<p class="td-got-l">Insentif didapat dari toko ini bulan ini: <b>Rp 1\.000<\/b> \(SKU Fokus 1, Jasper 0\)<\/p>/, 'insentif yang sudah didapat di toko');
     assert.match(p, /<span class="td-nm">PARENT DETERJEN BUBUK DUMMY 2X6X100ML<\/span>/, 'nama = Parent SKU Description dari master produk');
     assert.match(p, /<button type="button" class="td-lk td-ok" data-stok="BP-HC-01" aria-expanded="false">Stok DT 2,8 karton<\/button>/);
     assert.match(p, /<span class="td-no">Stok DT kosong<\/span><button type="button" class="td-lk" data-itn="BP-HC-02" aria-expanded="false">Intransit 8 karton, ETA 20 Nov<\/button>/, 'intransit dijumlah, ETA paling awal, bisa diketuk');
@@ -172,8 +176,8 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     const awal = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\)</.exec(p);
     assert.ok(awal, 'ringkasan toko'); assert.match(p, /class="td-fl"/, 'filter flag');
     // mencentang SKU yang belum dibeli menambah pencapaian dan perkiraan insentif
-    const c = panel(await jalan('.td-shc|[data-td="sku~FOKUS:BP-HC-02"]'));
-    const naik = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\) · 1 dicentang, perkiraan \+1\.000</.exec(c);
+    const c = panel(await jalan('.td-shc|.td[data-tk="A1010"]>summary|.td-sec[data-tk^="A1010"]>summary|[data-toko="A1010"][data-td="sku~FOKUS:BP-HC-02"]'));
+    const naik = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\) · 1 dicentang, perkiraan tambahan \+1\.000</.exec(c);
     assert.ok(naik, 'centang menambah pencapaian dan perkiraan: ' + (/class="td-sum"[^>]*>[^<]*/.exec(c) || [''])[0]);
     const q = panel(await jalan('.td-fl [data-flag="COTC"]'));
     assert.match(q, /data-flag="COTC" aria-pressed="true"/);

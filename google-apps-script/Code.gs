@@ -1580,9 +1580,11 @@ function computeDsrR2g_(in_) {
   // NORMS_SKU: Pasti Laku = Everbilled + Redlines; Pasti Untung = Width + NPD
   const iq = Object.create(null); active.forEach(d => { iq[d.kode] = { pastiLaku: { tot: 0, ach: 0 }, pastiUntung: { tot: 0, ach: 0 }, fokus: { tot: 0, ach: 0 } }; });
   const tN = r2gTable_(T.NORMS_SKU), nPt = tN.col('PACKTYPE'), nOut = tN.col('OutletCode'), nSku = tN.col('LEVEL-9'), nSub = tN.col('SUB DIVISION2'), nSoq = tN.col('Target SOQ (in pcs)', 'Target SOQ', 'SOQ');
+  const soqBy = Object.create(null);   // SOQ per toko per basepack (terbesar), dipakai SKU Fokus: sama dengan assets/app.js
   if (!(tN.rows.length && (nPt < 0 || nOut < 0 || nSoq < 0))) tN.rows.forEach(r => {
     const suffix = r2gStr_(r[nOut]).replace(/^B/i, ''); if (!suffix) return;
     const pt = r2gStr_(r[nPt]), sku = r2gStr_(r2gAt_(r, nSku)), soq = r2gNum_(r[nSoq]);
+    if (soq > 0 && sku) { const m = soqBy[suffix] = soqBy[suffix] || Object.create(null); if (!(m[sku] >= soq)) m[sku] = soq; }
     const kode = ownerFor(suffix, r2gBu_(r2gAt_(r, nSub)) || base2bu[sku]);
     if (!kode || !iq[kode]) return;
     const qty = (qtyBy[suffix] && qtyBy[suffix][sku]) || 0, ach = soq > 0 && qty >= soq, b = iq[kode];
@@ -1598,7 +1600,8 @@ function computeDsrR2g_(in_) {
     lists.forEach(ch => fokusBy[ch].forEach(bp => {
       const qty = qtyBy[suffix] && qtyBy[suffix][bp]; if (qty === undefined) return;
       const kode = ownerFor(suffix, base2bu[bp]); if (!kode || !iq[kode]) return;
-      iq[kode].fokus.tot++; if (qty > 0) iq[kode].fokus.ach++;
+      const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0;   // Fokus dapat insentif per SOQ; tanpa SOQ di norms, aturan lama qty > 0
+      iq[kode].fokus.tot++; if (soq > 0 ? qty >= soq : qty > 0) iq[kode].fokus.ach++;
     }));
   });
 

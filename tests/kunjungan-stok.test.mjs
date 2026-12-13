@@ -50,7 +50,7 @@ test('hitung: tanda Jasper dari daftar NPD dan insentif SKU Fokus', () => {
   const f = r.kpi.FOKUS.kurang.find(x => x.bp === 'P1');
   assert.equal(f.rp, 1500); assert.equal(f.jp, undefined);
   const n = r.kpi.NPD.kurang[0];
-  assert.deepEqual(n.jp, { rp: 5000, moq: 3, jenis: 'NPD' }); assert.equal(n.rp, undefined, 'NPD Jasper tidak memakai tarif Fokus');
+  assert.deepEqual(n.jp, { rp: 5000, moq: 3, jenis: 'NPD', best: 0, got: false }); assert.equal(n.rp, undefined, 'NPD Jasper tidak memakai tarif Fokus');
   const c = r.kpi.COTC.kurang[0]; assert.equal(c.rp, undefined);
 });
 
@@ -95,4 +95,35 @@ test('stokBp: parent desc ikut di tiap kode SKU yang ready', () => {
   const r = K.stokBp(stokDt(), peta, { S1: 'SAMPO 2X6X100ML' });
   assert.equal(r.P1.skus[0].par, 'SAMPO 2X6X100ML');
   assert.equal(K.stokBp(stokDt(), peta).P1.skus[0].par, '', 'tanpa pemetaan parent: kosong');
+});
+
+const soqTx = (q, iso = '2026-12-05') => ({ o: 'T1', iso, sku: 'S1', bp: 'P1', g: 100, q });
+test('Fokus per SOQ: sisa SOQ, tercapai, dan fallback qty > 0 bila SOQ tidak ada', () => {
+  const soq = (k, bp) => (k === 'T1' && bp === 'P1' ? 12 : 0);
+  const f = (tx, o) => K.hitung(Object.assign({ toko, tx, kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 1500, soq }, o || {}))[0].kpi.FOKUS;
+  let a = f([soqTx(5)]).ada.find(x => x.bp === 'P1');
+  assert.equal(a.soq, 12); assert.equal(a.qty, 5); assert.equal(a.sisa, 7); assert.equal(a.got, false);
+  a = f([soqTx(5), soqTx(7, '2026-12-08')]).ada.find(x => x.bp === 'P1');
+  assert.equal(a.sisa, 0); assert.equal(a.got, true, 'qty kumulatif bulan ini >= SOQ');
+  const b = f([{ o: 'T1', iso: '2026-12-05', sku: 'S9', bp: 'P3', g: 1, q: 1 }]).ada.find(x => x.bp === 'P3');
+  assert.equal(b.soq, 0); assert.equal(b.sisa, null); assert.equal(b.got, true, 'tanpa SOQ: qty > 0');
+  assert.equal(f([]).kurang.find(x => x.bp === 'P3').got, false);
+});
+
+test('insentif toko yang sudah didapat: Fokus tercapai SOQ dan Jasper MOQ sekali order', () => {
+  const soq = (k, bp) => (bp === 'P1' ? 12 : 0);
+  const base = { toko, kpi: kpiRows.concat([{ jenis: 'NPD', ch: 'LOCAL SPM EC BIG', bp: 'P1', nama: 'Sampo', sd: '' }]), trend: {}, tanggal: '2026-12-10', fokusRate: 1500, soq, jasper: () => ({ P1: { rp: 5000, moq: 3, jenis: 'NPD' } }) };
+  let r = K.hitung(Object.assign({ tx: [soqTx(12)] }, base))[0];
+  assert.deepEqual(r.ins, { fokusN: 1, fokusRp: 1500, jasperN: 1, jasperRp: 5000, total: 6500 });
+  r = K.hitung(Object.assign({ tx: [soqTx(2), soqTx(2, '2026-12-06')] }, base))[0];
+  assert.equal(r.ins.jasperN, 0, 'MOQ harus tercapai dalam satu tanggal, bukan kumulatif');
+  assert.equal(r.ins.fokusN, 0);
+  assert.equal(r.kpi.NPD.ada.find(x => x.bp === 'P1').jp.best, 2);
+});
+
+test('insentif centang: yang sudah didapat dari data sistem tidak dihitung lagi sebagai perkiraan', () => {
+  const soq = (k, bp) => (bp === 'P1' ? 12 : 0);
+  const r = K.hitung({ toko, tx: [soqTx(12)], kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 1500, soq })[0];
+  const rec = [{ tanggal: '2026-12-10', toko: 'T1', tugas: [], sku: ['FOKUS:P1', 'FOKUS:P3'] }];
+  assert.deepEqual(T.insentif(rec, { T1: r }, '2026-12-10'), { total: 1500, fokus: 1500, jasper: 0, sku: 1 }, 'P1 sudah didapat, hanya P3 yang jadi perkiraan');
 });

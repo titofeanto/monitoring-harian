@@ -2396,8 +2396,9 @@ button.td-lk{border:0;background:none;padding:6px 0;font:inherit;color:var(--ink
 .td-fg{font-style:normal;font-size:12px;font-weight:600;padding:0 6px;border-radius:6px;background:var(--surface-2);color:var(--ink-2)}
 .td-fg.jp{background:var(--brand);color:var(--brand-ink)}
 .td-rpw{flex:none;display:grid;justify-items:end;gap:2px;padding:12px 0 0 8px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
-.td-rp{color:var(--ok)}.td-rp.jp{color:var(--amb-ink,var(--warn-ink))}
-.td-sku[data-sudah="1"] .td-rp{opacity:.5}
+.td-rp{color:var(--ink-3);font-weight:400}.td-rp.got{color:var(--ok);font-weight:600}.td-rp.jp.got{color:var(--amb-ink,var(--warn-ink))}
+.td-soq{color:var(--ink-2)}.td-got{font-weight:600;color:var(--ok)}
+.td-got-l{margin:0;font-size:13px;color:var(--ink-2)}.td-got-l b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .td-ins{margin:0;font-size:12px;font-weight:400;color:var(--ink-2)}
 .td-ok{font-weight:600;color:var(--ok)}button.td-lk.td-ok{color:var(--ok);font-weight:600}
 .td-no{font-weight:600;color:var(--warn-ink)}

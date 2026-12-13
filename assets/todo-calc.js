@@ -25,7 +25,7 @@
       const k = ((t && t.kpi) || {})[j]; if (!k) return;
       k.kurang.concat(k.ada).forEach(x => { (flags[x.bp] = flags[x.bp] || []).push(j); });
     });
-    const tambah = (j, x, sudah) => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah, flags: flags[x.bp].slice(), jp: x.jp || null, rp: x.rp || 0 });
+    const tambah = (j, x, sudah) => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah, flags: flags[x.bp].slice(), jp: x.jp || null, rp: x.rp || 0, soq: x.soq || 0, sisa: x.sisa === undefined ? null : x.sisa, qty: x.qty || 0, got: !!x.got });
     JENIS.forEach(j => {
       const k = ((t && t.kpi) || {})[j]; if (!k) return;
       k.kurang.forEach(x => tambah(j, x, false));
@@ -34,7 +34,7 @@
     return out;
   }
   /**
-   * Perkiraan insentif dari centang bulan data. recs = baris state, tokoByKode = { kode: baris d.kunj }, tanggalData = tanggal extract terbaru
+   * Perkiraan TAMBAHAN insentif dari centang bulan data (SKU yang SOQ atau MOQ-nya sudah tercapai di data sistem tidak dihitung lagi). recs = baris state, tokoByKode = { kode: baris d.kunj }, tanggalData = tanggal extract terbaru
    * (centang bulan lain tidak dihitung). Insentif per toko per SKU sekali sebulan: SKU yang dicentang di beberapa hari atau beberapa flag dihitung sekali.
    * SKU Fokus: rp per toko. SKU Jasper (jp): rp per toko. Hanya perkiraan, hasil resmi dari data sistem. Balikan { total, fokus, jasper, sku }.
    */
@@ -47,8 +47,8 @@
       (rec.sku || []).forEach(key => {
         const i = semua.find(z => z.key === key); if (!i) return;
         const k = rec.toko + '|' + i.bp;
-        if (i.jenis === 'FOKUS' && i.rp > 0 && !fok[k]) { fok[k] = 1; r.fokus += i.rp; ada[k] = 1; }
-        if (i.jp && i.jp.rp > 0 && !jp[k]) { jp[k] = 1; r.jasper += i.jp.rp; ada[k] = 1; }
+        if (i.jenis === 'FOKUS' && i.rp > 0 && !i.got && !fok[k]) { fok[k] = 1; r.fokus += i.rp; ada[k] = 1; }
+        if (i.jp && i.jp.rp > 0 && !i.jp.got && !jp[k]) { jp[k] = 1; r.jasper += i.jp.rp; ada[k] = 1; }
       });
     });
     r.sku = Object.keys(ada).length; r.total = r.fokus + r.jasper;
