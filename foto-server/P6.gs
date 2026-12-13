@@ -357,6 +357,29 @@ function bersihkanHarian6p_() {
   c.put('bersih6p', '1', 21600);
   try { bersihkan6p(); } catch (e) { /* dicoba lagi lain kali */ }
 }
+/** Jalankan SEKALI dari editor: buang penilaian dan tugas 6P lama (toko SBA App). Hanya jalan bila konfirmasi persis 'BUANG'.
+ *  Isi lama disalin dulu ke tab PENILAIAN_6P_LAMA_<tanggal> dan TUGAS_6P_LAMA_<tanggal>. Tugas SSTD (kategori berawalan sstd_) di TUGAS_6P tetap ada.
+ *  Foto di Drive tidak dihapus (baris cadangan masih memuat id file), jadi pembersih 90 hari tidak menyentuhnya lagi. */
+function buang6pLama(konfirmasi) {
+  if (konfirmasi !== 'BUANG') throw new Error("Pembuangan tidak jalan. Jalankan buang6pLama('BUANG') untuk mengonfirmasi.");
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = pusat_(), cap = nowWit_().slice(0, 10).replace(/-/g, ''), hasil = {};
+    ['PENILAIAN_6P', 'TUGAS_6P'].forEach(n => {
+      const sh = tab6_(n), v = sh.getDataRange().getValues(), h = H6[n], iKat = h.indexOf('kategori');
+      let nama = n + '_LAMA_' + cap; if (ss.getSheetByName(nama)) nama += '_' + nowWit_().slice(11, 19).replace(/:/g, '');
+      const cad = ss.insertSheet(nama), w = Math.max.apply(null, v.map(r => r.length).concat([1]));
+      if (v.length > cad.getMaxRows()) cad.insertRowsAfter(cad.getMaxRows(), v.length - cad.getMaxRows());
+      cad.getRange(1, 1, v.length, w).setValues(v.map(r => r.concat(Array(w - r.length).fill(''))));
+      const tetap = n === 'TUGAS_6P' ? v.slice(1).filter(r => /^sstd_/.test(String(r[iKat]))) : [];
+      sh.clearContents();
+      sh.getRange(1, 1, 1 + tetap.length, h.length).setValues([h].concat(tetap.map(r => r.slice(0, h.length).concat(Array(Math.max(0, h.length - r.length)).fill('')))));
+      hasil[n === 'PENILAIAN_6P' ? 'penilaian' : 'tugas'] = Math.max(0, v.length - 1 - tetap.length);
+    });
+    Logger.log('Dibuang: ' + hasil.penilaian + ' penilaian, ' + hasil.tugas + ' tugas 6P. Cadangan ada di tab *_LAMA_' + cap + '.');
+    return hasil;
+  } finally { lock.releaseLock(); }
+}
 /** Jalankan sekali dari editor setelah push: membuat tab 6P dan menjadikan tab Foto Toko teks. */
 function pasang6p() {
   Object.keys(H6).forEach(n => { tab6_(n).getRange(1, 1, 1, H6[n].length).setValues([H6[n]]); });   // kolom baru (mis. arahan) mendapat judul

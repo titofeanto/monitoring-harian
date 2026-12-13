@@ -22,7 +22,7 @@ function setup() {
   const tabs = { DAFTAR_DT: REG.map(r => [...r]), KONFIG_6P: KAT.map(r => [...r]) };
   const sheet = name => ({
     getDataRange: () => ({ getValues: () => tabs[name].map(r => [...r]) }),
-    getMaxRows: () => 1000, getMaxColumns: () => 26,
+    getMaxRows: () => 1000, getMaxColumns: () => 26, clearContents() { tabs[name].length = 0; }, insertRowsAfter() {},
     appendRow: r => { tabs[name].push([...r]); },
     getRange: (r, c) => ({ setNumberFormat() {}, setValues: v => { v.forEach((row, i) => { tabs[name][r - 1 + i] = tabs[name][r - 1 + i] || []; row.forEach((x, j) => { tabs[name][r - 1 + i][c - 1 + j] = x; }); }); } }),
   });
@@ -253,4 +253,23 @@ test('peta SKU: GS_KAT_PRODUK atau PETA_6P kosong menghasilkan peta kosong tanpa
   const c = setup();
   assert.deepEqual(get(c, { view: 'p6', code: 'kT' }).peta, {});
   assert.deepEqual(c.tabs.PETA_6P, [['category', 'kategori6']], 'tab dibuat dengan header');
+});
+
+test('buang6pLama: tanpa konfirmasi BUANG tidak mengubah apa pun', () => {
+  const c = setup(); nilai(c); tugas(c);
+  assert.throws(() => c.buang6pLama(), /BUANG/);
+  assert.throws(() => c.buang6pLama('buang'), /BUANG/);
+  assert.equal(c.tabs.PENILAIAN_6P.length, 2); assert.equal(c.tabs.TUGAS_6P.length, 2);
+});
+
+test('buang6pLama: cadangan dibuat, penilaian dan tugas 6P dibuang, tugas SSTD tetap', () => {
+  const c = setup(); nilai(c); nilai(c, { kategori: 'odol' }); tugas(c);
+  const h = c.tabs.TUGAS_6P[0], iKat = h.indexOf('kategori'), sstd = h.map(() => ''); sstd[h.indexOf('token')] = 'tokensstd'; sstd[iKat] = 'sstd_pajangan'; sstd[h.indexOf('dt_kode')] = '15241000';
+  c.tabs.TUGAS_6P.push(sstd);
+  const r = c.buang6pLama('BUANG');
+  assert.deepEqual([r.penilaian, r.tugas], [2, 1]);
+  assert.equal(c.tabs.PENILAIAN_6P.length, 1, 'tinggal header');
+  assert.deepEqual(c.tabs.TUGAS_6P.slice(1).map(x => x[iKat]), ['sstd_pajangan'], 'tugas SSTD tetap');
+  const cad = Object.keys(c.tabs).filter(n => /^PENILAIAN_6P_LAMA_/.test(n)), cadT = Object.keys(c.tabs).filter(n => /^TUGAS_6P_LAMA_/.test(n));
+  assert.equal(cad.length, 1); assert.equal(c.tabs[cad[0]].length, 3, 'header dan dua baris cadangan'); assert.equal(c.tabs[cadT[0]].length, 3, 'header, tugas 6P, tugas SSTD');
 });
