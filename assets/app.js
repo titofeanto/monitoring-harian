@@ -520,6 +520,7 @@ function buildModel(payload, now) {
     periode, bulan: bulanOf(periode), tanggalData: str(cfg.tanggal_data), ngdmsTanggal: str(cfg.ngdms_tanggal_data),
     gsCfg: { fop: num(cfg.fop_weekly) || 3, bandedSpm: num(cfg.banded_spm) || 0.8, bandedMinis: num(cfg.banded_minis) || 0.7, growth: str(cfg.asrt_growth) === '' ? 0.15 : num(cfg.asrt_growth) },
     sales: payload.sales ? str(payload.sales.kode) : '',
+    dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
@@ -971,9 +972,9 @@ if (typeof module !== 'undefined') {
   document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select[data-sortlist]'); if (sel) applySort($(sel.dataset.sortlist)); });
 
   /* Satu angka utama di atas: capaian SS, dengan garis timegone bila per DT. */
-  function ringTop(a, t, inc, n, tf) {
+  function ringTop(a, t, inc, n, tf, dtSaja) {
     const p = t ? a / t : NaN, w = Math.max(0, Math.min(1, isFinite(p) ? p : 0)) * 100;
-    $('ringTop').innerHTML = '<p class="st-big"><b>' + (isFinite(p) ? Math.round(p * 100) + '%' : '–') + '</b><span>capaian SS<small>' + rp(a) + ' dari ' + rp(t) + (t > a ? ', kurang ' + rp(t - a) : '') + '. Insentif ' + n + ' DSR ' + M.rpFull(inc) + '.</small></span></p>' +
+    $('ringTop').innerHTML = '<p class="st-big"><b>' + (isFinite(p) ? Math.round(p * 100) + '%' : '–') + '</b><span>capaian SS' + (dtSaja ? ' DT' : '') + '<small>' + rp(a) + ' dari ' + rp(t) + (t > a ? ', kurang ' + rp(t - a) : '') + (dtSaja ? '. Total ' + n + ' DSR di DT ini.' : '. Insentif ' + n + ' DSR ' + M.rpFull(inc) + '.') + '</small></span></p>' +
       '<div class="tg-bar" role="img" aria-label="Capaian SS ' + pct(p) + (isFinite(tf) ? ', timegone ' + pct(tf) : '') + '"><i style="width:' + w.toFixed(0) + '%"></i>' + (isFinite(tf) ? '<u style="left:' + (Math.min(1, tf) * 100).toFixed(0) + '%"></u>' : '') + '</div>' + (isFinite(tf) ? '<p class="tg-l">Garis = timegone ' + pct(tf) + '</p>' : '');
   }
   function renderHeaderAll() {
@@ -1182,9 +1183,12 @@ if (typeof module !== 'undefined') {
   /* RINGKASAN */
   function renderRingkasan() {
     const calcs = MODEL.dsrList.map(d => M.calc(d, MODEL.rules, M.zeroSim()));
-    const ssT = MODEL.dsrList.reduce((s, d) => s + d.ss.target, 0), ssA = MODEL.dsrList.reduce((s, d) => s + d.ss.aktual, 0);
-    const asT = MODEL.dsrList.reduce((s, d) => s + d.asrt.target, 0), asA = MODEL.dsrList.reduce((s, d) => s + d.asrt.aktual, 0);
-    const ecoP = MODEL.dsrList.reduce((s, d) => s + d.eco.pjp, 0), ecoT = MODEL.dsrList.reduce((s, d) => s + d.eco.tx, 0);
+    /* Total DT: akun salesman hanya menerima barisnya sendiri, jadi totalnya datang dari server (MODEL.dtTotal). Selain itu dijumlah dari semua DSR. */
+    const dt = MODEL.dtTotal, sumD = f => MODEL.dsrList.reduce((s, d) => s + f(d), 0);
+    const ssT = dt ? dt.ss.target : sumD(d => d.ss.target), ssA = dt ? dt.ss.aktual : sumD(d => d.ss.aktual);
+    const asT = dt ? dt.asrt.target : sumD(d => d.asrt.target), asA = dt ? dt.asrt.aktual : sumD(d => d.asrt.aktual);
+    const ecoP = dt ? dt.eco.pjp : sumD(d => d.eco.pjp), ecoT = dt ? dt.eco.tx : sumD(d => d.eco.tx);
+    const nDsr = dt ? dt.n : MODEL.dsrList.length, buT = b => dt ? dt.ss.bu[b] || { t: 0, a: 0 } : { t: sumD(d => d.ss.bu[b].t), a: sumD(d => d.ss.bu[b].a) };
     const incT = calcs.reduce((s, c) => s + c.total, 0);
     const achOf = (a, t) => t ? a / t : NaN;
     const tfDt = MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN;
@@ -1192,14 +1196,15 @@ if (typeof module !== 'undefined') {
     $('tOverview').innerHTML = MODEL.dsrList.map((d, i) => { const c = calcs[i];
         return dsrCard({ nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
           ss: c.ach.ss, ssA: d.ss.aktual, ssT: d.ss.target, ssBu: buRows(d.ss.bu), as: c.ach.asrt, asA: d.asrt.aktual, asT: d.asrt.target, eco: c.ach.eco, ecoA: d.eco.tx, ecoT: d.eco.pjp }); }).join('')
-      + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: `${MODEL.dsrList.length} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, { t: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].t, 0), a: MODEL.dsrList.reduce((s, d) => s + d.ss.bu[b].a, 0) }]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
+      + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: dt ? `${nDsr} DSR di DT ini` : `${nDsr} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, buT(b)]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
     document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.i === b.dataset.i)); renderAll(); }; b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
     applySort($('tOverview'));
 
     showIssues(MODEL.warn, MODEL.note);
 
     /* Kartu ringkas Total DT, buat DSS lihat pencapaian total sales-nya sendiri (dasar insentif DSS). */
-    ringTop(ssA, ssT, incT, MODEL.dsrList.length, MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN);
+    ringTop(ssA, ssT, incT, nDsr, MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN, !!dt);
+    const ot = $('ovTitleTxt'); if (ot) ot.textContent = dt ? 'Posisi Anda dan Total DT' : 'Semua DSR';
 
     const d = MODEL.dsrList[CUR], base = M.calc(d, MODEL.rules, M.zeroSim());
     $('ringDetail').innerHTML = wrapCards(omsetHarianTable(MODEL.dsrList, MODEL.lastDay, MODEL.bulan)
@@ -1211,10 +1216,11 @@ if (typeof module !== 'undefined') {
     if (lastDay === null || lastDay === undefined) return '';
     const tglLabel = lastDay + ' ' + (bulan || '');
     const rows = dsrList.map(d => `<tr><td>${M.esc(d.nama)}</td><td class="n">${rp(d.ss.omsetKemarin)}</td><td class="n">${rp(d.ss.omsetHariIni)}</td><td class="n">${rp(d.ss.aktual)}</td></tr>`).join('');
-    const totKemarin = dsrList.reduce((s, d) => s + d.ss.omsetKemarin, 0), totHariIni = dsrList.reduce((s, d) => s + d.ss.omsetHariIni, 0);
+    const dt = MODEL.dtTotal && MODEL.dtTotal.ss.kemarin !== undefined ? MODEL.dtTotal.ss : null;   // akun salesman: baris Total = seluruh DT dari server
+    const totKemarin = dt ? dt.kemarin : dsrList.reduce((s, d) => s + d.ss.omsetKemarin, 0), totHariIni = dt ? dt.hariIni : dsrList.reduce((s, d) => s + d.ss.omsetHariIni, 0);
     return `<h2>Omset Harian</h2><p class="muted" style="font-size:13px">Omset tanggal terbaru di DMS_EXTRACT (${M.esc(tglLabel)}) dibandingkan total s.d. sebelum tanggal itu.</p>
       <div class="scroll"><table><thead><tr><th>DSR</th><th class="n">Omset s.d. Kemarin</th><th class="n">Omset ${M.esc(tglLabel)}</th><th class="n">Total s.d. Hari Ini</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td>Total</td><td class="n">${rp(totKemarin)}</td><td class="n">${rp(totHariIni)}</td><td class="n">${rp(totKemarin + totHariIni)}</td></tr></tbody></table></div>`;
+      <tr class="tot"><td>${dt ? 'Total DT' : 'Total'}</td><td class="n">${rp(totKemarin)}</td><td class="n">${rp(totHariIni)}</td><td class="n">${rp(totKemarin + totHariIni)}</td></tr></tbody></table></div>`;
   }
 
   /* Rincian pencapaian per DSR: SS per BU, assortment, toko, norms SKU */

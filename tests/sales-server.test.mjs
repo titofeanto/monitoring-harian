@@ -85,3 +85,24 @@ test('master dengan Emp Code: salesman dilayani lewat Emp Code, bukan nama; konf
   vm.runInContext(`const __p1 = __payload; __payload = () => { const p = __p1(); p.config.dsr_berbagi_toko = ''; p.tabs.OUTLET_MASTER = ${master}; return p; };`, ctx2);
   assert.deepEqual(rows(get(ctx2, { code: 'kodeS21' }).tabs.OUTLET_MASTER), ['D01A1|21|NAMA LAIN DI DMS', 'D01A3||SALES A'], 'tanpa pasangan: A2 (Emp Code 22) bukan miliknya meski namanya cocok');
 });
+
+test('total DT: akun salesman menerima jumlah seluruh DSR sebagai angka saja, sama dengan hitungan model penuh, tanpa data salesman lain', async () => {
+  const { createRequire } = await import('node:module');
+  const ctx = setup();
+  vm.runInContext(`const __p1 = __payload; __payload = () => { const p = __p1(); p.config.periode = '2026-12'; p.config.hk_total = 26; p.config.hk_run = 11; p.config.tanggal_data = '2026-12-11';
+    p.tabs.TARGET = [['periode','kode_dsr','target_ss_pc','target_ss_fo'], ['2026-12','21',1000,500], ['2026-12','22',2000,300], ['2026-12','23',3000,0]]; return p; };`, ctx);
+  const r = get(ctx, { code: 'kodeS21' });
+  assert.ok(r.dtTotal, 'dtTotal ada');
+  assert.equal(r.dtTotal.n, 3, 'seluruh DSR aktif di DT, bukan hanya salesman ini');
+  assert.equal(r.dtTotal.ss.target, 1000 + 500 + 2000 + 300 + 3000);
+  const raw = JSON.stringify(r.dtTotal);
+  assert.ok(!/Sales|Lain|nama/i.test(raw), 'tanpa nama salesman');
+  assert.deepEqual(Object.keys(r.dtTotal).sort(), ['asrt', 'eco', 'n', 'ss']);
+});
+
+test('total DT: gagal hitung tidak merusak jawaban salesman', () => {
+  const ctx = setup();
+  vm.runInContext(`const __p2 = __payload; __payload = () => { const p = __p2(); p.tabs.DSR = [['kode_dsr', 'nama_dsr', 'channel'], ['21', 'Sales A', 'MT']]; p.tabs.TARGET = 5; return p; };`, ctx);
+  const r = get(ctx, { code: 'kodeS21' });
+  assert.equal(r.mode, 'dt');
+});

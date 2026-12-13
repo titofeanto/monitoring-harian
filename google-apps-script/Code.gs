@@ -224,7 +224,15 @@ function salesView_(payload, me) {
     NGDMS_ASRT: ngdmsSales_(t.NGDMS_ASRT, kode, nama),
   });
   const configOut = Object.assign({}, cfg); delete configOut.kode_akses;
-  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
+  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, dtTotal: dtTotalCached_(payload, me), builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
+}
+/** Total DT untuk akun salesman, di-cache 5 menit per DT dan versi data supaya hitung ulang tidak dilakukan tiap buka. */
+function dtTotalCached_(payload, me) {
+  const key = 'dtt:' + String(me.sheet_id).slice(-8) + ':' + String(payload.periodeLihat || '') + ':' + String(payload.builtAt || '');
+  try { const c = CacheService.getScriptCache().get(key); if (c) return JSON.parse(c); } catch (e) { /* cache gagal, hitung ulang */ }
+  const v = dtTotal_(payload);
+  try { if (v) CacheService.getScriptCache().put(key, JSON.stringify(v), 300); } catch (e) { /* abaikan */ }
+  return v;
 }
 /** Report NGDMS apa adanya: baris di atas header (tahun, bulan, distributor) tetap, baris salesman lain dibuang. */
 function ngdmsSales_(aoa, kode, nama) {

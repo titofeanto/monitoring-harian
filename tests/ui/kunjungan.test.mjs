@@ -10,10 +10,10 @@ import { startServer } from './serve.mjs';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const skip = !fs.existsSync(CHROME) && 'Chrome tidak ada';
-async function dom(port, q, width = 390, theme = '') {
+async function dom(port, q, width = 390, theme = '', fx = 'dummy-kunj') {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
   try {
-    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${width},1400`, '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}/index.html?probe=1&fx=dummy-kunj${/[?&]hari=/.test(q) ? '' : '&hari=Minggu'}${q}`], { timeout: 90000, maxBuffer: 30e6 })).stdout;
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, `--window-size=${width},1400`, '--virtual-time-budget=9000', '--dump-dom', `http://localhost:${port}/index.html?probe=1&fx=${fx}${/[?&]hari=/.test(q) ? '' : '&hari=Minggu'}${q}`], { timeout: 90000, maxBuffer: 30e6 })).stdout;
   } finally { fs.rmSync(prof, { recursive: true, force: true }); }
 }
 const click = s => '&click=' + encodeURIComponent(s);
@@ -156,5 +156,18 @@ test('Pintasan melayang: tombol kanan bawah membuka kartu berisi Kunjungan Toko,
     assert.match(h, /id="qnScrim"(?![^>]*hidden)/, 'latar meredup');
     for (const l of ['Kunjungan Toko', 'Ringkasan', 'Jasper Saya', 'Laporan']) assert.match(h, new RegExp('class="qn-i"[^>]*>(?:(?!</button>).)*' + l));
     noScroll(h);
+  } finally { srv.close(); }
+});
+
+test('Ringkasan akun salesman: Total DT memakai total seluruh DSR dari server, bukan hanya angka sendiri', { skip }, async () => {
+  const srv = await startServer(8895, 'light');
+  try {
+    const h = await dom(8895, '', 390, '', 'dummy-kunj-sales');
+    assert.match(h, /Posisi Anda dan Total DT/);
+    assert.match(h, /6 DSR di DT ini/, 'kartu Total DT');
+    assert.match(h, /capaian SS DT/);
+    assert.match(h, /Total 6 DSR di DT ini/);
+    assert.match(h, /<td>Total DT<\/td>/, 'baris Total di Omset Harian = seluruh DT');
+    assert.doesNotMatch(h, /Insentif 6 DSR/, 'insentif DT tidak ditampilkan ke salesman');
   } finally { srv.close(); }
 });

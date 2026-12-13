@@ -34,6 +34,7 @@ export function loadGs(overrides = {}) {
     ...overrides.globals,
   };
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(new URL('../../google-apps-script/Model.gs', import.meta.url), 'utf8'), ctx, { filename: 'Model.gs' });
   vm.runInContext(src, ctx, { filename: 'Code.gs' });
   return ctx;     // fungsi global Code.gs ada sebagai properti ctx
 }
