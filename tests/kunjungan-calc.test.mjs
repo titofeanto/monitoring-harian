@@ -123,7 +123,7 @@ test('KPI Great Sales per salesman dari data harian: FOP, Banded (ambang SPM 0,8
   ];
   const g = C.gsRingkas(L, {});
   assert.deepEqual(plain(g.fop), { n: 5, weekly: 2, pct: 0.4 });
-  assert.deepEqual(plain(g.banded), { n: 4, hit: 2, pct: 0.5 });
+  assert.deepEqual(plain(g.banded), { n: 4, hit: 2, pct: 0.5, sku: 40, skuAda: 28, skuPct: 0.7 }, 'persen SKU x toko = SKU banded terbeli / total SKU banded semua toko');
   assert.equal(g.asrt.tokoTarget, 3); assert.equal(g.asrt.tokoNaik, 2); assert.equal(g.asrt.aktual, 28); assert.equal(Math.round(g.asrt.target * 100) / 100, Math.round((10 + 10 + 4) * 1.15 * 100) / 100); assert.equal(g.asrt.tanpaPembanding, 2);
   const kosong = C.gsRingkas([], {});
   assert.deepEqual(plain([kosong.fop.pct, kosong.banded.pct, kosong.asrt.pct]), [null, null, null]);

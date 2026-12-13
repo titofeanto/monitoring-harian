@@ -177,13 +177,13 @@
     const spm = x => /SPM|SUPERMARKET/i.test((x.sub || '') + ' ' + (x.ch || ''));
     const fop = { n: L.length, weekly: L.filter(x => x.minggu >= c.fop).length };
     const bs = L.filter(x => x.kpi && x.kpi.BANDED && x.kpi.BANDED.total > 0);
-    const banded = { n: bs.length, hit: bs.filter(x => Math.round(x.kpi.BANDED.ada.length / x.kpi.BANDED.total * 1000) / 1000 >= (spm(x) ? c.bandedSpm : c.bandedMinis)).length };
+    const banded = { n: bs.length, sku: bs.reduce((a, x) => a + x.kpi.BANDED.total, 0), skuAda: bs.reduce((a, x) => a + x.kpi.BANDED.ada.length, 0), hit: bs.filter(x => Math.round(x.kpi.BANDED.ada.length / x.kpi.BANDED.total * 1000) / 1000 >= (spm(x) ? c.bandedSpm : c.bandedMinis)).length };
     const at = L.filter(x => x.asrt && x.asrt.avg3 !== null && x.asrt.avg3 > 0);
     const target = at.reduce((s, x) => s + x.asrt.avg3 * (1 + c.growth), 0), aktual = at.reduce((s, x) => s + x.asrt.now, 0);
     const asrt = { tokoTarget: at.length, tokoNaik: at.filter(x => x.asrt.now >= x.asrt.avg3 * (1 + c.growth)).length, aktual: aktual, target: target, tanpaPembanding: L.length - at.length };
     return {
       fop: Object.assign(fop, { pct: fop.n ? fop.weekly / fop.n : null }),
-      banded: Object.assign(banded, { pct: banded.n ? banded.hit / banded.n : null }),
+      banded: Object.assign(banded, { pct: banded.n ? banded.hit / banded.n : null, skuPct: banded.sku ? banded.skuAda / banded.sku : null }),
       asrt: Object.assign(asrt, { pct: target > 0 ? aktual / target : null }),
     };
   }
