@@ -56,5 +56,26 @@
       return { id, skor_rata: Math.round(l.reduce((n, x) => n + x.skor, 0) / l.length * 10) / 10, kategori: l };
     });
   }
-  window.MHP6Calc = { P6, LABEL, PANDUAN, facingKurang, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
+  /** SKU KPI toko -> daftar silang per kategori 6P. items = [{jenis, bp, nama}] (todo-calc.skuSemua). COTC = Product; NPD, NPD Thematic, Market Maker, Banded = Pack.
+   *  peta = {parentSku: kunciKategori6} (server, tab PETA_6P), bpParentSku = {bp: parentSku}. Satu bp dihitung sekali per P. SKU tanpa kategori masuk tanpa. */
+  const PRODUCT = { COTC: 1 }, PACK = { NPD: 1, THEMATIC: 1, MM: 1, BANDED: 1 };
+  function kelompokSku(items, peta, bpParentSku) {
+    const kategori = {}, tanpa = [], seen = {};
+    (items || []).forEach(x => {
+      const p = PRODUCT[x.jenis] ? 'product' : PACK[x.jenis] ? 'pack' : '';
+      if (!p) return;
+      const kunci = (peta || {})[(bpParentSku || {})[x.bp]];
+      const id = (kunci || '_') + '|' + p + '|' + x.bp; if (seen[id]) return; seen[id] = 1;
+      const sku = { bp: x.bp, nama: x.nama, jenis: x.jenis };
+      if (!kunci) { if (!tanpa.some(y => y.bp === x.bp)) tanpa.push(sku); return; }
+      (kategori[kunci] = kategori[kunci] || { product: [], pack: [] })[p].push(sku);
+    });
+    return { kategori, tanpa };
+  }
+  /** daftar = [{bp}], ada = Set atau array kode bp yang tersilang. lolos null bila daftar kosong. */
+  function skuLolos(daftar, ada) {
+    const s = ada instanceof Set ? ada : new Set(ada || []), n = (daftar || []).filter(x => s.has(x.bp)).length, total = (daftar || []).length;
+    return { total, ada: n, lolos: total ? n === total : null };
+  }
+  window.MHP6Calc = { kelompokSku, skuLolos, P6, LABEL, PANDUAN, facingKurang, ST, sos, skorOf, statusTugas, waktu, teksTugas, teksPengingat, ringkasHari };
 })();

@@ -54,3 +54,27 @@ test('ringkasHari memuat catatan per P hanya untuk P yang gagal', () => {
   assert.deepEqual(r.gagal, ['Price', 'Promo']); assert.deepEqual(r.catatan, ['Price: Tag hilang']);
   assert.deepEqual(C.ringkasHari([Object.assign({}, o, { catatan_p: undefined })], kat)[0].kategori[0].catatan, []);
 });
+
+test('kelompokSku: COTC ke Product; NPD, Thematic, Market Maker, Banded ke Pack; bp ganda sekali; tanpa peta ke tanpa', () => {
+  const items = [
+    { jenis: 'COTC', bp: 'B1', nama: 'Sabun A' }, { jenis: 'COTC', bp: 'B2', nama: 'Sabun B' }, { jenis: 'NPD', bp: 'B3', nama: 'Sabun C' },
+    { jenis: 'BANDED', bp: 'B3', nama: 'Sabun C' }, { jenis: 'MM', bp: 'B4', nama: 'Odol D' }, { jenis: 'THEMATIC', bp: 'B5', nama: 'Odol E' },
+    { jenis: 'FOKUS', bp: 'B1', nama: 'Sabun A' }, { jenis: 'COTC', bp: 'B6', nama: 'Aneh F' }, { jenis: 'COTC', bp: 'B7', nama: 'Tanpa parent G' },
+  ];
+  const peta = { P1: 'sabun', P2: 'odol' }, par = { B1: 'P1', B2: 'P1', B3: 'P1', B4: 'P2', B5: 'P2', B6: 'P9' };
+  const g = C.kelompokSku(items, peta, par);
+  assert.deepEqual(Object.keys(g.kategori).sort(), ['odol', 'sabun']);
+  assert.deepEqual(g.kategori.sabun.product.map(x => x.bp), ['B1', 'B2'], 'FOKUS tidak masuk Product');
+  assert.deepEqual(g.kategori.sabun.pack.map(x => x.bp), ['B3'], 'NPD dan BANDED bp sama dihitung sekali');
+  assert.deepEqual(g.kategori.odol.pack.map(x => x.bp), ['B4', 'B5']);
+  assert.deepEqual(g.kategori.odol.product, []);
+  assert.deepEqual(g.tanpa.map(x => x.bp), ['B6', 'B7'], 'parent tak terpetakan atau tak ada');
+  assert.deepEqual(C.kelompokSku([], peta, par), { kategori: {}, tanpa: [] });
+});
+
+test('skuLolos: semua tersilang lolos, kurang satu tidak, daftar kosong null; menerima Set atau array', () => {
+  const d = [{ bp: 'B1' }, { bp: 'B2' }, { bp: 'B3' }];
+  assert.deepEqual(C.skuLolos(d, ['B1', 'B2', 'B3', 'Z']), { total: 3, ada: 3, lolos: true }, 'kode asing diabaikan');
+  assert.deepEqual(C.skuLolos(d, new Set(['B1', 'B2'])), { total: 3, ada: 2, lolos: false });
+  assert.deepEqual(C.skuLolos([], ['B1']), { total: 0, ada: 0, lolos: null });
+});
