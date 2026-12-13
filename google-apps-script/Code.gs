@@ -224,7 +224,7 @@ function salesView_(payload, me) {
     NGDMS_ASRT: ngdmsSales_(t.NGDMS_ASRT, kode, nama),
   });
   const configOut = Object.assign({}, cfg); delete configOut.kode_akses;
-  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, dtTotal: dtTotalCached_(payload, me), builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
+  return { mode: 'dt', dt: { kode: me.dt_kode, nama: me.nama_dt }, sales: { kode: kode }, dtTotal: dtTotalCached_(payload, me), builtAt: payload.builtAt, config: configOut, tabs: tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '', stokDt: stokKunjungan_(me.dt_kode) };
 }
 /** Total DT untuk akun salesman, di-cache 5 menit per DT dan versi data supaya hitung ulang tidak dilakukan tiap buka. */
 function dtTotalCached_(payload, me) {
@@ -274,7 +274,31 @@ function respond_(r, p) {
   }
   const configOut = Object.assign({}, payload.config);
   delete configOut.kode_akses;
-  return { mode: 'dt', dt: { kode: r.dt_kode, nama: r.nama_dt }, builtAt: payload.builtAt, config: configOut, tabs: payload.tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '' };
+  return { mode: 'dt', dt: { kode: r.dt_kode, nama: r.nama_dt }, builtAt: payload.builtAt, config: configOut, tabs: payload.tabs, catatan: payload.catatan || { tanggalRusak: 0 }, arsip: payload.arsip || [], periodeLihat: payload.periodeLihat || '', stokDt: stokKunjungan_(r.dt_kode) };
+}
+
+/**
+ * Stok gudang terbaru dan intransit satu DT untuk halaman Kunjungan Toko. Dibaca dari Sheet pusat di luar cache payload DT
+ * (stok berubah tiap hari), dengan cache sendiri 5 menit. Hanya data yang dipakai halaman: tanpa harga atau biaya.
+ * Balikan { tanggal, stok: [[sku, karton, lusin, pcs, isi]], intransit: { pada, shipments, rows } | null } atau null bila gagal dibaca,
+ * supaya halaman tetap jalan tanpa info stok.
+ */
+function stokKunjungan_(dt) {
+  dt = str_(dt); if (!dt) return null;
+  const key = 'kjstok_' + dt;
+  try {
+    const hit = cacheGet_(key); if (hit) return hit;
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), iso = v => cellText_(v, ss, 'yyyy-MM-dd').slice(0, 10);
+    const all = readObjs_(ss, 'STOK_GUDANG').filter(r => str_(r.dt_kode) === dt);
+    let tanggal = ''; all.forEach(r => { const t = iso(r.tanggal); if (t > tanggal) tanggal = t; });
+    const stok = all.filter(r => iso(r.tanggal) === tanggal).map(r => [str_(r.sku), poNum_(r.karton), poNum_(r.lusin), poNum_(r.pcs), poNum_(r.isi) || 1]);
+    const it = intransitOf_(ss, dt, iso);
+    let intransit = null;
+    if (it) { const on = it.shipments.filter(s => !s[6]), ok = Object.create(null); on.forEach(s => { ok[s[0]] = true; }); intransit = { pada: it.pada, shipments: on, rows: it.rows.filter(r => ok[r[0]]) }; }
+    const out = { tanggal: tanggal, stok: stok, intransit: intransit };
+    cachePut_(key, out);
+    return out;
+  } catch (e) { return null; }
 }
 
 /** String aman: null/undefined (kolom hilang atau header berganti nama) jadi '' bukan teks "undefined". */

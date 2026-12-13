@@ -17,13 +17,19 @@
     return out;
   }
 
-  /** Semua SKU KPI toko (belum dan sudah dibeli bulan ini), urut jenis. sudah = sudah masuk bulan ini; bu = kategori BU bila ada. */
+  /** Semua SKU KPI toko (belum dan sudah dibeli bulan ini), urut jenis. sudah = sudah masuk bulan ini; bu = kategori BU bila ada.
+      flags = semua jenis (flag) yang memuat SKU itu di toko ini; jp = daftar NPD Jasper {rp, moq, jenis}; rp = insentif per toko untuk SKU Fokus. */
   function skuSemua(t) {
-    const out = [];
+    const out = [], flags = {};
     JENIS.forEach(j => {
       const k = ((t && t.kpi) || {})[j]; if (!k) return;
-      k.kurang.forEach(x => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah: false }));
-      k.ada.forEach(x => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah: true }));
+      k.kurang.concat(k.ada).forEach(x => { (flags[x.bp] = flags[x.bp] || []).push(j); });
+    });
+    const tambah = (j, x, sudah) => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah, flags: flags[x.bp].slice(), jp: x.jp || null, rp: x.rp || 0 });
+    JENIS.forEach(j => {
+      const k = ((t && t.kpi) || {})[j]; if (!k) return;
+      k.kurang.forEach(x => tambah(j, x, false));
+      k.ada.forEach(x => tambah(j, x, true));
     });
     return out;
   }

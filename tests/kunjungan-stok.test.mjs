@@ -1,0 +1,71 @@
+// Stok DT, intransit, flag, dan insentif di Kunjungan Toko (assets/kunjungan-calc.js stokBp + hitung, assets/todo-calc.js skuSemua). Data sintetis.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const win = {};
+for (const f of ['kunjungan-calc.js', 'todo-calc.js']) new Function('window', fs.readFileSync(new URL('../assets/' + f, import.meta.url), 'utf8'))(win);
+const K = win.MHKunjCalc, T = win.MHTodoCalc;
+
+const stokDt = () => ({ tanggal: '2026-12-10', stok: [['S1', 2, 1, 6, 24], ['S2', 0, 0, 0, 12], ['S3', 1, 0, 0, 12]],
+  intransit: { shipments: [['A', 'x', '', '2026-12-20', '', 4, false], ['B', 'x', '', '2026-12-15', '', 2, false], ['C', 'x', '', '2026-12-12', '', 9, true]],
+    rows: [['A', 'S2', 4], ['B', 'S2', 2], ['C', 'S2', 9], ['B', 'S4', 1]] } });
+const peta = { P1: ['S1', 'S2'], P2: ['S3'], P3: ['S4'], P4: ['S9'] };
+
+test('stokBp: stok per basepack dijumlah dalam pcs, kode SKU yang ready terurut', () => {
+  const r = K.stokBp(stokDt(), peta);
+  assert.equal(r.P1.ada, true);
+  assert.equal(r.P1.pcs, 2 * 24 + 12 + 6);
+  assert.deepEqual(r.P1.skus.map(s => s.sku), ['S1']);
+  assert.equal(r.P1.skus[0].ctn, (2 * 24 + 12 + 6) / 24);
+  assert.equal(r.P2.ada, true); assert.equal(r.P4.ada, false); assert.equal(r.P4.pcs, 0);
+});
+
+test('stokBp: intransit tidak menghitung shipment yang sudah masuk; ETA terdekat dan urutan', () => {
+  const r = K.stokBp(stokDt(), peta);
+  assert.equal(r.P1.itCtn, 6, 'A 4 + B 2, C sudah masuk');
+  assert.equal(r.P1.itEta, '2026-12-15');
+  assert.deepEqual(r.P1.itShip.map(s => s.no), ['B', 'A']);
+  assert.equal(r.P1.ada, true, 'S1 ada stok walau S2 kosong');
+  assert.equal(r.P3.ada, false); assert.equal(r.P3.itCtn, 1); assert.equal(r.P3.itEta, '2026-12-15');
+  assert.equal(r.P4.itCtn, 0); assert.equal(r.P4.itEta, '');
+});
+
+test('stokBp: tanpa laporan stok atau tanpa intransit', () => {
+  assert.equal(K.stokBp(null, peta), null);
+  assert.equal(K.stokBp({ tanggal: '', stok: [] }, peta), null);
+  const r = K.stokBp({ tanggal: '2026-12-10', stok: [['S1', 1, 0, 0, 12]], intransit: null }, peta);
+  assert.equal(r.P1.itCtn, 0); assert.equal(r.P1.ada, true);
+});
+
+const kpiRows = [
+  { jenis: 'FOKUS', ch: 'LOCAL SPM EC BIG', bp: 'P1', nama: 'Sampo', sd: '' },
+  { jenis: 'COTC', ch: 'LOCAL SPM EC BIG', bp: 'P1', nama: 'Sampo', sd: '' },
+  { jenis: 'NPD', ch: 'LOCAL SPM EC BIG', bp: 'P2', nama: 'Sabun', sd: '' },
+  { jenis: 'FOKUS', ch: 'LOCAL SPM EC BIG', bp: 'P3', nama: 'Teh', sd: '' }];
+const toko = [{ kode: 'T1', nama: 'Toko', pjp: 'Senin', ch: 'LOCAL SPM', sub: 'LOCAL SPM EC BIG' }];
+
+test('hitung: tanda Jasper dari daftar NPD dan insentif SKU Fokus', () => {
+  const r = K.hitung({ toko, tx: [], kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 1500,
+    jasper: t => (t.sub === 'LOCAL SPM EC BIG' ? { P2: { rp: 5000, moq: 3, jenis: 'NPD' } } : {}) })[0];
+  const f = r.kpi.FOKUS.kurang.find(x => x.bp === 'P1');
+  assert.equal(f.rp, 1500); assert.equal(f.jp, undefined);
+  const n = r.kpi.NPD.kurang[0];
+  assert.deepEqual(n.jp, { rp: 5000, moq: 3, jenis: 'NPD' }); assert.equal(n.rp, undefined, 'NPD Jasper tidak memakai tarif Fokus');
+  const c = r.kpi.COTC.kurang[0]; assert.equal(c.rp, undefined);
+});
+
+test('hitung: tanpa daftar Jasper dan tanpa tarif Fokus tidak ada insentif', () => {
+  const r = K.hitung({ toko, tx: [], kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 0, jasper: null })[0];
+  assert.equal(r.kpi.FOKUS.kurang[0].rp, undefined); assert.equal(r.kpi.NPD.kurang[0].jp, undefined);
+});
+
+test('skuSemua: flag gabungan per basepack, jp dan rp terbawa', () => {
+  const r = K.hitung({ toko, tx: [{ o: 'T1', iso: '2026-12-02', sku: 'S3', bp: 'P2', g: 100, q: 3 }], kpi: kpiRows, trend: {}, tanggal: '2026-12-10', fokusRate: 1500,
+    jasper: () => ({ P2: { rp: 5000, moq: 3, jenis: 'NPD' } }) })[0];
+  const l = T.skuSemua(r);
+  const p1 = l.filter(i => i.bp === 'P1');
+  assert.deepEqual(p1.map(i => i.jenis), ['COTC', 'FOKUS']);
+  p1.forEach(i => assert.deepEqual(i.flags.slice().sort(), ['COTC', 'FOKUS']));
+  const n = l.find(i => i.bp === 'P2'); assert.equal(n.sudah, true); assert.equal(n.jp.rp, 5000); assert.deepEqual(n.flags, ['NPD']);
+  assert.equal(l.find(i => i.jenis === 'FOKUS' && i.bp === 'P1').rp, 1500);
+});

@@ -25,7 +25,7 @@
   let CTX = null;
 
   /* To-do kunjungan (hanya akun salesman, hanya pada filter Rute hari ini). Centang = rekap sementara; hasil resmi dari data sistem. */
-  const TD = { state: {}, fo: { meta: {}, q: [] }, key: '', timer: 0, kirim: '', fotoBusy: false, buka: new Set(), fotoErr: null, f: { q: '', bu: '', sudah: false } };
+  const TD = { state: {}, fo: { meta: {}, q: [] }, key: '', timer: 0, kirim: '', fotoBusy: false, buka: new Set(), kode: new Set(), fotoErr: null, f: { q: '', bu: '', sudah: false, flag: '' } };
   const who = () => { try { return JSON.parse(localStorage.getItem('mh_who') || 'null'); } catch (e) { return null; } };
   const todoAktif = () => !!(CTX && CTX.todo && CTX.todo.kode && window.MHTodoCalc && window.MHTodoStore && (who() || {}).peran === 'sales');
   /* Tanggal kunjungan = hari ini menurut WIT. ?tgl=YYYY-MM-DD mengunci tanggal untuk uji. */
@@ -67,17 +67,34 @@
       TD.fo = r.fo; TD.fotoErr = null; tdSimpan(); fill(); tdSinkron();
     } catch (e) { TD.fotoErr = { toko, msg: String((e && e.message) || 'Foto gagal diproses.') }; fill(); }
   }
-  /* Sembunyikan atau tampilkan baris SKU menurut pencarian, kategori, dan "sudah dibeli". Tanpa render ulang supaya kolom cari tidak kehilangan fokus. */
+  /* Sembunyikan atau tampilkan baris SKU menurut pencarian, kategori, flag, dan "sudah dibeli". Tanpa render ulang supaya kolom cari tidak kehilangan fokus.
+     Angka di judul bagian dan ringkasan toko dihitung ulang dari baris yang cocok dengan pencarian, kategori, dan flag (penyebut ikut berubah). */
   function tdTerapkan(root) {
-    const f = TD.f, q = f.q.trim().toLowerCase();
-    (root || CTX.el).querySelectorAll('.td-sku').forEach(el => {
-      el.hidden = (el.dataset.sudah === '1' && el.dataset.on !== '1' && !f.sudah) || (!!f.bu && el.dataset.bu !== f.bu) || (!!q && el.dataset.nama.indexOf(q) < 0);
+    const f = TD.f, q = f.q.trim().toLowerCase(), nf = CTX.M.idn.format;
+    (root || CTX.el).querySelectorAll('details.td').forEach(box => {
+      const uniq = {}, tot = {};
+      box.querySelectorAll('details.td-sec').forEach(sec => {
+        let n = 0, belum = 0, dic = 0;
+        sec.querySelectorAll('.td-sku').forEach(el => {
+          const cocok = (!f.flag || el.dataset.j === f.flag) && (!f.bu || el.dataset.bu === f.bu) && (!q || el.dataset.nama.indexOf(q) >= 0);
+          el.hidden = !cocok || (el.dataset.sudah === '1' && el.dataset.on !== '1' && !f.sudah);
+          if (!cocok) return;
+          n++; if (el.dataset.sudah !== '1') belum++; if (el.dataset.on === '1') dic++;
+          uniq[el.dataset.bp] = el.dataset.sudah === '1' ? 1 : 0; tot[el.dataset.bp] = 1;
+        });
+        sec.hidden = !n;
+        const p = sec.querySelector('summary .td-p');
+        if (p) p.textContent = n ? `${nf(dic)} dicentang · ${nf(belum)}/${nf(n)} (${Math.round(belum / n * 100)}%) belum dibeli` : '';
+      });
+      const sum = box.querySelector('.td-sum'), n = Object.keys(tot).length, b = Object.keys(uniq).filter(k => !uniq[k]).length;
+      if (sum) sum.textContent = n ? `${nf(b)}/${nf(n)} SKU (${Math.round(b / n * 100)}%) belum dibeli bulan ini` + (f.flag || f.bu || q ? ' menurut filter' : '') : 'Tidak ada SKU yang cocok dengan filter';
     });
   }
   function tdKontrol() {
     CTX.el.querySelectorAll('.td-q').forEach(i => { if (i.value !== TD.f.q) i.value = TD.f.q; });
     CTX.el.querySelectorAll('.td-shc').forEach(c => { c.checked = TD.f.sudah; });
     CTX.el.querySelectorAll('.td-bu button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bu === TD.f.bu)));
+    CTX.el.querySelectorAll('.td-fl button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.flag === TD.f.flag)));
   }
   function tdCard(x, M) {
     const C = window.MHTodoCalc, esc = M.esc, tgl0 = tglIni(), rec = TD.state[tgl0 + '|' + x.kode] || { tugas: [], sku: [] };
@@ -100,19 +117,39 @@
       const on = rec.tugas.indexOf(k) >= 0;
       return baris('tugas', k, l, on, k === 'pajangan' ? { extra: fotoBox, syarat: { ok: lengkap, msg: 'Kirim foto sebelum dan sesudah dulu' } } : {});
     }).join('');
-    // SKU: filter di atas, lalu satu bagian lipat per flagging
-    const buList = Array.from(new Set(semua.map(i => i.bu).filter(Boolean))).sort();
+    // SKU: filter di atas (cari, kategori, flag), lalu satu bagian lipat per flagging
+    const buList = Array.from(new Set(semua.map(i => i.bu).filter(Boolean))).sort(), flagAda = SKU_JENIS.filter(([j]) => semua.some(i => i.jenis === j));
+    const STK = CTX.model.kunjStok, STT = CTX.model.kunjStokTanggal, nf = M.idn.format, nf1 = M.idn1.format, rp = v => 'Rp ' + nf(v);
+    const skuInfo = i => {
+      const s0 = STK && STK[i.bp], ctn = s0 ? s0.skus.reduce((a, z) => a + z.ctn, 0) : 0, buka = TD.kode.has(i.bp), ln = [];
+      if (i.rp > 0) ln.push(`<div class="td-ins">Insentif ${esc(rp(i.rp))} per toko jika SKU ini terjual</div>`);
+      if (i.jp) ln.push(`<div class="td-ins">Insentif Jasper ${esc(rp(i.jp.rp))} per toko jika beli minimal ${esc(nf(i.jp.moq))} pcs dalam satu kali order</div>`);
+      if (s0) {
+        const stok = s0.ada ? `<span class="td-ok">Stok DT ada · ${esc(nf1(ctn))} karton</span>` : '<span class="td-no">Stok DT kosong</span>';
+        const it = s0.itCtn > 0 ? `Intransit ${esc(nf1(s0.itCtn))} karton, ETA terdekat ${esc(s0.itEta ? tgl(s0.itEta) : 'belum ada')}` : 'tidak ada intransit';
+        ln.push(`<div class="td-st">${stok} · ${it}</div>`);
+        if (s0.ada) ln.push(`<div class="td-codes"${buka ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code> ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
+      }
+      return ln.join('');
+    };
+    const nm = i => { const s0 = STK && STK[i.bp]; return s0 && s0.ada ? `<button type="button" class="td-nm" data-kode="${esc(i.bp)}" aria-expanded="${TD.kode.has(i.bp)}">${esc(i.nama)}</button>` : `<span class="td-nm">${esc(i.nama)}</span>`; };
+    const barisSku = (i, on, b, sd) => `<div class="td-row td-sku" data-nama="${esc(i.nama.toLowerCase())}" data-bu="${esc(i.bu)}" data-bp="${esc(i.bp)}" data-j="${esc(i.jenis)}" data-sudah="${i.sudah ? 1 : 0}" data-on="${on ? 1 : 0}"><div class="td-sr">` +
+      `<button type="button" class="td-i td-ck" data-td="sku~${esc(i.key)}" data-toko="${esc(x.kode)}" aria-pressed="${on}" aria-label="Centang ${esc(i.nama)}"><span class="td-c" aria-hidden="true"></span></button>` +
+      `<div class="td-t"><div class="td-n">${nm(i)}${b ? ` <em class="td-b ${b[0]}">${b[1]}</em>` : sd}</div>` +
+      `<div class="td-tg">${SKU_JENIS.filter(z => i.flags.indexOf(z[0]) >= 0).map(z => `<em class="td-fg">${esc(z[1])}</em>`).join('')}${i.jp ? '<em class="td-fg jp">SKU JASPER</em>' : ''}</div>${skuInfo(i)}</div></div></div>`;
     if (semua.length) {
       h += `<div class="td-ctl"><input type="search" class="td-q" placeholder="Cari nama SKU" aria-label="Cari nama SKU" autocomplete="off" value="${esc(TD.f.q)}">` +
+        (flagAda.length > 1 ? `<div class="td-fl" role="group" aria-label="Filter flag"><button type="button" data-flag="" aria-pressed="${!TD.f.flag}">Semua flag</button>${flagAda.map(([j, l]) => `<button type="button" data-flag="${j}" aria-pressed="${TD.f.flag === j}">${esc(l)}</button>`).join('')}</div>` : '') +
         (buList.length > 1 ? `<div class="td-bu" role="group" aria-label="Filter kategori"><button type="button" data-bu="" aria-pressed="${!TD.f.bu}">Semua</button>${buList.map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${TD.f.bu === b}">${esc(judul(b))}</button>`).join('')}</div>` : '') +
-        `<label class="td-sh"><input type="checkbox" class="td-shc"${TD.f.sudah ? ' checked' : ''}><span>Tampilkan yang sudah dibeli bulan ini</span></label></div>`;
+        `<label class="td-sh"><input type="checkbox" class="td-shc"${TD.f.sudah ? ' checked' : ''}><span>Tampilkan yang sudah dibeli bulan ini</span></label>` +
+        `<p class="td-sum" aria-live="polite"></p>` + (STK ? `<p class="td-s">Stok DT per ${esc(tgl(STT))}. Ketuk nama SKU yang stoknya ada untuk melihat kode SKU.</p>` : `<p class="td-s">Stok DT belum diupload, jadi stok dan intransit tidak tampil.</p>`) + '</div>';
     }
     SKU_JENIS.forEach(([j, lbl]) => {
       const l = semua.filter(i => i.jenis === j); if (!l.length) return;
       const kurang = l.filter(i => !i.sudah).length, dic = l.filter(i => rec.sku.indexOf(i.key) >= 0).length, sk = x.kode + '|' + j;
-      h += `<details class="td-sec" data-tk="${esc(sk)}"${TD.buka.has(sk) ? ' open' : ''}><summary>${esc(lbl)} <span class="td-p">${dic} dicentang · ${kurang} belum dibeli</span></summary>` +
+      h += `<details class="td-sec" data-tk="${esc(sk)}"${TD.buka.has(sk) ? ' open' : ''}><summary>${esc(lbl)} <span class="td-p">${nf(dic)} dicentang · ${nf(kurang)}/${nf(l.length)} (${Math.round(kurang / l.length * 100)}%) belum dibeli</span></summary>` +
         l.map(i => { const on = rec.sku.indexOf(i.key) >= 0, b = on && BADGE[st[i.key]], sd = i.sudah ? ' <em class="td-b done">sudah dibeli</em>' : '';
-          return baris('sku', i.key, i.nama, on, { cls: 'td-sku', attr: ` data-nama="${esc(i.nama.toLowerCase())}" data-bu="${esc(i.bu)}" data-sudah="${i.sudah ? 1 : 0}" data-on="${on ? 1 : 0}"`, badge: b ? ` <em class="td-b ${b[0]}">${b[1]}</em>` : sd }); }).join('') + '</details>';
+          return barisSku(i, on, b, sd); }).join('') + '</details>';
     });
     const sku = semua.length ? ` · ${rec.sku.length} SKU dicentang` : '';
     return `<details class="box td" data-tk="${esc(x.kode)}"${TD.buka.has(x.kode) ? ' open' : ''}><summary>To-do kunjungan <span class="td-p">${rec.tugas.length}/${C.TUGAS.length} tugas${sku}</span></summary>${h}</details>`;
@@ -229,6 +266,8 @@
     if (!CTX || !CTX.el.contains(e.target)) return;
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.bu !== undefined && b.closest('.td-bu')) { TD.f.bu = b.dataset.bu; tdKontrol(); tdTerapkan(); return; }
+    if (b.dataset.flag !== undefined && b.closest('.td-fl')) { TD.f.flag = b.dataset.flag; tdKontrol(); tdTerapkan(); return; }
+    if (b.classList.contains('td-nm')) { const k = b.dataset.kode, box = b.closest('.td-t').querySelector('.td-codes'); if (!box) return; if (TD.kode.has(k)) TD.kode.delete(k); else TD.kode.add(k); box.hidden = !TD.kode.has(k); b.setAttribute('aria-expanded', String(TD.kode.has(k))); return; }
     if (b.dataset.td) { tdToggle(b); return; }
     if (b.dataset.kf) { ST.f = b.dataset.kf; ST.limit = 60; fill(); }
     else if (b.id === 'kjClr' || b.dataset.kreset) { ST.q = ''; ST.f = b.dataset.kreset ? awal(rows(CTX.d)) : ST.f; const i = CTX.el.querySelector('#kjQ'); i.value = ''; fill(); i.focus(); }

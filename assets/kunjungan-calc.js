@@ -104,6 +104,8 @@
    * o.skuOk  = sku -> bool (kategori milik salesman ini; dipakai untuk trend toko bersama)
    * o.bpOk   = bp -> bool
    * o.tanggal = 'YYYY-MM-DD' tanggal data terakhir; o.target = minggu belanja per bulan (bawaan 3)
+   * o.jasper = toko -> { bp: {rp, moq, jenis} } daftar NPD insentif Jasper untuk tipe toko itu (kosong bila tidak ada daftar bulan ini)
+   * o.fokusRate = rupiah insentif per SKU Fokus yang terjual di satu toko (0 = tidak ditampilkan)
    */
   function hitung(o) {
     const tanggal = o.tanggal, ym = tanggal.slice(0, 7), target = o.target || 3;
@@ -129,9 +131,14 @@
       const asNow = Object.keys(p.sku).filter(k => p.sku[k] > 0).length;
       const h3 = bln3.map(b => hitTrend(t.kode, b)).filter(v => v !== null);
       const avg3 = h3.length ? h3.reduce((s, v) => s + v, 0) / h3.length : null, asLy = hitTrend(t.kode, ly);
-      const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {};
+      const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {}, jasper = o.jasper ? o.jasper(t) || {} : {};
       JENIS.forEach(([j]) => {
-        const l = daftar[j].filter(x => bpOk(x.bp)).map(x => o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : x);
+        const l = daftar[j].filter(x => bpOk(x.bp)).map(x => {
+          const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : Object.assign({}, x), jp = jasper[x.bp];
+          if (jp) y.jp = { rp: jp.rp, moq: jp.moq, jenis: jp.jenis };
+          if (j === 'FOKUS' && o.fokusRate > 0) y.rp = o.fokusRate;
+          return y;
+        });
         kpi[j] = { total: l.length, ada: l.filter(x => (p.bp[x.bp] || 0) > 0), kurang: l.filter(x => !((p.bp[x.bp] || 0) > 0)) };
       });
       return {
@@ -166,6 +173,36 @@
     };
   }
 
+  /**
+   * Stok DT dan intransit per basepack (LEVEL-9) untuk halaman Kunjungan Toko. Murni.
+   * stokDt = { tanggal, stok: [[sku, karton, lusin, pcs, isi]], intransit: { shipments: [[no, status, tgl, eta, rencana, ctn, masuk]], rows: [[no, material, ctn]] } | null } atau null.
+   * base2skus = { bp: [kode SKU] }. Satu lusin = 12 pcs. Hasil { bp: { ada, pcs, skus: [{sku, ctn, pcs}], itCtn, itEta, itShip: [{no, eta, ctn}] } }.
+   * Basepack tanpa baris stok = ada false, pcs 0. Shipment yang sudah masuk (masuk = true) tidak dihitung. Tanpa laporan stok balikan null.
+   */
+  function stokBp(stokDt, base2skus) {
+    if (!stokDt || !Array.isArray(stokDt.stok) || !stokDt.tanggal) return null;
+    const pcsOf = r => (+r[1] || 0) * (+r[4] || 1) + (+r[2] || 0) * 12 + (+r[3] || 0), isi = {}, st = {};
+    stokDt.stok.forEach(r => { const k = String(r[0]); st[k] = (st[k] || 0) + pcsOf(r); isi[k] = +r[4] || 1; });
+    const it = stokDt.intransit, eta = {};
+    ((it && it.shipments) || []).forEach(s => { if (!s[6]) eta[String(s[0])] = s[3] || ''; });
+    const itSku = {};
+    ((it && it.rows) || []).forEach(r => {
+      const no = String(r[0]), k = String(r[1]), q = +r[2] || 0; if (!(no in eta) || !(q > 0)) return;
+      const l = itSku[k] = itSku[k] || {}; l[no] = (l[no] || 0) + q;
+    });
+    const out = {};
+    Object.keys(base2skus || {}).forEach(bp => {
+      const skus = [], ship = {}; let pcs = 0, itCtn = 0;
+      base2skus[bp].forEach(k => {
+        const n = st[k] || 0; if (n > 0) { skus.push({ sku: k, ctn: n / (isi[k] || 1), pcs: n }); pcs += n; }
+        Object.keys(itSku[k] || {}).forEach(no => { ship[no] = (ship[no] || 0) + itSku[k][no]; itCtn += itSku[k][no]; });
+      });
+      const itShip = Object.keys(ship).map(no => ({ no, eta: eta[no], ctn: ship[no] })).sort((a, b) => (a.eta || '9').localeCompare(b.eta || '9') || a.no.localeCompare(b.no));
+      out[bp] = { ada: pcs > 0, pcs, skus: skus.sort((a, b) => b.pcs - a.pcs || a.sku.localeCompare(b.sku)), itCtn, itEta: itShip.length ? itShip[0].eta : '', itShip };
+    });
+    return out;
+  }
+
   const URUT = { gagal: 0, kritis: 1, kejar: 2, aman: 3 };
   /** Toko yang perlu dihubungi minggu ini: belum belanja minggu ini, paling berisiko gagal target dulu, lalu yang paling lama tidak belanja. */
   function perluDihubungi(list) {
@@ -177,5 +214,5 @@
     return r;
   }
 
-  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari };
+  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari, stokBp };
 })();

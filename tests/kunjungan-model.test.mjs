@@ -46,7 +46,7 @@ test('kunjungan: SKU_KPI per kategori salesman, FOKUS dari SKU_FOKUS bila SKU_KP
   const r = m.dsrList.find(d => d.kode === '21').kunj[0];
   assert.deepEqual(r.kpi.COTC.ada.map(x => x.bp), ['BP-P1']);
   assert.equal(r.kpi.COTC.total, 1, 'BP-F1 milik Foods, bukan kategori 21');
-  assert.deepEqual(r.kpi.MM.kurang.map(x => x.nama), ['Odol MM']);
+  assert.deepEqual(r.kpi.MM.kurang.map(x => x.nama), ['Odol'], 'parent desc dari master menang atas kolom nama SKU_KPI (Odol MM)');
   assert.deepEqual(r.kpi.FOKUS.kurang.map(x => x.bp), ['BP-P2']);
   assert.ok(m.warn.some(w => /1 baris SKU_KPI dilewati/.test(w)));
 });

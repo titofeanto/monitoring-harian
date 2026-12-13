@@ -147,6 +147,41 @@ test('To-do kunjungan: tanpa tugas PIC, foto before after, satu ketukan, SKU ter
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });
 
+test('To-do kunjungan: tag flag, insentif Fokus, stok DT, intransit, ketuk nama membuka kode SKU, filter flag mengubah angka', { skip }, async () => {
+  const srv = await startServer(8894, 'light');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  const jalan = async steps => {
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8894' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  };
+  try {
+    const h = await jalan(''), p = panel(h);
+    assert.match(p, /data-bp="BP-HC-01"[^>]*>[\s\S]*?<div class="td-tg"><em class="td-fg">SKU Fokus<\/em><em class="td-fg">COTC<\/em><\/div>/, 'SKU di dua flag menampilkan kedua flag, Fokus dulu');
+    assert.match(p, /Insentif Rp 1\.000 per toko jika SKU ini terjual/, 'insentif SKU Fokus');
+    assert.match(p, /Deterjen Bubuk Dummy/, 'nama dari master produk (parent desc)');
+    assert.match(p, /<span class="td-ok">Stok DT ada · 2,8 karton<\/span> · tidak ada intransit/);
+    assert.match(p, /<span class="td-no">Stok DT kosong<\/span> · Intransit 8 karton, ETA terdekat 20 Nov/, 'intransit dijumlah, ETA paling awal');
+    assert.match(p, /<button type="button" class="td-nm" data-kode="BP-HC-01"[^>]*aria-expanded="false">/, 'nama SKU yang stoknya ada bisa diketuk');
+    assert.match(p, /<code>700101<\/code> 2 karton/, 'kode SKU yang ready dengan jumlahnya');
+    assert.doesNotMatch(p, /<code>700021<\/code>/, 'kode dengan stok 0 tidak tampil');
+    assert.match(p, /Stok DT per 17 Nov/);
+    assert.match(p, /\d+\/\d+ \(\d+%\) belum dibeli/, 'penyebut dan persen di judul bagian');
+    assert.match(p, /class="td-sum"[^>]*>\d+\/\d+ SKU \(\d+%\) belum dibeli bulan ini</);
+    assert.match(p, /class="td-fl"/, 'filter flag');
+    const semua = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU/.exec(p);
+    const q = panel(await jalan('.td-fl [data-flag="COTC"]'));
+    assert.match(q, /data-flag="COTC" aria-pressed="true"/);
+    assert.match(q, /belum dibeli bulan ini menurut filter/, 'ringkasan ikut filter');
+    assert.match(q, /<details class="td-sec"[^>]*hidden[^>]*><summary>SKU Fokus/, 'bagian flag lain disembunyikan');
+    const f = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU/.exec(q);
+    assert.ok(+f[2] <= +semua[2] && +f[2] > 0, 'penyebut menyusut mengikuti flag: ' + semua[2] + ' menjadi ' + f[2]);
+    const r = panel(await jalan('.td-shc|.td-nm[data-kode="BP-HC-01"]'));
+    assert.match(r, /class="td-nm" data-kode="BP-HC-01" aria-expanded="true"/, 'ketuk nama membuka daftar kode');
+    assert.match(r, /<div class="td-codes">/, 'daftar kode terbuka');
+    noScroll(h);
+  } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
+});
+
 test('Pintasan melayang: tombol kanan bawah membuka kartu berisi Kunjungan Toko, Ringkasan, Jasper Saya, Laporan', { skip }, async () => {
   const srv = await startServer(8894, 'light');
   try {

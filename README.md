@@ -232,6 +232,17 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Kunjungan Toko: daftar SKU di to-do salesman (2026-12)
+
+Di kartu to-do tiap toko (akun salesman), baris SKU menampilkan:
+
+- **Flag**: semua flag yang memuat SKU itu di toko ini (SKU Fokus, COTC, NPD, Market Maker, Banded). Filter flag di atas daftar menyembunyikan bagian flag lain, dan angka "x/y (z%) belum dibeli" di judul bagian dan di ringkasan toko dihitung ulang dari baris yang cocok dengan pencarian, kategori, dan flag.
+- **Nama**: parent desc, yaitu `nama_basepack` di MASTER_PRODUK. Kolom `nama` di SKU_KPI hanya dipakai bila basepack tidak ada di master.
+- **Insentif**: SKU Fokus memakai `rate_sku_fokus` (CONFIG) per toko bila terjual. SKU yang ada di daftar NPD Jasper (`SKU_NPD`, tipe toko cocok) diberi tanda SKU JASPER dengan insentif per toko dan MOQ satu kali order.
+- **Stok DT dan intransit**: dari `STOK_GUDANG` (laporan terbaru DT) dan `INTRANSIT` (shipment yang belum di-uncheck) di Sheet pusat. Server menambahkan `stokDt` ke balasan data DT di luar cache payload (cache sendiri 5 menit, fungsi `stokKunjungan_`), tanpa harga atau biaya. Ketuk nama SKU yang stoknya ada untuk melihat kode SKU yang ready. Tanpa laporan stok, halaman menulis "Stok DT belum diupload".
+
+Hitungan murni di `assets/kunjungan-calc.js` (`stokBp`, `hitung`) dan `assets/todo-calc.js` (`skuSemua`).
+
 ## Checklist SSTD Perfect Store (2026-12)
 
 Bagian dari Alat > Penilaian 6P (tanpa menu baru): penilaian 10 panel kategori SPM oleh Supervisor di toko yang sama dengan 6P, tugas perombakan lewat link, rekap per kategori untuk pemilik. Akun salesman tidak melihatnya. Aturan, tab, dan deploy ada di `docs/sstd.md`.
