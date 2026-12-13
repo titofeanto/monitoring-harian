@@ -15,7 +15,7 @@ const SRC = new URL('../../upload-tool/Index.html', import.meta.url);
 const box = (key, level, text, bk) => ({ key, level, text, hasBackup: !!bk, backupRows: 9 });
 const spec = (key, group, o) => Object.assign({ key, label: key, group, desc: 'Deskripsi ' + key, accept: '.xlsx,.csv', replaceWarn: '', needsDate: false, dateOptional: false, dateLabel: '' }, o);
 const DATA = {
-  getInit: { today: '2026-12-02', dts: [{ kode: 'D01', nama: 'Timika' }, { kode: 'D02', nama: 'Sorong' }], specs: [spec('DMS_EXTRACT', 'daily', { replaceWarn: 'x' }), spec('TARGET', 'monthly'), spec('DSR', 'ref', { replaceWarn: 'x' })] },
+  getInit: { today: '2026-12-02', dts: [{ kode: 'D01', nama: 'Timika' }, { kode: 'D02', nama: 'Sorong' }], specs: [spec('DMS_EXTRACT', 'daily', { replaceWarn: 'x' }), spec('TARGET', 'monthly'), spec('DSR', 'ref', { replaceWarn: 'x' }), spec('SKU_KPI', 'ref')] },
   getStokStatus: { harga: { level: 'green', text: '9 SKU' }, jual: { level: 'amber', text: 'Data sampai Sep 2026, closing Nov 2026 belum masuk' }, flag: { level: 'green', text: 'SAT 1' }, hadir: { level: 'green', text: 'Timika: data s.d. 1 Des', dts: [] }, stok: [{ nama: 'Timika', level: 'green', text: 'a' }, { nama: 'Sorong', level: 'amber', text: 'stok per 29 Nov 2026' }] },
   getGreatSalesStatus: { level: 'green', text: 'Rank 9' }, getPsStatus: { level: 'red', text: 'Belum pernah diupload', targets: [{ dist_nama: 'Timika', target_full: 1, target_lite: 2 }] },
   getGsRefStatus: { level: 'green', text: 'ok', cfg: { remark_spm: 'A' }, rekap: [] }, getAsrtTargets: [{ dist_nama: 'Timika', channel: 'LOCAL MINIS', target_lines: 5 }],
@@ -25,7 +25,7 @@ const DATA = {
   getSalesAkun: { level: 'green', text: '1 akun salesman aktif', dts: [{ kode: 'D01', nama: 'Timika', pasangan: '21-22', dsr: [{ kode: '21', nama: 'Sales A', akun: 'aktif' }, { kode: '22', nama: 'Sales B', akun: '' }] }] },
   getStatus: null,
 };
-const STATUS = k => ({ expected: '2026-12-01', global: k === 'D01' ? [{ level: 'red', text: 'CONFIG periode masih Nov 2026' }] : [], boxes: [box('DMS_EXTRACT', k === 'D01' ? 'amber' : 'green', k === 'D01' ? 'data baru s.d. 29 Nov 2026' : 'Sudah update', true), box('TARGET', 'green', 'ada'), box('DSR', 'green', 'Terisi (3 baris)')] });
+const STATUS = k => ({ expected: '2026-12-01', global: k === 'D01' ? [{ level: 'red', text: 'CONFIG periode masih Nov 2026' }] : [], boxes: [box('DMS_EXTRACT', k === 'D01' ? 'amber' : 'green', k === 'D01' ? 'data baru s.d. 29 Nov 2026' : 'Sudah update', true), box('TARGET', 'green', 'ada'), box('DSR', 'green', 'Terisi (3 baris)'), Object.assign(box('SKU_KPI', 'amber', 'Terisi 3 dari 5 flag (479 baris). Belum ada: Banded, SKU Fokus'), { flags: [{ key: 'COTC', label: 'COTC', rows: 200, ts: Date.UTC(2026, 11, 12, 6, 30), ada: true, via: '' }, { key: 'NPD', label: 'NPD', rows: 80, ts: Date.UTC(2026, 11, 10, 1, 5), ada: true, via: '' }, { key: 'MM', label: 'Market Maker', rows: 199, ts: null, ada: true, via: '' }, { key: 'BANDED', label: 'Banded', rows: 0, ts: null, ada: false, via: '' }, { key: 'FOKUS', label: 'SKU Fokus', rows: 0, ts: null, ada: false, via: '' }] })] });
 const stub = after => `<script>window.__errs=[];window.addEventListener('error',e=>__errs.push(e.message));window.addEventListener('unhandledrejection',e=>__errs.push('p:'+(e.reason&&e.reason.message)));window.__calls=[];
 const __D=${JSON.stringify(DATA)},__ST=${STATUS.toString()};function box(key,level,text,bk){return{key,level,text,hasBackup:!!bk,backupRows:9}}
 const __RET={buatKodeSales:a=>({ok:true,kode:'KODEUJI'+a[1]+(a[2]||''),nama:a[1]==='22'?'Sales B':'Sales A',dt:'Timika'}),matikanKodeSales:()=>({ok:true,n:1}),simpanPasangan:a=>({ok:true,nilai:a[1],dt:'Timika'}),saveJualSku:a=>({rows:a[0].length,dropped:2,dts:{Sorong:a[0].length}}),saveStokGudang:a=>({dt:'Sorong',rows:a[2].length}),saveHargaPL:a=>({rows:a[0].length,naik:3}),saveSkuFlag:a=>({flag:a[0],rows:a[1].length}),saveKehadiran:a=>({rows:a[0].length,dropped:0,dts:['Timika 5'],dari:'2026-10-01',sampai:'2026-10-03',baru:1}),processUpload:a=>{if(a[0]==='D02')throw new Error('Exception: File ini untuk DT lain');return{rowsWritten:1234,info:'Data s.d. 1 Des 2026',cacheCleared:true,warnings:['Jumlah baris TURUN DRASTIS'],snapshot:null}}};
@@ -50,7 +50,7 @@ const text = h => h.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s
 test('status: satu angka, per DT digabung, yang beres disembunyikan, catatan CONFIG menyebut DT', { skip }, async () => {
   const r = await run(8891), t = text(r.h);
   assert.deepEqual(r.errs, []);
-  assert.match(t, /4 data perlu diurus/); assert.match(t, /Patokan data sampai 1 Des 2026/); assert.match(t, /Timika: CONFIG periode masih Nov 2026/);
+  assert.match(t, /5 data perlu diurus/); assert.match(t, /Patokan data sampai 1 Des 2026/); assert.match(t, /Timika: CONFIG periode masih Nov 2026/);
   assert.match(t, /Timika: data baru s\.d\. 29 Nov 2026 Sorong: Sudah update/); assert.match(t, /closing Nov 2026 belum masuk/);
   assert.match(r.h, /id="r-DSR" hidden/); assert.match(r.h, /id="r-JUL"(?! hidden)/);
 });
@@ -119,4 +119,18 @@ test('akun salesman: buat kode tampil sekali, matikan butuh dua ketukan, pasanga
   assert.ok(r.calls.some(c => c.startsWith('matikanKodeSales:["D01","21"]')));
   assert.ok(r.calls.some(c => c.startsWith('simpanPasangan:["D01","21-22"]')));
   assert.match(text(r.h), /Pasangan tersimpan Timika: 21-22/);
+});
+
+test('Daftar SKU KPI: panel menampilkan flag yang sudah dan belum diupload, jumlah baris, dan waktu upload terakhir', { skip }, async () => {
+  const r = await run(8893, `$('[data-mode="semua"]').click(); await wait(100); $('[data-open="SKU_KPI"]').click(); await wait(100);`), t = text(r.h);
+  assert.deepEqual(r.errs, []);
+  const kf = /<div class="kf" id="kf-SKU_KPI">[\s\S]*?<\/div><\/div>(?=<div class="fl">)/.exec(r.h);
+  assert.ok(kf, 'daftar flag tampil di panel'); const k = text(kf[0]);
+  assert.match(k, /Semua DT/, 'dua DT sama: satu daftar');
+  assert.match(k, /COTC 200 baris Upload terakhir 12 Des 2026 15\.30 WIT/, 'jumlah baris dan waktu upload (WIT)');
+  assert.match(k, /NPD 80 baris Upload terakhir 10 Des 2026 10\.05 WIT/);
+  assert.match(k, /Market Maker 199 baris Waktu upload tidak tercatat/);
+  assert.match(k, /Banded belum diupload Upload file yang berisi flag ini/); assert.match(k, /SKU Fokus belum diupload/);
+  assert.equal((kf[0].match(/class="kf-r ok"/g) || []).length, 3); assert.equal((kf[0].match(/class="kf-r no"/g) || []).length, 2);
+  assert.match(t, /Terisi 3 dari 5 flag \(479 baris\)\. Belum ada: Banded, SKU Fokus/, 'ringkasan di baris kotak');
 });

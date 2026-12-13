@@ -150,3 +150,17 @@ test('Product Hierarchy: satu file jadi GS_KAT_PRODUK dan MASTER_PRODUK (BU = SU
   const SPECS = vm.runInContext('SPECS', gs);
   assert.ok(!SPECS.some(x => x.key === 'MASTER_PRODUK'), 'kotak Master Produk terpisah sudah dihapus');
 });
+
+test('skuKpiHitung_ dan skuKpiStatus_: flag yang sudah dan belum ada, waktu upload per flag, SKU Fokus dari kotak lama', () => {
+  const aoa = [['jenis', 'channel', 'LEVEL-9'], ['COTC', 'A', '1'], ['cotc', 'A', '2'], ['Market Maker', 'A', '3'], ['SKU Fokus', 'A', '4'], ['aneh', 'A', '5'], ['', 'A', '6']];
+  const c = plain(gs.skuKpiHitung_(aoa)); assert.deepEqual(c, { COTC: 2, MM: 1, FOKUS: 1 });
+  assert.deepEqual(plain(gs.skuKpiHitung_([])), {}); assert.deepEqual(plain(gs.skuKpiHitung_([['x'], ['COTC']])), {}, 'tanpa kolom jenis');
+  const ts = vm.runInContext('new Date(Date.UTC(2026, 11, 12, 6, 30))', gs);
+  const st = plain(gs.skuKpiStatus_(c, { 'SKU_KPI:COTC': { ts: ts } }, 0));
+  assert.deepEqual(st.flags.map(f => [f.key, f.rows, f.ada, f.ts]), [['COTC', 2, true, Date.UTC(2026, 11, 12, 6, 30)], ['NPD', 0, false, null], ['MM', 1, true, null], ['BANDED', 0, false, null], ['FOKUS', 1, true, null]]);
+  assert.equal(st.level, 'amber'); assert.deepEqual(st.belum, ['NPD', 'Banded']); assert.equal(st.text, 'Terisi 3 dari 5 flag (4 baris). Belum ada: NPD, Banded');
+  const lengkap = plain(gs.skuKpiStatus_({ COTC: 1, NPD: 1, MM: 1, BANDED: 1, FOKUS: 1 }, {}, 0)); assert.equal(lengkap.level, 'green'); assert.equal(lengkap.text, 'Terisi 5 dari 5 flag (5 baris)');
+  const lama = plain(gs.skuKpiStatus_({ COTC: 1 }, {}, 12)); assert.equal(lama.flags[4].ada, true); assert.equal(lama.flags[4].via, 'SKU_FOKUS'); assert.deepEqual(lama.belum, ['NPD', 'Market Maker', 'Banded']);
+  assert.equal(plain(gs.skuKpiStatus_({}, {}, 0)).level, 'red');
+  assert.match(fs.readFileSync(new URL('../upload-tool/Code.gs', import.meta.url), 'utf8'), /recordLog_\(ss, 'SKU_KPI:' \+ j,/, 'waktu upload dicatat per flag');
+});

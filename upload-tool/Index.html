@@ -89,6 +89,12 @@
   .ln { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--ink3); }
   .lns { display: flex; flex-wrap: wrap; gap: 0 20px; }
   .res { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--card2); font-size: 13px; } .res b { font-weight: 500; } .res ul { margin: 4px 0 0; padding-left: 16px; } .res + .res { margin-top: 8px; } .res.red { background: var(--red-bg); } .res.amber { background: var(--warn-bg); }
+
+  .kf { margin: 0 0 12px; display: grid; gap: 12px; } .kf-dt > b { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+  .kf-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .kf-r > span:first-child { font-weight: 500; } .kf-r > span:nth-child(2) { color: var(--ink2); text-align: right; } .kf-r small { grid-column: 1 / -1; font-size: 12px; color: var(--ink3); }
+  .kf-r.ok > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  .kf-r.no > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--amb); } .kf-r.no > span:nth-child(2) { color: var(--warn); font-weight: 500; }
   .ask { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } #pre-JUL + .ask { padding: 12px 0 0; border: 0; } .ask div { display: flex; gap: 8px; margin-top: 12px; } .ask .go { margin: 0; } .ask .no { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; }
   details.set { margin-top: 12px; border-top: 1px solid var(--line); } details.set > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-size: 13px; font-weight: 500; } details.set > summary::-webkit-details-marker { display: none; } details.set > summary::after { content: ""; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--ink2); border-bottom: 1.5px solid var(--ink2); transform: rotate(-45deg); } details.set[open] > summary::after { transform: rotate(45deg); }
   .tb.sal input { margin: 8px 0 0; text-align: left; width: 100%; } .tb.sal > div { grid-template-columns: minmax(0, 1fr) auto; } .tb.sal span:last-child { display: flex; gap: 8px; } .tb.sal .go { width: auto; margin: 0; padding: 0 14px; } .tb.sal .no { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--card2); font-weight: 500; } .tb.sal small { color: var(--ink2, inherit); }
@@ -688,9 +694,23 @@
     return '<div class="res info" id="subBox"><b>Subchannel yang masuk LMT</b><div>' + (p.petaSheet2 ? 'Tanda awal dari Sheet2 di file.' : 'File tanpa Sheet2, semua dicentang LMT.') + ' Hilangkan centang untuk subchannel GT.</div>' +
       p.subs.map(function (s, i) { return '<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" data-sub="' + i + '"' + (s.flag !== 'GT' ? ' checked' : '') + ' style="width:22px;height:22px;flex:none"><span>' + esc(s.sub || '(kosong)') + ' <small>' + nf(s.n) + ' baris, ' + juta(s.v / 1000) + '</small></span></label>'; }).join('') + '</div>';
   }
+  /* Daftar SKU KPI: flag yang sudah dan belum diupload, jumlah baris, dan waktu upload terakhir per flag (waktu WIT). */
+  function waktu(ms) { try { return new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jayapura' }).replace(',', '') + ' WIT'; } catch (e) { return ''; } }
+  function flagsHtml(id) {
+    var per = DTS.map(function (d) { var b = BOX[d.kode] && BOX[d.kode][id]; return { nm: d.nama || d.kode, flags: b && b.flags }; }).filter(function (r) { return r.flags; });
+    if (!per.length) return '';
+    var same = per.every(function (r) { return JSON.stringify(r.flags) === JSON.stringify(per[0].flags); }) && per.length === DTS.length;
+    var one = function (nm, fl) {
+      return '<div class="kf-dt"><b>' + esc(nm) + '</b>' + fl.map(function (f) {
+        return '<div class="kf-r ' + (f.ada ? 'ok' : 'no') + '"><span>' + esc(f.label) + '</span><span>' + (f.ada ? (f.rows ? nf(f.rows) + ' baris' : 'dari kotak SKU Fokus') : 'belum diupload') + '</span>' +
+          (f.ts ? '<small>Upload terakhir ' + esc(waktu(f.ts)) + '</small>' : f.ada ? '<small>Waktu upload tidak tercatat (diisi sebelum pencatatan per flag)</small>' : '<small>Upload file yang berisi flag ini</small>') + '</div>';
+      }).join('') + '</div>';
+    };
+    return '<div class="kf" id="kf-' + id + '">' + (same ? one('Semua DT', per[0].flags) : per.map(function (r) { return one(r.nm, r.flags); }).join('')) + '</div>';
+  }
   function paintPanel(id) {
     var p = el('p-' + id), t = T[id]; p.hidden = !OPEN[id]; if (!OPEN[id]) { p.innerHTML = ''; return; }
-    var busy = BUSY[id], h = '<p>' + esc(t.d) + '</p>';
+    var busy = BUSY[id], h = '<p>' + esc(t.d) + '</p>' + (id === 'SKU_KPI' ? flagsHtml(id) : '');
     if (t.extra === 'flg') h += '<label class="f" for="flgKind" style="margin:0 0 12px">Channel<select id="flgKind"><option value="SAT">SAT (Alfamart)</option><option value="IDM">IDM</option><option value="HM">Hypermart</option></select></label>';
     if (t.acc) {
       h += '<div class="fl">' + (t.perDt ? DTS.map(function (d) { return fileRow(id, d.kode, d.nama || d.kode); }).join('') : fileRow(id, '', t.multi ? 'File (boleh lebih dari satu)' : 'File')) + '</div>';

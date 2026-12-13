@@ -230,6 +230,31 @@ function factsFromRows_(rows, spec) {
   return f;
 }
 
+// ---- Daftar SKU KPI: status per flag (COTC, NPD, Market Maker, Banded, SKU Fokus) ----
+// Satu upload hanya mengganti jenis yang ada di file, jadi waktu upload dicatat per flag di log dengan kunci 'SKU_KPI:<JENIS>'.
+const SKU_KPI_FLAGS = [['COTC', 'COTC'], ['NPD', 'NPD'], ['MM', 'Market Maker'], ['BANDED', 'Banded'], ['FOKUS', 'SKU Fokus']];
+/** Pure. aoa = isi tab SKU_KPI (baris 1 = header) -> { JENIS: jumlah baris }. Jenis dibakukan lewat jenisKpi_ (sama dengan adaptSkuKpi_). */
+function skuKpiHitung_(aoa) {
+  const out = {}; if (!aoa || aoa.length < 2) return out;
+  const c = colIdx_(aoa[0].map(x => String(x).trim()), ['jenis']); if (c < 0) return out;
+  aoa.slice(1).forEach(r => { const j = jenisKpi_(r[c]); if (j) out[j] = (out[j] || 0) + 1; });
+  return out;
+}
+/**
+ * Pure. counts = hasil skuKpiHitung_, logMap = hasil readLogMap_, fokusRows = jumlah baris tab SKU_FOKUS (SKU Fokus lama dipakai bila SKU_KPI tidak punya jenis FOKUS).
+ * Hasil { flags: [{ key, label, rows, ts (ms atau null), ada, via }], ada: n, belum: [label], level, text }.
+ */
+function skuKpiStatus_(counts, logMap, fokusRows) {
+  const flags = SKU_KPI_FLAGS.map(f => {
+    const n = counts[f[0]] || 0, lg = logMap['SKU_KPI:' + f[0]], via = !n && f[0] === 'FOKUS' && fokusRows > 0 ? 'SKU_FOKUS' : '';
+    return { key: f[0], label: f[1], rows: n, ts: lg && lg.ts ? lg.ts.getTime() : null, ada: n > 0 || !!via, via: via };
+  });
+  const belum = flags.filter(f => !f.ada).map(f => f.label), ada = flags.length - belum.length, total = flags.reduce((a, f) => a + f.rows, 0);
+  if (!ada) return { flags: flags, ada: 0, belum: belum, level: 'red', text: 'Belum ada daftar flag yang diupload' };
+  return { flags: flags, ada: ada, belum: belum, level: belum.length ? 'amber' : 'green',
+    text: 'Terisi ' + ada + ' dari ' + flags.length + ' flag (' + total + ' baris)' + (belum.length ? '. Belum ada: ' + belum.join(', ') : '') };
+}
+
 /**
  * Indikator satu kotak. f = fakta tab sekarang, log = catatan upload terakhir lewat tool (atau null),
  * ctx = {today, expected, periode, config:{ngdms_tanggal_data}}.
@@ -426,9 +451,13 @@ function getStatus(dtKode) {
   const boxes = SPECS.map(spec => {
     const f = readFacts_(ss, spec);
     const lg = logMap[spec.key] || null;
-    const st = statusFor_(spec, f, lg, ctx);
+    let st = statusFor_(spec, f, lg, ctx), flags = null;
+    if (spec.key === 'SKU_KPI' && f.exists && f.headerOk && f.rows > 0) {
+      const fs = skuKpiStatus_(skuKpiHitung_(ss.getSheetByName('SKU_KPI').getDataRange().getValues()), logMap, readFacts_(ss, SPECS.filter(x => x.key === 'SKU_FOKUS')[0] || { key: 'SKU_FOKUS' }).rows);
+      flags = fs.flags; st = { level: fs.level, text: fs.text };
+    }
     return {
-      key: spec.key, level: st.level, text: st.text, rows: f.rows,
+      flags: flags, key: spec.key, level: st.level, text: st.text, rows: f.rows,
       lastUpload: lg && lg.ts ? lg.ts.getTime() : null, lastRows: lg ? lg.rows : null, lastInfo: lg ? lg.info : '',
       hasBackup: !!ss.getSheetByName(BACKUP_PREFIX + spec.key) && !!logMap['bk:' + spec.key],
       backupTs: logMap['bk:' + spec.key] && logMap['bk:' + spec.key].ts ? logMap['bk:' + spec.key].ts.getTime() : null,
@@ -551,6 +580,7 @@ function processUpload(dtKode, key, base64, filename, dateStr) {
     if (key === 'NORMS_SKU' && ctx.periode) setConfigValue_(ss, 'norms_bulan', ctx.periode);
     const info = infoLine_(spec, nw, compare) + (arsipLine ? '. ' + arsipLine : '');
     recordLog_(ss, spec.key, spec.label, written, info, compare);
+    if (key === 'SKU_KPI') { const per = skuKpiHitung_(rows); Object.keys(per).forEach(j => recordLog_(ss, 'SKU_KPI:' + j, 'SKU KPI ' + j, per[j], '', '')); }
     const cacheCleared = clearWebCache_(r.dt_kode);
     const snapshot = spec.key === 'DMS_EXTRACT' && cacheCleared ? snapshotLines_(snapshotViaApi_(r.dt_kode)) : null;
     return { ok: true, key: key, rowsWritten: written, info: info, warnings: warnings, cacheCleared: cacheCleared, sheetUsed: picked.name, snapshot: snapshot };

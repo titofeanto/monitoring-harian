@@ -232,6 +232,10 @@ untuk komunikasi ke toko. Data di Sheet PUSAT (bukan Sheet DT):
 | `JUAL_SKU` | Penjualan bulanan (GSV ribuan rupiah) per DT x SKU x bucket, dari compile Trend Sales. Digabung per bulan: bulan yang ada di file menggantikan bulan yang sama untuk DT di file, bulan lain tidak diubah. | Tool upload, kotak "Trend Penjualan (compile)" |
 | `SKU_FLAG` | Daftar SKU per channel: `SAT` (Alfamart) dan `IDM`, dikunci dengan barcode. Upload satu channel tidak mengubah channel lain. | Tool upload, kotak "Daftar SKU SAT & IDM" |
 
+## Tool upload: status per flag di Daftar SKU KPI (2026-12)
+
+Kotak **Daftar SKU KPI** menampilkan lima flag (COTC, NPD, Market Maker, Banded, SKU Fokus): sudah atau belum diupload, jumlah baris, dan waktu upload terakhir per flag (WIT). Satu upload hanya mengganti jenis yang ada di file, jadi waktunya dicatat per flag di tab log `(Log) Riwayat Upload` dengan kunci `SKU_KPI:<JENIS>`. Flag yang belum ada membuat kotak berwarna kuning dan teks ringkasnya menyebut "Belum ada: ...". SKU Fokus dianggap ada juga bila kotak SKU Fokus lama (tab `SKU_FOKUS`) terisi. Flag yang diupload sebelum pencatatan ini muncul dengan keterangan "waktu upload tidak tercatat" sampai diupload lagi.
+
 ## Brief Jasper per peran (2026-12)
 
 Salesman membaca halaman SR LMT, dan akun DT membaca halaman DSS dan halaman OM (terpisah di brief; OM tidak punya akun sendiri di JJ); salesman tidak melihat halaman DSS dan OM lewat tombol **Brief Jasper** (menu samping di semua halaman, dan pintasan melayang di Monitoring Harian). Isi brief memuat nilai insentif internal, jadi tidak ada salinan di repo: halaman brief disimpan di tab `BRIEF_JASPER` Sheet pusat dan hanya keluar lewat kode akses.
