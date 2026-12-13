@@ -59,10 +59,10 @@
    * Ringkasan per flag atas daftar toko (d.kunj yang sedang tampil). Balikan { flag: [{ j, n, sudah, uang, rpAda, rpMax, dic, rpDic }], total: { rpAda, rpMax, dic, rpDic } }.
    * n = SKU di semua toko, sudah = sudah masuk menurut extract, rpAda = Rp insentif yang sudah tercapai menurut extract (Fokus rp, Jasper rp), rpMax = Rp maksimal bila semua SKU berinsentif tercapai di semua toko,
    * dic = SKU dicentang bulan data, rpDic = perkiraan tambahan Rp dari centang yang belum tercapai. uang = flag punya nilai Rp.
-   * total mengikuti filter flag (kosong = semua) dan menghitung satu kali per toko dan SKU walau SKU masuk beberapa flag.
+   * total mengikuti filter flag (flag = satu jenis, larik, atau Set; kosong = semua) dan menghitung satu kali per toko dan SKU walau SKU masuk beberapa flag.
    */
   function ringkasFlag(tokos, recs, tanggalData, flag) {
-    const bulan = String(tanggalData || '').slice(0, 7), cek = {};
+    const bulan = String(tanggalData || '').slice(0, 7), cek = {}, fl = flag ? (typeof flag === 'string' ? [flag] : Array.from(flag)) : [];
     (recs || []).forEach(rec => {
       if (bulan && String(rec.tanggal).slice(0, 7) !== bulan) return;
       (rec.sku || []).forEach(k => { cek[rec.toko + '|' + k] = 1; });
@@ -79,7 +79,7 @@
         if (fk && !i.got && !f._fok[kb]) { f._fok[kb] = 1; f.rpDic += fk; }
         if (jv && !i.jp.got && !f._jp[kb]) { f._jp[kb] = 1; f.rpDic += jv; }
       }
-      if (flag && i.jenis !== flag) return;
+      if (fl.length && fl.indexOf(i.jenis) < 0) return;
       if (fk && !maxT['f' + kb]) { maxT['f' + kb] = 1; tot.rpMax += fk; } if (jv && !maxT['j' + kb]) { maxT['j' + kb] = 1; tot.rpMax += jv; }
       if (on && !dicT[t.kode + '|' + i.key]) { dicT[t.kode + '|' + i.key] = 1; tot.dic++; }
       if (fk && i.got && !adaT['f' + kb]) { adaT['f' + kb] = 1; tot.rpAda += fk; }

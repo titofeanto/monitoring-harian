@@ -181,13 +181,13 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     assert.match(p, /\d+\/\d+ \(\d+% sudah dibeli\)/, 'pencapaian: x/y (z% sudah dibeli)');
     assert.doesNotMatch(p, /belum dibeli/, 'tidak ada lagi wording belum dibeli');
     const awal = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\)</.exec(p);
-    assert.ok(awal, 'ringkasan toko'); assert.match(p, /class="td-fl"/, 'filter flag');
+    assert.ok(awal, 'ringkasan toko'); assert.match(p, /id="sl-flag"/, 'filter flag (slicer)'); assert.match(p, /id="sl-bu"/, 'filter kategori (slicer)');
     // mencentang SKU yang belum dibeli menambah pencapaian dan perkiraan insentif
     const c = panel(await jalan('.td-shc|.td[data-tk="A1010"]>summary|.td-sec[data-tk^="A1010"]>summary|[data-toko="A1010"][data-td="sku~FOKUS:BP-HC-02"]'));
     const naik = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\) · 1 dicentang, perkiraan tambahan \+1\.000</.exec(c);
     assert.ok(naik, 'centang menambah pencapaian dan perkiraan: ' + (/class="td-sum"[^>]*>[^<]*/.exec(c) || [''])[0]);
-    const q = panel(await jalan('.td-fl [data-flag="COTC"]'));
-    assert.match(q, /data-flag="COTC" aria-pressed="true"/);
+    const q = panel(await jalan('[data-slc="flag"][value="COTC"]'));
+    assert.match(q, /data-slc="flag" value="COTC" checked/);
     assert.match(q, /sudah dibeli\) menurut filter/, 'ringkasan ikut filter');
     assert.match(q, /<details class="td-sec"[^>]*hidden[^>]*><summary>SKU Fokus/, 'bagian flag lain disembunyikan');
     const f = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU/.exec(q);
@@ -243,7 +243,7 @@ test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp 
     assert.match(p, /id="kjHr"/, 'filter hari PJP');
     const q = panel(await jalan('[data-sflag="COTC"]'));
     assert.match(q, /data-sflag="COTC" aria-pressed="true"/, 'ketuk flag di ringkasan');
-    assert.match(q, /data-flag="COTC" aria-pressed="true"/, 'sama dengan filter flag di kartu toko');
+    assert.match(q, /data-slc="flag" value="COTC" checked/, 'sama dengan dropdown Flag di filter');
     assert.match(q, /data-sflag="">Tampilkan semua flag<\/button>/, "ada tombol lepas filter flag");
     assert.doesNotMatch(q, /class="kj-big"/, "COTC tanpa Rp: angka besar Rp hilang");
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
@@ -274,4 +274,23 @@ test('To-do kunjungan: hapus semua centang lewat dua tahap konfirmasi, Batal mem
     assert.match(d, /0\/4 tugas · 0 SKU dicentang/, 'semua centang terhapus');
     assert.doesNotMatch(d, /data-td="tugas~stok"[^>]*aria-pressed="true"/);
   } finally { srv.close(); }
+});
+
+test('Kunjungan Toko: Flag dan Kategori memakai dropdown centang beberapa, kosong = semua', { skip }, async () => {
+  const srv = await startServer(8900, 'light');
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
+  const jalan = async steps => {
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
+    return panel((await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8900' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout);
+  };
+  try {
+    const a = await jalan('');
+    assert.match(a, /<details class="po-sl" id="sl-flag"[^>]*><summary><span class="po-sl-l">Flag<\/span><b>Semua<\/b>/, 'bawaan: Semua');
+    const b = await jalan('[data-slc="flag"][value="COTC"]|[data-slc="flag"][value="FOKUS"]');
+    assert.match(b, /id="sl-flag"[\s\S]*?<b>2 dicentang<\/b>/, 'dua flag dicentang');
+    assert.match(b, /data-slc="flag" value="COTC" checked/); assert.match(b, /data-slc="flag" value="FOKUS" checked/);
+    assert.match(b, /Flag<\/span><b>2 dicentang/);
+    const c = await jalan('[data-slc="flag"][value="COTC"]|[data-slall="flag"]|[data-slnone="flag"]');
+    assert.match(c, /id="sl-flag"[^>]*><summary><span class="po-sl-l">Flag<\/span><b>Semua<\/b>/, 'Kosongkan kembali ke Semua');
+  } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });

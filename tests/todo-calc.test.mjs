@@ -116,3 +116,12 @@ test('kosongkan: semua centang tugas dan SKU dihapus, ditandai belum terkirim ag
   assert.equal(s['2026-12-10|A1'].tugas.length, 1, 'state asli tidak diubah');
   assert.equal(T.belumKirim(r.state).length, 3);
 });
+
+test('ringkasFlag: beberapa flag sekaligus (larik) membatasi total ke gabungan flag itu', () => {
+  const t = tokoRp('A'), recs = [{ tanggal: '2026-12-10', toko: 'A', sku: ['FOKUS:F2', 'NPD:N2', 'COTC:C1'] }];
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', ['FOKUS', 'NPD']).total.rpDic, 8000, 'Fokus 1.000 + NPD 7.000');
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', ['FOKUS', 'NPD']).total.dic, 2, 'COTC tidak ikut');
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', ['COTC']).total.rpDic, 0);
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', []).total.dic, 3, 'larik kosong = semua flag');
+  assert.equal(T.ringkasFlag([t], recs, '2026-12-13', new Set(['NPD'])).total.rpDic, 7000, 'Set juga diterima');
+});

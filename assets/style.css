@@ -2378,9 +2378,6 @@ td>.tt-lnk{margin:-12px 0}
 .td-err{margin:0 0 10px 40px;font-size:13px;color:var(--minus)}
 .td-ctl{display:grid;gap:4px;margin:8px 0 2px}
 .td-q{min-height:44px}
-.td-bu,.td-fl{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-.td-bu button,.td-fl button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.td-bu button[aria-pressed="true"],.td-fl button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
 .td-sh{display:flex;align-items:center;gap:10px;min-height:40px;font-size:13px;color:var(--ink-2)}
 .td-sh input{width:22px;height:22px;flex:none}
 .td-b{font-style:normal;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;margin-left:4px;white-space:nowrap}
