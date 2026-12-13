@@ -1050,7 +1050,8 @@ function rankColIdx_(hdr, alts) {
 
 /**
  * Pure. Toko aktif grup SPM/MINIS satu DT, tiap toko dengan daftar basepack Banded-nya.
- * in_ = { outletMaster, skuKpi (array 2D, baris 1 header), cfg, dtKode, tanggal 'YYYY-MM-DD' }
+ * in_ = { outletMaster, skuKpi (array 2D, baris 1 header), produk (MASTER_PRODUK, opsional), cfg, dtKode, tanggal 'YYYY-MM-DD' }
+ * Kolom LEVEL-9 di SKU_KPI boleh berisi LEVEL-9, barcode produk, atau barcode parent (dipetakan lewat produk, urutan sama dengan halaman: LEVEL-9 dikenal, barcode produk, barcode parent).
  * return { stores: [{ o, g: 'SPM'|'MINIS', pilihan, bp: [basepack] }], alasan: ['daftar_banded_kosong'|'tanpa_toko_pilihan'] }
  * pilihan = nilai kolom Remark (bila ada, kalau tidak Banner Desc) cocok dengan cfg.remark_spm / remark_minis.
  * Daftar bp: baris BANDED yang channel-nya persis sub-type toko; kalau tidak ada, persis Outlet Type; kalau tidak ada,
@@ -1060,7 +1061,19 @@ function rankStoresFromRef_(in_) {
   const om = in_.outletMaster || [], kpi = in_.skuKpi || [], cfg = in_.cfg || {}, dtKode = in_.dtKode, tanggal = in_.tanggal || '';
   const up = v => String(v === null || v === undefined ? '' : v).trim().toUpperCase();
   const alasan = [], stores = [];
-  const rows = [];
+  const rows = [], kenal = Object.create(null), bc2bp = Object.create(null), pbc2bp = Object.create(null);
+  const pr = in_.produk || [];
+  if (pr.length) {
+    const pB = rankColIdx_(pr[0], ['LEVEL-9']), pBc = rankColIdx_(pr[0], ['barcode']), pPb = rankColIdx_(pr[0], ['parent_barcode']);
+    if (pB >= 0) pr.slice(1).forEach(r => {
+      const bp = String(r[pB] === undefined ? '' : r[pB]).trim(); if (!bp) return;
+      kenal[bp] = true;
+      const bc = pBc >= 0 ? String(r[pBc] === undefined ? '' : r[pBc]).trim() : '', pb = pPb >= 0 ? String(r[pPb] === undefined ? '' : r[pPb]).trim() : '';
+      if (bc && !bc2bp[bc]) bc2bp[bc] = bp;
+      if (pb) { const l = pbc2bp[pb] = pbc2bp[pb] || []; if (l.indexOf(bp) < 0) l.push(bp); }
+    });
+  }
+  const resolveBp = v => kenal[v] ? [v] : bc2bp[v] ? [bc2bp[v]] : pbc2bp[v] ? pbc2bp[v] : [v];
   if (kpi.length) {
     const j = rankColIdx_(kpi[0], ['jenis']), c = rankColIdx_(kpi[0], ['channel']), b = rankColIdx_(kpi[0], ['LEVEL-9', 'basepack']), d = rankColIdx_(kpi[0], ['berlaku_sd', 'berlaku s/d']);
     if (j >= 0 && c >= 0 && b >= 0) kpi.slice(1).forEach(r => {
@@ -1068,7 +1081,7 @@ function rankStoresFromRef_(in_) {
       const bp = String(r[b] === undefined ? '' : r[b]).trim(), ch = up(r[c]); if (!bp || !ch) return;
       const sd = d >= 0 ? asrtIso_(r[d]) : '';
       if (sd && tanggal && sd < tanggal) return;
-      rows.push({ ch: ch, grp: asrtChannelOf_(ch), bp: bp });
+      resolveBp(bp).forEach(x => rows.push({ ch: ch, grp: asrtChannelOf_(ch), bp: x }));
     });
   }
   if (!rows.length) alasan.push('daftar_banded_kosong');
@@ -2019,7 +2032,7 @@ function salesRankForDt_(r, cfg, variant) {
     const tanggal = rankMaxDate_(T.DMS_EXTRACT);
     const sh = SpreadsheetApp.openById(r.sheet_id).getSheetByName('MASTER_PRODUK');
     const produk = sh ? sh.getDataRange().getValues() : [];
-    const ref = rankStoresFromRef_({ outletMaster: T.OUTLET_MASTER || [], skuKpi: T.SKU_KPI || [], cfg: cfg, dtKode: r.dt_kode, tanggal: tanggal });
+    const ref = rankStoresFromRef_({ outletMaster: T.OUTLET_MASTER || [], skuKpi: T.SKU_KPI || [], produk: produk, cfg: cfg, dtKode: r.dt_kode, tanggal: tanggal });
     const pr = tanggal ? rankPriorFromTrend_({ trend: T.TREND_OUTLET || [], produk: produk, bulan: tanggal.slice(0, 7), dtKode: r.dt_kode }) : { prior: {}, lengkap: true };
     const stores = variant === 'pilihan' ? ref.stores.filter(x => x.pilihan) : ref.stores;
     const res = computeSalesRank_({ dms: T.DMS_EXTRACT || [], produk: produk, outletMaster: T.OUTLET_MASTER || [], dsr: T.DSR || [],

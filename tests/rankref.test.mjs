@@ -8,7 +8,7 @@ const g = loadGs();
 const plain = v => JSON.parse(JSON.stringify(v));
 const OM = ['Outlet Code', 'Outlet Type Desc', 'Outlet sub-Type Description', 'Banner Desc', 'Active'];
 const KPI = ['jenis', 'channel', 'LEVEL-9', 'nama', 'berlaku_sd'];
-const stores = (om, kpi, o = {}) => plain(g.rankStoresFromRef_({ outletMaster: [o.hdr || OM, ...om], skuKpi: [KPI, ...kpi], cfg: cfg(), dtKode: o.dtKode || 'DT1', tanggal: o.tanggal || '2026-11-17' }));
+const stores = (om, kpi, o = {}) => plain(g.rankStoresFromRef_({ produk: o.produk, outletMaster: [o.hdr || OM, ...om], skuKpi: [KPI, ...kpi], cfg: cfg(), dtKode: o.dtKode || 'DT1', tanggal: o.tanggal || '2026-11-17' }));
 const kpiSpm = [['BANDED', 'LOCAL SUPERMARKET', 'BP1', 'x', ''], ['BANDED', 'LOCAL MINIS', 'BP2', 'y', '']];
 
 test('toko aktif SPM dan MINIS masuk, LAIN dan nonaktif tidak', () => {
@@ -66,4 +66,15 @@ test('trend: kosong -> lengkap false untuk bulan non-awal-kuartal; true untuk aw
   assert.equal(prior([], '2026-11').lengkap, false);
   assert.equal(prior([], '2026-10').lengkap, true);
   assert.equal(prior([['X', '2026-10', 'S1']], '2026-11').lengkap, true);
+});
+
+// ---- kolom LEVEL-9 di SKU_KPI boleh berisi barcode atau barcode parent (dipetakan lewat MASTER_PRODUK, seperti halaman)
+const MP = [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc', 'barcode', 'parent_barcode'],
+  ['100', 'L1', 'FOODS', 'A', '100', 'PARENT A', '8990001', '8990009'], ['101', 'L2', 'FOODS', 'B', '101', 'PARENT B', '8990002', '8990009'], ['200', 'L3', 'HOME CARE', 'C', '200', 'PARENT C', '8990003', '']];
+test('SKU_KPI berisi barcode produk, barcode parent, atau LEVEL-9: semua jadi LEVEL-9', () => {
+  const r = stores([['A', 'LOCAL SUPERMARKET', '', 'OTHERS', 'Active']], [['BANDED', 'LOCAL SUPERMARKET', 'L3', '', ''], ['BANDED', 'LOCAL SUPERMARKET', '8990001', '', ''], ['BANDED', 'LOCAL SUPERMARKET', '8990009', '', ''], ['BANDED', 'LOCAL SUPERMARKET', 'TAKDIKENAL', '', '']], { produk: MP });
+  assert.deepEqual(r.stores[0].bp.sort(), ['L1', 'L2', 'L3', 'TAKDIKENAL']);   // parent 8990009 = L1 dan L2; L1 dari barcode tidak dobel
+});
+test('tanpa produk: nilai dipakai apa adanya', () => {
+  assert.deepEqual(stores([['A', 'LOCAL SUPERMARKET', '', 'OTHERS', 'Active']], [['BANDED', 'LOCAL SUPERMARKET', '8990001', '', '']]).stores[0].bp, ['8990001']);
 });
