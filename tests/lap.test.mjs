@@ -191,3 +191,18 @@ test('Laporan harian grup: tier per business unit bila tab KPI tidak punya ss_to
   const tanpa = L.teks(L.blokHarian({ model: Object.assign({}, model, { rules: { comps: [] } }), hariIni: '2026-12-13' }));
   assert.match(tanpa, /Tier insentif belum diisi di tab KPI/, 'tanpa aturan tier dijelaskan, tidak ditaksir');
 });
+
+test('Laporan harian grup: SKU Fokus dan NPD memakai total daftar per toko (sama dengan Kunjungan Toko), bukan hanya SKU yang pernah terbeli', () => {
+  const it = (bp, got, jp) => Object.assign({ bp, nama: bp, got }, jp ? { jp: { rp: 2000, moq: 3, got: jp === 'got' } } : {});
+  const kpi = { FOKUS: { total: 4, ada: [it('f1', true), it('f2', false)], kurang: [it('f3', false), it('f4', false)] },
+    NPD: { total: 3, ada: [it('n1', false, 'got')], kurang: [it('n2', false, 'no'), it('n3', false, 'no')] }, THEMATIC: { total: 0, ada: [], kurang: [] } };
+  const kpi2 = { FOKUS: { total: 2, ada: [it('f1', true)], kurang: [it('f3', true)] }, NPD: { total: 0, ada: [], kurang: [] }, THEMATIC: { total: 0, ada: [], kurang: [] } };
+  const d = dsrH('Andi', '1', 100e6, 50e6, 1e6, [4, 10], [10, 20], [Object.assign(kjH('Toko A', true, 'aman'), { kpi }), Object.assign(kjH('Toko B', false, 'kejar'), { kpi: kpi2 })]);
+  d.sku = { iq: { fokus: { tot: 3, ach: 3 }, npdReg: { tot: 1, ach: 1 }, bigBets: { tot: 0, ach: 0 } } };   // hitungan lama: hanya SKU yang pernah terbeli
+  const model = { dt: { nama: 'DT Alfa' }, lastUploadDate: '2026-12-13', hkTotal: 26, hkRun: 11, hkLeft: 15, rules: { comps: [] }, dsrList: [d] };
+  const t = L.teks(L.blokHarian({ model, hariIni: '2026-12-13' }));
+  assert.match(t, /- Andi: Fokus 3\/6, NPD 1\/3, Thematic –/, 'Fokus: 3 SOQ tercapai dari 6 SKU di dua toko; NPD 1 dari 3');
+  assert.ok(!/Fokus 3\/3/.test(t), 'tidak memakai penyebut lama');
+  const tanpaKunj = Object.assign({}, d, { kunj: null });
+  assert.match(L.teks(L.blokHarian({ model: Object.assign({}, model, { dsrList: [tanpaKunj] }), hariIni: '2026-12-13' })), /- Andi: Fokus 3\/3, NPD 1\/1/, 'tanpa data kunjungan jatuh ke hitungan lama');
+});

@@ -249,10 +249,14 @@
       baris: L.map(d => { const a = eS(d) || {}; return { c: [d.nama, fr(a.e2eA || 0, a.e2eT || 0), sisaTxt(a.e2eA || 0, a.e2eT || 0), fr(a.e2sA || 0, a.e2sT || 0), sisaTxt(a.e2sA || 0, a.e2sT || 0)], merah: [], tebal: [2, 4] }; }),
       tx: r => '- ' + r.c[0] + ': E2E ' + r.c[1] + ' (sisa ' + r.c[2] + '), E2S ' + r.c[3] + ' (sisa ' + r.c[4] + ')' }]));
     f2.push(...g('asrt', [{ t: 'bagian', a: 'ECO (toko PJP yang order)' }, { t: 'tabel', kolom: kolK('Salesman'), w: WK, tebal: [4, 5], baris: L.map(d => { const e = d.eco || {}; return kej(d.nama, d, 'eco', e.tx || 0, e.pjp || 0, !!e.pjp); }), tx: txKejar }]));
-    const iq = d => (d.sku && d.sku.iq) || {}, frak = o => o && o.tot ? nf.format(o.ach) + '/' + nf.format(o.tot) : '–';
-    if (L.some(d => iq(d).fokus && iq(d).fokus.tot || iq(d).npdReg && iq(d).npdReg.tot || iq(d).bigBets && iq(d).bigBets.tot))
-      f2.push(...g('asrt', [{ t: 'bagian', a: 'SKU Fokus dan NPD (tercapai dari target)' }, { t: 'tabel', kolom: ['Salesman', 'Fokus', 'NPD', 'Thematic'], w: [368, 200, 200, 200], tebal: [],
-        baris: L.map(d => ({ c: [d.nama, frak(iq(d).fokus), frak(iq(d).npdReg), frak(iq(d).bigBets)], merah: [], tebal: [] })), tx: r => '- ' + r.c[0] + ': Fokus ' + r.c[1] + ', NPD ' + r.c[2] + ', Thematic ' + r.c[3] }]));
+    /* SKU Fokus, NPD, Thematic: tercapai (SOQ atau MOQ) dari seluruh daftar SKU di toko salesman, sama dengan Kunjungan Toko. Tanpa data kunjungan dipakai hitungan lama (hanya SKU yang pernah terbeli). */
+    const daftarJ = (d, j) => { const r = { tot: 0, ach: 0 }; (d.kunj || []).forEach(x => { const k = x.kpi && x.kpi[j]; if (!k) return; const sudah = new Set((k.ada || []).map(i => i.bp));
+      (k.ada || []).concat(k.kurang || []).forEach(i => { r.tot++; if (j === 'FOKUS' ? (i.got === undefined ? sudah.has(i.bp) : i.got) : i.jp ? i.jp.got : sudah.has(i.bp)) r.ach++; }); }); return r; };
+    const stat = (d, j, lama) => d.kunj ? daftarJ(d, j) : ((d.sku && d.sku.iq) || {})[lama] || { tot: 0, ach: 0 }, frak = o => o && o.tot ? nf.format(o.ach) + '/' + nf.format(o.tot) : '–';
+    const sk = L.map(d => ({ d, f: stat(d, 'FOKUS', 'fokus'), n: stat(d, 'NPD', 'npdReg'), t: stat(d, 'THEMATIC', 'bigBets') }));
+    if (sk.some(z => z.f.tot || z.n.tot || z.t.tot))
+      f2.push(...g('asrt', [{ t: 'bagian', a: 'SKU Fokus dan NPD (tercapai dari daftar toko)' }, { t: 'tabel', kolom: ['Salesman', 'Fokus', 'NPD', 'Thematic'], w: [368, 200, 200, 200], tebal: [],
+        baris: sk.map(z => ({ c: [z.d.nama, frak(z.f), frak(z.n), frak(z.t)], merah: [], tebal: [] })), tx: r => '- ' + r.c[0] + ': Fokus ' + r.c[1] + ', NPD ' + r.c[2] + ', Thematic ' + r.c[3] }]));
     f2.push({ t: 'kaki', a: PER });
 
     /* ---- gambar 3: Weekly FOP ---- */
