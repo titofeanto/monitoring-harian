@@ -179,3 +179,15 @@ test('skuNpdHitung_: NPD dan thematic (BIG BETS) per periode aktif', () => {
   assert.deepEqual(plain(gs.skuNpdHitung_(aoa, '2026-12')), { NPD: 2, THEMATIC: 1 });
   assert.deepEqual(plain(gs.skuNpdHitung_(aoa, '2026-11')), { NPD: 0, THEMATIC: 1 }); assert.deepEqual(plain(gs.skuNpdHitung_([], '2026-12')), { NPD: 0, THEMATIC: 0 });
 });
+
+test('katStatus_: bulan terakhir Dashboard Performa per DT, kuning bila bulan tutup terakhir belum masuk', () => {
+  const dts = [{ kode: 'A', nama: 'Timika' }, { kode: 'B', nama: 'Sorong' }];
+  const r = (pairs, tutup) => plain(gs.katStatus_(pairs, dts, tutup));
+  assert.deepEqual(r([['2026-09', 'A'], ['2026-10', 'A'], ['2026-10', 'B']], '2026-11'),
+    { level: 'amber', text: 'Dashboard Performa: Timika sampai Okt 2026, Sorong sampai Okt 2026. Bulan tutup Nov 2026 belum masuk, upload ulang Trend penjualan.' });
+  assert.deepEqual(r([['2026-11', 'A'], ['2026-11', 'B'], ['2026-10', 'A']], '2026-11'), { level: 'green', text: 'Dashboard Performa: Timika sampai Nov 2026, Sorong sampai Nov 2026.' });
+  assert.equal(r([['2026-11', 'A']], '2026-11').level, 'amber', 'DT tanpa baris dianggap belum masuk');
+  assert.match(r([['2026-11', 'A']], '2026-11').text, /Sorong belum ada/);
+  assert.deepEqual(r([], '2026-11'), { level: 'red', text: 'Dashboard Performa: belum ada data. Upload Product Hierarchy lalu Trend penjualan.' });
+  assert.equal(r([[vm.runInContext('new Date(2026, 10, 1)', gs), 'A'], ['2026-11', 'B']], '2026-11').level, 'green', 'sel tanggal dari Sheet dibaca');
+});

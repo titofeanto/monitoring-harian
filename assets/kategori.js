@@ -242,7 +242,7 @@
     FK.forEach(k => { const ok = new Set(slItems[k]().map(x => x.v)); [...S.f[k]].forEach(v => { if (!ok.has(v)) S.f[k].delete(v); }); });
     S.open = new Set(uniq(d.brands.map(b => 'd:' + b.division)));
     $('ktTabs').hidden = false; $('ktFilters').hidden = false;
-    window.MHFresh.set({ info: window.MHFresh.status(d.dataUntil, { label: 'Data Dashboard Performa', stale: d.bulanan ? 45 : 8 }) });   // data bulanan wajar tertinggal sampai akhir bulan berikutnya
+    window.MHFresh.set({ info: window.MHFresh.status(d.dataUntil, { label: 'Data Dashboard Performa', stale: d.bulanan ? 38 : 8 }) });   // data bulanan wajar tertinggal sampai sekitar seminggu setelah akhir bulan (bulan tutup terakhir harus sudah masuk)
     $('csSub').textContent = d.dts.length === 1 ? d.dts[0].nama : '';
     window.MHBoot.done();
     $('loginScreen').hidden = true; $('appScreen').hidden = false;

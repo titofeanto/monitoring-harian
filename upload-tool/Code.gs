@@ -2532,6 +2532,27 @@ function saveJualSku(rows) {
   } finally { lock.releaseLock(); }
 }
 
+/**
+ * Pure. Bulan terakhir di GS_KAT_BULAN per DT (Dashboard Performa). pairs = [[periode ('YYYY-MM' atau tanggal), dist_kode]], dts = [{kode, nama}],
+ * tutup = bulan tutup terakhir ('YYYY-MM'). Kuning bila ada DT yang belum memuat bulan tutup itu, merah bila tab kosong.
+ */
+function katStatus_(pairs, dts, tutup) {
+  const ym = v => v instanceof Date ? v.getFullYear() + '-' + pad2_(v.getMonth() + 1) : String(v).trim().slice(0, 7), maks = {};
+  (pairs || []).forEach(p => { const m = ym(p[0]), d = String(p[1]).trim(); if (/^\d{4}-\d{2}$/.test(m) && (!maks[d] || m > maks[d])) maks[d] = m; });
+  if (!Object.keys(maks).length) return { level: 'red', text: 'Dashboard Performa: belum ada data. Upload Product Hierarchy lalu Trend penjualan.' };
+  const baris = dts.map(d => maks[d.kode] ? d.nama + ' sampai ' + fmtPeriodeID_(maks[d.kode]) : d.nama + ' belum ada'), kurang = dts.some(d => !maks[d.kode] || maks[d.kode] < tutup);
+  return kurang ? { level: 'amber', text: 'Dashboard Performa: ' + baris.join(', ') + '. Bulan tutup ' + fmtPeriodeID_(tutup) + ' belum masuk, upload ulang Trend penjualan.' }
+    : { level: 'green', text: 'Dashboard Performa: ' + baris.join(', ') + '.' };
+}
+/** Periode dan DT dari GS_KAT_BULAN (hanya dua kolom pertama yang dibutuhkan, tanpa memuat seluruh tab). */
+function readKatPairs_(ss) {
+  const sh = ss.getSheetByName(KAT_BULAN_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim()), cP = h.indexOf('periode') + 1, cD = h.indexOf('dist_kode') + 1;
+  if (!cP || !cD) return [];
+  const n = sh.getLastRow() - 1, P = sh.getRange(2, cP, n, 1).getValues(), D = sh.getRange(2, cD, n, 1).getValues();
+  return P.map((r, i) => [r[0], D[i][0]]);
+}
 /** Status dua kotak di halaman upload. */
 function getStokStatus() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2560,6 +2581,10 @@ function getStokStatus() {
   const tutup = utcToIso_(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 2, 1)).slice(0, 7);
   const jual = !jl.length ? { level: 'red', text: 'Belum pernah diupload' } : jualAkhir < tutup
     ? { level: 'amber', text: 'Data sampai ' + fmtPeriodeID_(jualAkhir) + ', closing ' + fmtPeriodeID_(tutup) + ' belum masuk' } : { level: 'green', text: 'Data sampai ' + fmtPeriodeID_(jualAkhir) };
+  if (jl.length) {   // kartu Trend penjualan juga memberi tahu bulan terakhir di Dashboard Performa, supaya beda dengan data trend langsung terlihat
+    let kat; try { kat = katStatus_(readKatPairs_(ss), readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).map(x => ({ kode: String(x.dt_kode), nama: x.nama_dt })), tutup); } catch (e) { kat = null; }
+    if (kat) { jual.text += '\n' + kat.text; if (kat.level === 'amber' || kat.level === 'red') jual.level = jual.level === 'red' ? 'red' : 'amber'; }
+  }
   const hl = readTextTab_(ss, HADIR_TAB, HADIR_HEADER), hd = {};
   hl.forEach(r => { const k = String(r[0]); if (!hd[k] || String(r[2]) > hd[k]) hd[k] = String(r[2]); });
   const hadirDt = readRegistry_().filter(x => x.peran === 'dt' && x.sheet_id).map(x => ({ kode: x.dt_kode, nama: x.nama_dt, tgl: hd[x.dt_kode] || '' }));

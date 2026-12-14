@@ -351,9 +351,10 @@ function buildModel(payload, now) {
   Object.entries(pjp).forEach(([suffix, owners]) => {
     const lists = new Set(); owners.forEach(p => { if (fokusBy[p.ch]) lists.add(p.ch); if (fokusBy[p.sub]) lists.add(p.sub); });
     lists.forEach(ch => fokusBy[ch].forEach(bp => {
-      // Sama dengan v13: hanya basepack yang pernah terbeli di toko itu yang dihitung.
-      const qty = qtyBy[suffix] && qtyBy[suffix][bp]; if (qty === undefined) return;
+      // Penyebut = seluruh daftar SKU Fokus toko, sama dengan Kunjungan Toko. SKU yang belum pernah terbeli ikut sebagai belum tercapai, tanpa baris peluang (sama dengan v13).
+      const qty = qtyBy[suffix] && qtyBy[suffix][bp];
       const kode = ownerFor(suffix, base2bu[bp]); if (!kode || !iq[kode]) return;
+      if (qty === undefined) { iq[kode].fokus.tot++; return; }
       // Insentif SKU Fokus per SOQ (brief Jasper: per Assortment SoQ). Tanpa SOQ di NORMS_SKU untuk toko dan SKU itu, dipakai aturan lama: qty > 0.
       const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0, ach = soq > 0 ? qty >= soq : qty > 0;
       iq[kode].fokus.tot++; if (ach) iq[kode].fokus.ach++;

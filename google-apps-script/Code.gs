@@ -1744,8 +1744,9 @@ function computeDsrR2g_(in_) {
   Object.keys(pjp).forEach(suffix => {
     const lists = []; pjp[suffix].forEach(p => [p.ch, p.sub].forEach(c => { if (c && fokusBy[c] && lists.indexOf(c) < 0) lists.push(c); }));
     lists.forEach(ch => fokusBy[ch].forEach(bp => {
-      const qty = qtyBy[suffix] && qtyBy[suffix][bp]; if (qty === undefined) return;
+      const qty = qtyBy[suffix] && qtyBy[suffix][bp];   // penyebut = seluruh daftar SKU Fokus toko, SKU yang belum pernah terbeli ikut sebagai belum tercapai (sama dengan app.js)
       const kode = ownerFor(suffix, base2bu[bp]); if (!kode || !iq[kode]) return;
+      if (qty === undefined) { iq[kode].fokus.tot++; return; }
       const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0;   // Fokus dapat insentif per SOQ; tanpa SOQ di norms, aturan lama qty > 0
       iq[kode].fokus.tot++; if (soq > 0 ? qty >= soq : qty > 0) iq[kode].fokus.ach++;
     }));
