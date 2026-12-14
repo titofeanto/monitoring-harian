@@ -142,6 +142,7 @@ function doGet(e) {
     if (p.view === 'rank') return jsonMe_(me, respondRank_(me, reg, String(p.toko || '').trim()));   // ranking bersama: peran apa pun, lintas DT (hanya bidang aman, lihat rankPublicRow_)
     if (p.view === 'banding') return jsonMe_(me, respondBanding_(me, reg, String(p.dt || '').trim()));   // pembanding HO vs JJ: DT sendiri, atau pusat per DT
     if (p.view === 'poidm') return jsonMe_(me, respondPoIdm_(me, reg, String(p.dt || '').trim(), String(p.hal || '')));   // halaman PO IDM: hanya DT di PO_IDM_DTS
+    if (p.view === 'taktis') return jsonMe_(me, respondTaktis_(me, reg));   // Distribusi SKU dan brief taktis: pusat semua DT, akun DT hanya DT sendiri
     if (p.view === 'kategori') return jsonMe_(me, respondKategori_(me, reg));   // menu Kategori (plan 034): peran pusat semua DT, peran dt hanya DT sendiri
 
     if (me.peran === 'pusat') {
@@ -3330,4 +3331,137 @@ function simpanBarkos_(body) {
     writeObjs_(ss, PO_TABS.barkos, PO_HEADERS.BARKOS, keep.concat(out));
   } finally { lock.releaseLock(); }
   return { ok: true, rows: out.length };
+}
+
+
+// ====================== DISTRIBUSI SKU dan BRIEF TAKTIS ======================
+// Rancangan: docs/superpowers/specs/2026-12-14-distribusi-sku-taktis-design.md.
+// Brief (tab BRIEF_TAKTIS dan BRIEF_TAKTIS_SKU di Sheet pusat) ditulis foto-server (TAKTIS.gs); di sini hanya dibaca dan dihitung.
+
+/**
+ * Pure. Memetakan kode masukan pemilik ke SKUCode lewat MASTER_PRODUK. Urutan cocok: SKUCode, parent_sku, barcode, parent_barcode, LEVEL-9.
+ * Balikan { item: [{ kode, nama, barcode, sku: [SKUCode] }], tidakCocok: [kode] }. Kode ganda dibuang, spasi dipotong.
+ */
+function taktisPeta_(produk, kodeList) {
+  const out = { item: [], tidakCocok: [] }, h = produk && produk.length ? produk[0] : [], seen = Object.create(null);
+  const col = ['SKUCode', 'parent_sku', 'barcode', 'parent_barcode', 'LEVEL-9'].map(n => rankColIdx_(h, [n]));
+  const cNama = rankColIdx_(h, ['nama_basepack']), cDesc = rankColIdx_(h, ['parent_desc']), cBc = rankColIdx_(h, ['barcode']), cPb = rankColIdx_(h, ['parent_barcode']);
+  const t = (r, c) => c < 0 || r[c] === undefined || r[c] === null ? '' : String(r[c]).trim();
+  const idx = col.map(() => Object.create(null));
+  (produk || []).slice(1).forEach(r => col.forEach((c, i) => { const v = t(r, c); if (v) (idx[i][v] = idx[i][v] || []).push(r); }));
+  (kodeList || []).forEach(raw => {
+    const k = String(raw === undefined || raw === null ? '' : raw).trim(); if (!k || seen[k]) return; seen[k] = true;
+    let hit = null; for (let i = 0; i < idx.length && !hit; i++) if (idx[i][k]) hit = idx[i][k];
+    if (!hit) { out.tidakCocok.push(k); return; }
+    const sku = []; hit.forEach(r => { const s = t(r, col[0]); if (s && sku.indexOf(s) < 0) sku.push(s); });
+    out.item.push({ kode: k, nama: t(hit[0], cDesc) || t(hit[0], cNama) || k, barcode: t(hit[0], cBc) || t(hit[0], cPb), sku: sku });
+  });
+  return out;
+}
+
+/**
+ * Pure. Siapa saja yang sudah membeli tiap SKU brief di satu DT. Toko = toko aktif Outlet Master. Pembelian = qty bersih lebih dari 0
+ * (retur mengurangi). Bulan yang ada di DMS_EXTRACT dihitung per tanggal (dipotong ke periode); bulan lain dalam periode dibaca dari
+ * TREND_OUTLET per bulan (sebuah bulan dihitung bila beririsan dengan periode). Balikan:
+ * { bulan: ['YYYY-MM'], sumber: { bulan: 'dms'|'trend'|'kosong' }, tokos: [{ o, nama, g, ch, sm, pjp }], item: [{ kode, nama, barcode, n, m: [bitmask bulan per toko] }], tidakCocok }
+ * g = SPM | MINIS | COSM | LAIN. Bit ke-i = bulan ke-i pada daftar bulan.
+ */
+function taktisHitung_(in_) {
+  const mulai = String(in_.mulai || ''), selesai = String(in_.selesai || '');
+  if (!validDay_(mulai) || !validDay_(selesai) || mulai > selesai) return { error: 'periode_tidak_valid' };
+  const bulan = []; { let y = +mulai.slice(0, 4), m = +mulai.slice(5, 7); const ye = +selesai.slice(0, 4), me = +selesai.slice(5, 7);
+    while ((y < ye || (y === ye && m <= me)) && bulan.length < 24) { bulan.push(y + '-' + (m < 10 ? '0' : '') + m); m++; if (m > 12) { m = 1; y++; } } }
+  const bi = Object.create(null); bulan.forEach((b, i) => { bi[b] = i; });
+  const peta = taktisPeta_(in_.produk, in_.kodeList), dtKode = String(in_.dtKode || '');
+  const norm = c => { c = String(c === undefined || c === null ? '' : c).trim(); return dtKode && c.indexOf(dtKode) === 0 && c.length > dtKode.length ? c.slice(dtKode.length) : c; };
+  const up = v => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
+  const tokos = [], tIdx = Object.create(null), om = in_.outletMaster || [];
+  if (om.length) {
+    const h = om[0], cC = rankColIdx_(h, ['Outlet Code']), cN = rankColIdx_(h, ['Outlet Name']), cS = rankColIdx_(h, ['Salesman']), cP = rankColIdx_(h, ['PJP Day']),
+      cT = rankColIdx_(h, ['Outlet Type Desc']), cU = rankColIdx_(h, ['Outlet sub-Type Description', 'Outlet Sub-Type Description', 'Outlet Sub Type Description']), cA = rankColIdx_(h, ['Active']);
+    const v = (r, c) => c < 0 || r[c] === undefined || r[c] === null ? '' : String(r[c]).trim();
+    if (cC >= 0) om.slice(1).forEach(r => {
+      const o = norm(r[cC]); if (!o || tIdx[o] !== undefined) return;
+      if (cA >= 0 && ['ACTIVE', 'Y', 'YES', '1', 'TRUE'].indexOf(up(r[cA])) < 0) return;
+      const tipe = up(v(r, cT)) + ' ' + up(v(r, cU)), g = /COSMETIC/.test(tipe) ? 'COSM' : asrtChannelOf_(v(r, cT)) || 'LAIN';
+      tIdx[o] = tokos.length; tokos.push({ o: o, nama: v(r, cN), g: g === 'LAIN' || g === 'SPM' || g === 'MINIS' || g === 'COSM' ? g : 'LAIN', ch: v(r, cU) || v(r, cT), sm: v(r, cS), pjp: v(r, cP) });
+    });
+  }
+  const item = peta.item.map(x => ({ kode: x.kode, nama: x.nama, barcode: x.barcode, n: x.sku.length, sku: x.sku, m: tokos.map(() => 0), _set: x.sku.reduce((a, s) => { a[s] = true; return a; }, Object.create(null)) }));
+  const skuItem = Object.create(null); item.forEach((x, i) => Object.keys(x._set).forEach(s => { (skuItem[s] = skuItem[s] || []).push(i); }));
+  // DMS: qty bersih per toko, SKUCode, bulan
+  const dmsBulan = Object.create(null), net = Object.create(null), dms = in_.dms || [];
+  if (dms.length) {
+    const h = dms[0], cO = rankColIdx_(h, ['Outlet', 'Kode Outlet Bersih']), cK = rankColIdx_(h, ['SKUCode', 'SKU Code']), cQ = rankColIdx_(h, ['TotalQuantity(PCS)', 'TotalQuantity (PCS)']), cD = rankColIdx_(h, ['INVDate', 'InvDate', 'Tanggal']);
+    if (cO >= 0 && cK >= 0 && cQ >= 0 && cD >= 0) dms.slice(1).forEach(r => {
+      const d = asrtIso_(r[cD]); if (!d) return; dmsBulan[d.slice(0, 7)] = true;
+      if (d < mulai || d > selesai) return;
+      const k = String(r[cK]).trim(); if (!skuItem[k]) return;
+      const o = norm(r[cO]); if (tIdx[o] === undefined) return;
+      const key = o + '|' + d.slice(0, 7) + '|' + k; net[key] = (net[key] || 0) + asrtNum_(r[cQ]);
+    });
+  }
+  Object.keys(net).forEach(key => {
+    if (net[key] <= 0) return;
+    const p = key.split('|'), b = bi[p[1]]; if (b === undefined) return;
+    const ti = tIdx[p[0]]; skuItem[p[2]].forEach(i => { item[i].m[ti] |= (1 << b); });
+  });
+  // TREND_OUTLET untuk bulan yang tidak ada di DMS
+  const trendBulan = Object.create(null), tr = in_.trend || [];
+  if (tr.length) {
+    const h = tr[0], cO = rankColIdx_(h, ['outlet']), cB = rankColIdx_(h, ['bulan']), cK = rankColIdx_(h, ['sku']);
+    if (cO >= 0 && cB >= 0 && cK >= 0) tr.slice(1).forEach(r => {
+      const b = String(r[cB]).trim().slice(0, 7); if (bi[b] === undefined) return;
+      trendBulan[b] = true; if (dmsBulan[b]) return;
+      const ti = tIdx[norm(r[cO])]; if (ti === undefined) return;
+      String(r[cK] === undefined ? '' : r[cK]).split(',').forEach(s => { (skuItem[s.trim()] || []).forEach(i => { item[i].m[ti] |= (1 << bi[b]); }); });
+    });
+  }
+  const sumber = {}; bulan.forEach(b => { sumber[b] = dmsBulan[b] ? 'dms' : trendBulan[b] ? 'trend' : 'kosong'; });
+  return { bulan: bulan, sumber: sumber, tokos: tokos, item: item.map(x => ({ kode: x.kode, nama: x.nama, barcode: x.barcode, n: x.n, sku: x.sku, m: x.m })), tidakCocok: peta.tidakCocok };
+}
+
+
+const TAKTIS_CACHE = 'taktis_v1_';   // naikkan versi bila bentuk respons berubah
+/** Brief taktis dari Sheet pusat: [{ id, nama, mulai, selesai, target_pct, catatan, kode: [kode masukan] }]. Tab belum ada = daftar kosong. */
+function taktisBrief_(ss) {
+  const hdr = readObjs_(ss, 'BRIEF_TAKTIS'), sku = readObjs_(ss, 'BRIEF_TAKTIS_SKU'), by = Object.create(null);
+  sku.forEach(r => { const id = str_(r.brief_id); if (id) (by[id] = by[id] || []).push(str_(r.kode_input)); });
+  return hdr.filter(r => str_(r.id)).map(r => ({ id: str_(r.id), nama: str_(r.nama), mulai: cellText_(r.mulai, ss, 'yyyy-MM-dd').slice(0, 10), selesai: cellText_(r.selesai, ss, 'yyyy-MM-dd').slice(0, 10),
+    target_pct: numOrNull_(r.target_pct) || 90, catatan: str_(r.catatan), kode: by[str_(r.id)] || [] }));
+}
+const taktisSig_ = b => { let h = 0; const s = [b.id, b.mulai, b.selesai, b.kode.join(',')].join('|'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h >>> 0); };
+/**
+ * Respons ?view=taktis: brief dan hasil per brief per DT (pusat semua DT, akun DT hanya DT sendiri), plus stok DT dan intransit untuk SKU brief.
+ * Gagal satu DT tidak menggagalkan DT lain: ditulis di galat[dt].
+ */
+function respondTaktis_(me, reg) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), briefs = taktisBrief_(ss);
+  const dts = reg.filter(x => x.peran === 'dt' && x.sheet_id && (me.peran !== 'dt' || x.dt_kode === me.dt_kode));
+  const out = { mode: 'taktis', peran: me.peran, me: { dt_kode: me.peran === 'dt' ? me.dt_kode : '' }, briefs: briefs, dts: dts.map(x => ({ kode: x.dt_kode, nama: x.nama_dt })), hasil: {}, stok: {}, galat: {} };
+  briefs.forEach(b => { out.hasil[b.id] = {}; });
+  if (!briefs.length) return out;
+  dts.forEach(x => {
+    try {
+      const payload = getPayload_(x.sheet_id), T = payload.tabs; let produk = null; const pakai = Object.create(null);
+      briefs.forEach(b => {
+        const key = TAKTIS_CACHE + x.sheet_id + '_' + payload.builtAt + '_' + taktisSig_(b);
+        let res = cacheGet_(key);
+        if (!res) {
+          if (produk === null) { const sh = SpreadsheetApp.openById(x.sheet_id).getSheetByName('MASTER_PRODUK'); produk = sh ? sh.getDataRange().getValues() : []; }
+          res = taktisHitung_({ dms: T.DMS_EXTRACT || [], trend: T.TREND_OUTLET || [], produk: produk, outletMaster: T.OUTLET_MASTER || [], dsr: T.DSR || [], kodeList: b.kode, mulai: b.mulai, selesai: b.selesai, dtKode: x.dt_kode });
+          cachePut_(key, res);
+        }
+        out.hasil[b.id][x.dt_kode] = res;
+        (res.item || []).forEach(i => (i.sku || []).forEach(k => { pakai[k] = true; }));
+      });
+      const st = stokKunjungan_(x.dt_kode);
+      if (st) {
+        const it = st.intransit;
+        out.stok[x.dt_kode] = { tanggal: st.tanggal, stok: st.stok.filter(r => pakai[String(r[0])]),
+          intransit: it ? { shipments: it.shipments, rows: it.rows.filter(r => pakai[String(r[1])]) } : null };
+      }
+    } catch (err) { out.galat[x.dt_kode] = String(err); }
+  });
+  return out;
 }

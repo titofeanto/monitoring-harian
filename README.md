@@ -433,3 +433,7 @@ Halaman admin untuk memunculkan pemberitahuan di Monitoring Daily, Cek Stok, dan
 - Status disimpan di Script property `STATUS_JSON` Apps Script dan dibaca publik lewat `?view=status`. Aplikasi mengecek tiap 1 menit dan saat dibuka kembali.
 - Kode admin tidak ada di repo. Hanya hash-nya di Script property `ADMIN_HASH`. Ganti kode lewat bagian "Ganti kode admin". Lima kode salah menahan semua percobaan 15 menit.
 - Skrip pembaca (`assets/status-banner.js`) berdiri sendiri, jadi tetap jalan kalau skrip utama aplikasi gagal. Kalau Apps Script tidak terjangkau, SBA memakai `status.json` di repo sebagai cadangan.
+
+### Distribusi SKU dan brief taktis
+
+Halaman `distribusi.html` (menu Alat > Distribusi SKU, akun pusat dan DT) menampilkan distribusi tiap SKU per toko, stok DT, dan intransit. Brief taktis (nama, periode, target persen, daftar kode SKU) ditambah akun pusat dari halaman itu dan disimpan di tab `BRIEF_TAKTIS` dan `BRIEF_TAKTIS_SKU` Sheet pusat lewat foto-server (`TAKTIS.gs`). Kode dipetakan lewat Master Produk: SKUCode, parent SKU, barcode, parent barcode, lalu LEVEL-9. Desember (bulan extract) dihitung per tanggal; bulan lampau dibaca per bulan dari `TREND_OUTLET`, jadi trend per outlet bulan itu harus sudah diupload. Syarat ECO tiap brief dibaca manual: pakai saringan channel.

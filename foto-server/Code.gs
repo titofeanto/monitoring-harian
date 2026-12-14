@@ -72,6 +72,8 @@ function doPost(e) {
     if (body.action === 'buatTugasSstd') return jsonOut_(buatTugasSstd_(body));
     if (body.action === 'unggahTugas') return jsonOut_(unggahTugas_(body));
     if (body.action === 'kirimLaporan') return jsonOut_(kirimLaporan_(body));
+    if (body.action === 'simpanTaktis') return jsonOut_(simpanTaktis_(body));
+    if (body.action === 'hapusTaktis') return jsonOut_(hapusTaktis_(body));
     if (body.action === 'simpanFakturTT') return jsonOut_(simpanFakturTT_(body));
     if (body.action === 'simpanKlaimTT') return jsonOut_(simpanKlaimTT_(body));
     if (body.action === 'simpanBayarTT') return jsonOut_(simpanBayarTT_(body));

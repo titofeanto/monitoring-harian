@@ -24,6 +24,8 @@ export const PAGES = [
   { id: 'mh-kunj', url: '/index.html?fx=dummy-kunj&click=' + encodeURIComponent('#tab-kunj|[data-kf="semua"]') },
   { id: 'mh-arsip', url: '/index.html?fx=dummy-kunj&click=' + encodeURIComponent('[data-bln="2026-11"]') },
   { id: 'mh-sales', url: '/index.html?fx=dummy-kunj-sales&click=' + encodeURIComponent('#tab-kunj') },
+  { id: 'distribusi', url: '/distribusi.html?fx=dummy-taktis&click=' + encodeURIComponent('.ds-sku[data-k="65690477"] details[data-j="belum"]>summary') },
+  { id: 'distribusi-edit', url: '/distribusi.html?fx=dummy-taktis&click=' + encodeURIComponent('[data-ed="ubah"]') },
   { id: 'stok', url: '/cek-stok.html?fx=dummy-stok' },
   { id: 'stok-bedah', url: '/cek-stok.html?fx=dummy-stok&click=' + encodeURIComponent('#csView [data-v="bedah"]') },
   { id: 'hadir-baris', url: '/kehadiran.html?fx=dummy-hadir&click=' + encodeURIComponent('[data-hd]') },
