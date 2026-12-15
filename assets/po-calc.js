@@ -371,7 +371,7 @@
       const ket = sumber === 'non_uli' ? 'non_uli' : !uli(l) ? 'belum_map' : h ? h.status : 'belum_map';
       const sel = h && h.selisih != null ? h.selisih : null, qty = +l.qty_ctn || 0;
       out.push({ no_po: p.no_po, jenis: p.jenis, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, status: p.status, plu: String(l.plu), nama: l.nama, barcode: l.res.barcodes.join(', '), sku: h && h.sku || '',
-        isi: +l.isi || 0, qty_ctn: qty, hrg_po: +l.hrg_sat || 0, hrg_dt: h ? h.harga : null, selisih: sel, total_selisih: sel == null ? null : sel * qty, ket_harga: ket,
+        isi: +l.isi || 0, qty_ctn: qty, hrg_po: +l.hrg_sat || 0, hrg_dt: h ? h.harga : null, mulai: h && h.mulai ? h.mulai : '', selisih: sel, total_selisih: sel == null ? null : sel * qty, ket_harga: ket,
         dapat_ctn: aktif && uli(l) && l.isi > 0 ? r2(l.dapatPcs / l.isi) : null, kurang_ctn: aktif && uli(l) ? l.kurangCtn : null, urutan: aktif ? p.urutan : null });
     }));
     return out;

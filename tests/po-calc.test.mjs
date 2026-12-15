@@ -435,3 +435,11 @@ test('harga PO kosong atau bukan angka tidak membuat hitungan gagal (baris diang
   const r = C.allocate(d, d.today), rows = plain(C.daftarBaris(r.po));
   assert.deepEqual(rows.map(x => x.ket_harga), ['tidak_ada', 'tidak_ada']);
 });
+
+test('daftarBaris: harga DT memuat tanggal mulai berlaku (baris harga terbaru yang sudah berlaku pada tanggal tarik); kosong bila harga tidak ada', () => {
+  const d = base({ harga: [['S1', 'B1', 10, '2026-01-01', 900], ['S1', 'B1', 10, '2026-11-15', 1000], ['S1', 'B1', 10, '2026-12-20', 1100]],
+    po: [po('A', '2026-12-04', [line('1', { hrg_sat: 1200 })]), po('N', '2026-12-04', [line('9')])] });
+  const rows = plain(C.daftarBaris(C.allocate(d, d.today).po)), a = rows.find(x => x.no_po === 'A'), n = rows.find(x => x.no_po === 'N');
+  assert.deepEqual([a.hrg_dt, a.mulai], [1000, '2026-11-15'], 'tarik 2026-12-01: baris 15 Nov berlaku, baris 20 Des belum');
+  assert.equal(n.mulai, '');
+});

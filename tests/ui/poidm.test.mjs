@@ -371,3 +371,12 @@ test('Daftar PO: Excel sesuai filter terbentuk tanpa galat (toast berhasil)', { 
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });
+
+test('Beda harga: kolom Efektif sejak menampilkan tanggal mulai berlaku harga DT', { skip }, async () => {
+  const srv = await startServer(8849, 'light');
+  try {
+    const h = await dom(8849, '/po-idm.html?fx=dummy-poidm' + click('[data-tab="harga"]'));
+    assert.match(h, /<th class="n">Efektif sejak<\/th>/);
+    assert.doesNotMatch(h, /harga DT sejak/, 'tanggal pindah dari keterangan ke kolom sendiri');
+  } finally { srv.close(); }
+});
