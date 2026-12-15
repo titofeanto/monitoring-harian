@@ -621,6 +621,23 @@ function hasilRowFor(d, c, periode) {
 }
 
 /** Langkah menuju tier berikutnya, diurutkan dari tambahan insentif per 1% target (paling murah dulu). */
+/** Penyetaraan kuartal SS (brief Q4): bila total SS 3 bulan >= 95 persen target dan hygiene lolos tiap bulan, bulan yang SS-nya di bawah batas bawah dibayar
+ *  insentif batas bawah komponen SS total (hanya itu). kt = d.kuartal. Hygiene tidak ada di data ini, jadi insentif berlaku bila syarat itu terpenuhi.
+ *  Balikan: selisih per bulan (aktual - target, null bila belum disimpan), selisihTotal, lolos, perlu (Rp ke 95 persen), perHari, bulanBawah (indeks),
+ *  insentif (dibayar bila lolos), potensi (bila nanti lolos); null bila ada bulan belum disimpan atau komponen SS total tidak ada. */
+const PENYETARAAN_MIN = 0.95;
+function kuartalRingkas(kt, rules, hkLeft, kodeDsr) {
+  const bulan = (kt && kt.bulan) || [];
+  const selisih = bulan.map(b => b.aktual == null ? null : b.aktual - (b.target || 0));
+  const lengkap = !!(kt && kt.lengkap), T = kt ? kt.totalTarget : 0, A = lengkap ? kt.totalAktual : null;
+  const lolos = lengkap && T > 0 ? A >= PENYETARAAN_MIN * T - 1e-6 : null;
+  const perlu = lengkap && T > 0 ? Math.max(0, Math.round(PENYETARAAN_MIN * T - A)) : null;
+  const comp = ((rules && rules.comps) || []).find(c => c.tipe === 'ss_total' && (!c.dsr || !c.dsr.length || c.dsr.indexOf(kodeDsr) >= 0));
+  const batas = comp && comp.tiers && comp.tiers.bawah > 0 ? comp.tiers.bawah : 0, nilai = comp && comp.jasper && comp.jasper.bawah > 0 ? comp.jasper.bawah : 0;
+  const bulanBawah = batas ? bulan.map((b, i) => b.aktual != null && b.target > 0 && b.aktual / b.target < batas ? i : -1).filter(i => i >= 0) : [];
+  const potensi = lengkap && batas && nilai ? bulanBawah.length * nilai : null;
+  return { selisih, selisihTotal: lengkap ? A - T : null, lolos, perlu, perHari: perlu != null && hkLeft > 0 ? perlu / hkLeft : null, bulanBawah, insentif: potensi == null ? null : lolos ? potensi : 0, potensi };
+}
 function stepsOf(d, rules, hkLeft) {
   const base = calc(d, rules, zeroSim());
   const ecoCap = Math.max(0, d.eco.pjp - d.eco.tx);

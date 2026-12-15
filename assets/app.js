@@ -626,6 +626,23 @@ function hasilRowFor(d, c, periode) {
 }
 
 /** Langkah menuju tier berikutnya, diurutkan dari tambahan insentif per 1% target (paling murah dulu). */
+/** Penyetaraan kuartal SS (brief Q4): bila total SS 3 bulan >= 95 persen target dan hygiene lolos tiap bulan, bulan yang SS-nya di bawah batas bawah dibayar
+ *  insentif batas bawah komponen SS total (hanya itu). kt = d.kuartal. Hygiene tidak ada di data ini, jadi insentif berlaku bila syarat itu terpenuhi.
+ *  Balikan: selisih per bulan (aktual - target, null bila belum disimpan), selisihTotal, lolos, perlu (Rp ke 95 persen), perHari, bulanBawah (indeks),
+ *  insentif (dibayar bila lolos), potensi (bila nanti lolos); null bila ada bulan belum disimpan atau komponen SS total tidak ada. */
+const PENYETARAAN_MIN = 0.95;
+function kuartalRingkas(kt, rules, hkLeft, kodeDsr) {
+  const bulan = (kt && kt.bulan) || [];
+  const selisih = bulan.map(b => b.aktual == null ? null : b.aktual - (b.target || 0));
+  const lengkap = !!(kt && kt.lengkap), T = kt ? kt.totalTarget : 0, A = lengkap ? kt.totalAktual : null;
+  const lolos = lengkap && T > 0 ? A >= PENYETARAAN_MIN * T - 1e-6 : null;
+  const perlu = lengkap && T > 0 ? Math.max(0, Math.round(PENYETARAAN_MIN * T - A)) : null;
+  const comp = ((rules && rules.comps) || []).find(c => c.tipe === 'ss_total' && (!c.dsr || !c.dsr.length || c.dsr.indexOf(kodeDsr) >= 0));
+  const batas = comp && comp.tiers && comp.tiers.bawah > 0 ? comp.tiers.bawah : 0, nilai = comp && comp.jasper && comp.jasper.bawah > 0 ? comp.jasper.bawah : 0;
+  const bulanBawah = batas ? bulan.map((b, i) => b.aktual != null && b.target > 0 && b.aktual / b.target < batas ? i : -1).filter(i => i >= 0) : [];
+  const potensi = lengkap && batas && nilai ? bulanBawah.length * nilai : null;
+  return { selisih, selisihTotal: lengkap ? A - T : null, lolos, perlu, perHari: perlu != null && hkLeft > 0 ? perlu / hkLeft : null, bulanBawah, insentif: potensi == null ? null : lolos ? potensi : 0, potensi };
+}
 function stepsOf(d, rules, hkLeft) {
   const base = calc(d, rules, zeroSim());
   const ecoCap = Math.max(0, d.eco.pjp - d.eco.tx);
@@ -654,7 +671,7 @@ function stepsOf(d, rules, hkLeft) {
 }
 
 if (typeof window !== 'undefined') {
-  window.MonitoringHarian = { tierOf, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode, rp, rpFull, pct, esc, idn, idn1, BU, BU_LONG, CAT_TO_CODE, CODE_TO_CAT, TL };
+  window.MonitoringHarian = { tierOf, kuartalRingkas, PENYETARAAN_MIN, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode, rp, rpFull, pct, esc, idn, idn1, BU, BU_LONG, CAT_TO_CODE, CODE_TO_CAT, TL };
 }
 if (typeof module !== 'undefined') {
   module.exports = { tierOf, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode };
@@ -1316,19 +1333,29 @@ if (typeof module !== 'undefined') {
      hitung insentif bulanan. Bulan yang aktualnya belum pernah "Simpan hasil ke Sheet" tampil
      terang-terangan sebagai "belum disimpan", supaya tidak salah dibaca sebagai Rp 0. */
   function kuartalTable(d) {
-    const kt = d.kuartal;
-    const rows = kt.bulan.map(b => {
+    const kt = d.kuartal, R = kuartalRingkas(kt, MODEL.rules, MODEL.hkLeft, d.kode);
+    const selCell = v => v == null ? '<span class="muted">–</span>' : v === 0 ? 'Rp 0' : `<span style="color:var(${v > 0 ? '--success' : '--bad'})">${v > 0 ? '+' : '-'}${rp(Math.abs(v))}</span>`;
+    const rows = kt.bulan.map((b, i) => {
       const belum = b.aktual == null;
       const aktCell = belum ? '<span class="muted">belum disimpan</span>' : rp(b.aktual);
       const achCell = belum ? '<span class="muted">–</span>' : barCell(b.target ? b.aktual / b.target : NaN);
-      return `<tr><td>${M.esc(b.bulan)}</td><td class="n">${rp(b.target)}</td><td class="n">${aktCell}</td><td class="n">${achCell}</td></tr>`;
+      return `<tr><td>${M.esc(b.bulan)}</td><td class="n">${rp(b.target)}</td><td class="n">${aktCell}</td><td class="n">${selCell(R.selisih[i])}</td><td class="n">${achCell}</td></tr>`;
     }).join('');
     const totAktCell = kt.lengkap ? rp(kt.totalAktual) : '<span class="muted">menunggu bulan yang belum disimpan</span>';
     const totAchCell = kt.lengkap ? barCell(kt.totalTarget ? kt.totalAktual / kt.totalTarget : NaN) : '<span class="muted">–</span>';
+    const nmBawah = R.bulanBawah.map(i => kt.bulan[i].bulan.split(' ')[0]).join(', ');
+    const kejar = R.perlu == null ? ['Perlu dikejar', '–', 'menunggu bulan yang belum disimpan']
+      : R.lolos ? ['Perlu dikejar', 'Rp 0', `sudah di atas ${pct(PENYETARAAN_MIN)}, lebih ${rp(kt.totalAktual - PENYETARAAN_MIN * kt.totalTarget)} dari batas`]
+        : ['Perlu dikejar', rp(R.perlu), `agar total mencapai ${pct(PENYETARAAN_MIN)}${R.perHari != null ? ' · ' + rp(R.perHari) + ' per hari sisa' : ''}`];
+    const ins = R.insentif == null ? ['Insentif penyetaraan', '–', 'komponen SS total atau batas bawah belum ada di tab KPI, atau ada bulan yang belum disimpan']
+      : R.lolos ? ['Insentif penyetaraan', rp(R.insentif), R.bulanBawah.length ? `batas bawah SS untuk bulan di bawah batas bawah: ${nmBawah}` : 'semua bulan sudah di atas batas bawah, tidak ada yang disetarakan']
+        : ['Insentif penyetaraan', 'Rp 0', R.potensi ? `${rp(R.potensi)} bila total kuartal mencapai ${pct(PENYETARAAN_MIN)} (bulan ${nmBawah})` : 'belum lolos syarat'];
+    const kpi = a => `<div class="kpi"><div class="l">${a[0]}</div><div class="v">${a[1]}</div><div class="s">${M.esc(a[2])}</div></div>`;
     return `<h2 style="margin-top:14px">Rekap SS 3 Bulan (Penyetaraan Kuartal)</h2>
-      <p class="muted" style="font-size:13px">Rekap untuk dicek, tidak mengubah tier insentif bulanan. Bulan berjalan dihitung live dari DMS_EXTRACT; bulan sebelumnya diambil dari tab HASIL_PERHITUNGAN (klik "Simpan hasil ke Sheet" di akhir tiap bulan supaya tersimpan).</p>
-      <div class="scroll"><table><thead><tr><th>Bulan</th><th class="n">Target</th><th class="n">Aktual</th><th class="n">Capaian</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td>Total kuartal</td><td class="n">${rp(kt.totalTarget)}</td><td class="n">${totAktCell}</td><td class="n">${totAchCell}</td></tr></tbody></table></div>`;
+      <p class="muted" style="font-size:13px">Penyetaraan hanya membayar batas bawah SS, untuk bulan yang tidak mencapai batas bawah. Syarat: total SS 3 bulan minimal ${pct(PENYETARAAN_MIN)} dan hygiene lolos setiap bulan (hygiene dicek terpisah). Rekap untuk dicek, tidak mengubah tier insentif bulanan. Bulan berjalan dihitung live dari DMS_EXTRACT; bulan sebelumnya diambil dari tab HASIL_PERHITUNGAN (klik "Simpan hasil ke Sheet" di akhir tiap bulan supaya tersimpan).</p>
+      <div class="scroll"><table><thead><tr><th>Bulan</th><th class="n">Target</th><th class="n">Aktual</th><th class="n">Selisih</th><th class="n">Capaian</th></tr></thead><tbody>${rows}
+      <tr class="tot"><td>Total kuartal</td><td class="n">${rp(kt.totalTarget)}</td><td class="n">${totAktCell}</td><td class="n">${selCell(R.selisihTotal)}</td><td class="n">${totAchCell}</td></tr></tbody></table></div>
+      <div class="kpis">${kpi(kejar)}${kpi(ins)}</div>`;
   }
   function barCell(ach) {
     const v = isFinite(ach) ? Math.max(0, Math.min(1, ach)) : 0;

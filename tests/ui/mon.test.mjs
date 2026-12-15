@@ -59,3 +59,14 @@ test('Isu data: tombol kecil di baris keterangan header, bukan di tengah halaman
     assert.ok(!hid(h, 'dataModal'), 'popup terbuka saat tombol diketuk'); assert.match(h, /Perlu dicek:|Catatan:/);
   } finally { srv.close(); }
 });
+
+test('Rekap penyetaraan kuartal: kolom Selisih, Perlu dikejar ke 95 persen, Insentif penyetaraan, syarat batas bawah', { skip }, async () => {
+  const srv = await startServer(8866, 'light');
+  try {
+    const h = await dom(8866, '/index.html?fx=dummy-mh');
+    assert.match(h, /Rekap SS 3 Bulan \(Penyetaraan Kuartal\)/);
+    assert.match(h, /data-srt="3">Selisih</);
+    assert.match(h, /<div class="l">Perlu dikejar<\/div>/); assert.match(h, /<div class="l">Insentif penyetaraan<\/div>/);
+    assert.match(h, /hanya membayar batas bawah SS/); assert.match(h, /minimal 95 %/);
+  } finally { srv.close(); }
+});
