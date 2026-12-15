@@ -158,13 +158,14 @@ function buildModel(payload, now) {
   });
 
   /* MASTER_PRODUK */
-  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc'), pBc = tP.col('barcode'), pPb = tP.col('parent_barcode'), pPs = tP.col('parent_sku');
+  const tP = table(T.MASTER_PRODUK), pS = tP.col('SKUCode'), pB = tP.col('LEVEL-9'), pU = tP.col('BU'), pN = tP.col('nama_basepack'), pPD = tP.col('parent_desc'), pBc = tP.col('barcode'), pPb = tP.col('parent_barcode'), pPs = tP.col('parent_sku'), pCat = tP.col('category');
   const bpParCount = {}, bpSkuList = {};   // bp -> {parent_sku: jumlah baris} dan bp -> [SKUCode]: untuk bpKunciPeta (kategori 6P Kunjungan Toko)
-  const sku2base = {}, base2bu = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {}, bc2sku = {}, pbc2bp = {};
+  const sku2base = {}, base2bu = {}, base2cat = {}, base2name = {}, base2skus = {}, sku2par = {}, base2parCount = {}, base2pname = {}, bc2sku = {}, pbc2bp = {};
   tP.rows.forEach(r => {
     const sku = str(at(r, pS)), bp = str(at(r, pB)); if (!bp) return;
     if (sku) { sku2base[sku] = bp; (base2skus[bp] = base2skus[bp] || []).push(sku); }
     const bu = toBu(at(r, pU)); if (bu) base2bu[bp] = bu;
+    const cat = pCat >= 0 ? str(at(r, pCat)) : ''; if (cat) base2cat[bp] = cat;   // category Product Hierarchy (Oral Care, Skin Cleansing, ...); ada setelah Product Hierarchy diupload ulang
     const nm = str(at(r, pN)); if (nm) base2name[bp] = nm;
     if (sku) { const l = bpSkuList[bp] = bpSkuList[bp] || []; if (l.indexOf(sku) < 0) l.push(sku); }
     const ps = str(at(r, pPs)); if (ps) { const m = bpParCount[bp] = bpParCount[bp] || {}; m[ps] = (m[ps] || 0) + 1; }
@@ -504,7 +505,7 @@ function buildModel(payload, now) {
     const toko = [];
     Object.values(pjpMaster).forEach(list => list.forEach(x => { if (normName(x.sm) === normName(d.nama)) toko.push(x); }));
     return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
-      skuOk: sku => okBp(sku2base[sku]), bpOk: okBp, buOf: bp => base2bu[bp] || '',
+      skuOk: sku => okBp(sku2base[sku]), bpOk: okBp, buOf: bp => base2bu[bp] || '', catOf: bp => base2cat[bp] || '',
       fokusRate: num(cfg.rate_sku_fokus), soq: (kode, bp) => (soqBy[kode] && soqBy[kode][bp]) || 0, jasper: npdAktif ? t => { const m = {}; [t.sub, t.ch].forEach(tp => (npdBySub[str(tp).toUpperCase()] || []).forEach(it => { if (!m[it.bp]) m[it.bp] = it; })); return m; } : null });
   }
 

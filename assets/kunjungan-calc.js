@@ -137,7 +137,7 @@
       const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {}, jasper = o.jasper ? o.jasper(t) || {} : {};
       JENIS.forEach(([j]) => {
         const l = daftar[j].filter(x => bpOk(x.bp)).map(x => {
-          const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '' }) : Object.assign({}, x), jp = jasper[x.bp], qty = Math.max(0, p.bp[x.bp] || 0);
+          const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '', cat: o.catOf ? o.catOf(x.bp) || '' : '' }) : Object.assign({}, x), jp = jasper[x.bp], qty = Math.max(0, p.bp[x.bp] || 0);
           y.qty = qty;
           if (jp) { y.jp = { rp: jp.rp, moq: jp.moq, jenis: jp.jenis }; y.jp.best = Math.max(0, ...Object.values(p.hari[x.bp] || {})); y.jp.got = y.jp.best >= jp.moq; }
           if (j === 'FOKUS') {

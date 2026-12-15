@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const win = {};
-['util.js', 'app.js'].forEach(f => new Function('window', 'module', fs.readFileSync(new URL('../assets/' + f, import.meta.url), 'utf8'))(win, { exports: {} }));
+['util.js', 'kunjungan-calc.js', 'app.js'].forEach(f => new Function('window', 'module', fs.readFileSync(new URL('../assets/' + f, import.meta.url), 'utf8'))(win, { exports: {} }));
 const M = win.MonitoringHarian;
 const H = ['Salesman', 'Sub_division', 'GSV', 'Outlet', 'Outlet Name', 'SubChannel', 'SKUCode', 'TotalQuantity(PCS)', 'INVDate'];
 const payload = dms => ({ config: { dt_kode: 'D01', dt_nama: 'Dummy', periode: '2026-11' }, tabs: {
@@ -23,4 +23,13 @@ test('penyebut SKU Fokus: semua SKU di daftar channel toko ikut, yang belum pern
   assert.deepEqual([dua.sku.iq.fokus.tot, dua.sku.iq.fokus.ach], [3, 2]);
   const nol = M.buildModel(payload([R('7003', 0)])).dsrList[0];
   assert.deepEqual([nol.sku.iq.fokus.tot, nol.sku.iq.fokus.ach], [3, 0]);
+});
+
+test('kunj: tiap SKU KPI membawa kategori (category) dan divisi dari MASTER_PRODUK bila kolomnya ada', () => {
+  const p = payload([R('7001', 5)]);
+  p.tabs.MASTER_PRODUK = [['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'category', 'division'], ['7001', 'BP-A', 'HOME CARE', 'Sabun A', 'Fabric Cleaning', 'HOME CARE'], ['7002', 'BP-B', 'HOME CARE', 'Sabun B', 'Dishwash', 'HOME CARE'], ['7003', 'BP-C', 'HOME CARE', 'Sabun C', '', '']];
+  const k = M.buildModel(p).dsrList[0].kunj[0].kpi.FOKUS, semua = k.ada.concat(k.kurang), cat = Object.fromEntries(semua.map(i => [i.bp, i.cat]));
+  assert.deepEqual(cat, { 'BP-A': 'Fabric Cleaning', 'BP-B': 'Dishwash', 'BP-C': '' });
+  const lama = M.buildModel(payload([R('7001', 5)])).dsrList[0].kunj[0].kpi.FOKUS;   // MASTER_PRODUK tanpa kolom category (sebelum Product Hierarchy diupload ulang)
+  assert.ok(lama.ada.concat(lama.kurang).every(i => i.cat === ''), 'tanpa kolom: kosong, tidak error');
 });

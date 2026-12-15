@@ -38,8 +38,8 @@ test('skuKpiKenali_: LEVEL-9, barcode, dan nilai tak dikenal; menyuruh upload ul
 
 test('produkHierBaris_: barcode produk (Product (PC)) dan barcode parent ikut ke MASTER_PRODUK', () => {
   const h = plain(up.produkHierBaris_([['100', 'B', 'C', 'D', 'L1', 'BP', 'FOODS', '65740061', 'PARENT X', '8999999000011', '8999999502416']]));
-  assert.deepEqual(h.master, [['100', 'L1', 'FOODS', 'BP', '65740061', 'PARENT X', '8999999000011', '8999999502416']]);
-  assert.deepEqual(plain(vm.runInContext('MASTER_PRODUK_HEADER', up)), ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc', 'barcode', 'parent_barcode']);
+  assert.deepEqual(h.master, [['100', 'L1', 'FOODS', 'BP', '65740061', 'PARENT X', '8999999000011', '8999999502416', 'C', 'D']], 'category dan division ikut di dua kolom terakhir');
+  assert.deepEqual(plain(vm.runInContext('MASTER_PRODUK_HEADER', up)), ['SKUCode', 'LEVEL-9', 'BU', 'nama_basepack', 'parent_sku', 'parent_desc', 'barcode', 'parent_barcode', 'category', 'division']);
 });
 
 test('trimProduk_ (API utama): baris master yang barcode atau parent barcode-nya dipakai daftar SKU ikut disimpan', () => {

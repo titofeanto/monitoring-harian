@@ -147,9 +147,9 @@ test('Product Hierarchy: satu file jadi GS_KAT_PRODUK dan MASTER_PRODUK (BU = SU
   const h = gs.produkHierBaris_([['100', 'ROYCO', 'COOKING AIDS', 'FOODS & ICE CREAM', 'L1', 'ROYCO BOUILLON 6X9G', 'FOODS'], ['100', 'X', 'X', 'X', 'LX', 'X', 'X'], ['200', 'SUNLIGHT', 'HOME & HYGIENE', 'HOME CARE', '', 'TANPA L9', 'HOME CARE'], ['', 'A', 'B', 'C', 'L', 'p', 's'],
     [300, 'POND', 'SKIN CARE', 'BEAUTY & WELLBEING', 'L3', "POND'S", 'BEAUTY & WELLBEING']]);
   assert.deepEqual(plain(h.kat), [['100', 'COOKING AIDS', 'ROYCO', 'FOODS & ICE CREAM'], ['200', 'HOME & HYGIENE', 'SUNLIGHT', 'HOME CARE'], ['300', 'SKIN CARE', 'POND', 'BEAUTY & WELLBEING']]);
-  assert.deepEqual(plain(h.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '', '', '', ''], ['300', 'L3', 'BEAUTY & WELLBEING', "POND'S", '', '', '', '']], 'urutan kolom MASTER_PRODUK: SKUCode, LEVEL-9, BU, nama_basepack, parent_sku, parent_desc, barcode, parent_barcode (kosong bila file tanpa kolom itu)');
+  assert.deepEqual(plain(h.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '', '', '', '', 'COOKING AIDS', 'FOODS & ICE CREAM'], ['300', 'L3', 'BEAUTY & WELLBEING', "POND'S", '', '', '', '', 'SKIN CARE', 'BEAUTY & WELLBEING']], 'urutan kolom MASTER_PRODUK: SKUCode, LEVEL-9, BU, nama_basepack, parent_sku, parent_desc, barcode, parent_barcode, category, division (kosong bila file tanpa kolom itu)');
   const p = gs.produkHierBaris_([['100', 'ROYCO', 'COOKING AIDS', 'FOODS & ICE CREAM', 'L1', 'ROYCO BOUILLON 6X9G', 'FOODS', 65740061, 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)']]);
-  assert.deepEqual(plain(p.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '65740061', 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)', '', '']], 'parent SKU dan deskripsinya ikut ke master');
+  assert.deepEqual(plain(p.master), [['100', 'L1', 'FOODS', 'ROYCO BOUILLON 6X9G', '65740061', 'ROYCO FDS CHICKEN MP NEW 40X(6X7.5G)', '', '', 'COOKING AIDS', 'FOODS & ICE CREAM']], 'parent SKU dan deskripsinya ikut ke master');
   const SPECS = vm.runInContext('SPECS', gs);
   assert.ok(!SPECS.some(x => x.key === 'MASTER_PRODUK'), 'kotak Master Produk terpisah sudah dihapus');
 });

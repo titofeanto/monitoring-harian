@@ -1,0 +1,87 @@
+/* Tab Matriks SKU KPI (index.html#matriks): satu flag per tabel, baris = toko, kolom = SKU. Hitungan di assets/matriks-calc.js (d.kunj tiap DSR).
+   Kolom nama toko dan baris judul SKU tetap saat digeser. Semua teks dari Sheet lewat esc(). */
+(function () {
+  const X = window.MHMatriks, HARI = { Monday: 'Senin', Tuesday: 'Selasa', Wednesday: 'Rabu', Thursday: 'Kamis', Friday: 'Jumat', Saturday: 'Sabtu', Sunday: 'Minggu' };
+  const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tgl = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? (+m[3]) + ' ' + BLN[+m[2]] + ' ' + m[1] : ''; };
+  const nf = new Intl.NumberFormat('id-ID');
+  const BU_LABEL = { FO: 'Foods', HC: 'Home Care', PC: 'Personal Care', BW: 'Beauty & Wellbeing', IC: 'Ice Cream' };
+  const buLabel = v => BU_LABEL[String(v).toUpperCase()] || String(v || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const MX = { j: '', isi: 'cek', sm: '', ch: '', q: '', kurang: false, urut: 'kurang', bp: '', limit: 60, key: '', bu: new Set(), cat: new Set(), sku: new Set(), sl: {}, slq: {} };
+  let CTX = null;
+
+  const isiCell = (c, isi) => {
+    if (!c) return '<span class="mx-x" title="Bukan daftar toko ini">·</span>';
+    if (isi === 'qty') return c.qty ? nf.format(c.qty) : '<span class="mx-z">0</span>';
+    if (isi === 'pct') return c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '';
+    return c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '';
+  };
+  const CLS = { tercapai: 't', masuk: 'm', belum: 'b' };
+
+  function tabel() {
+    const { M, model } = CTX, esc = M.esc, box = CTX.el.querySelector('#mxTbl');
+    const m = X.susun(model.dsrList, MX.j, { sm: MX.sm, ch: MX.ch, q: MX.q, kurang: MX.kurang, bu: [...MX.bu], cat: [...MX.cat], sku: [...MX.sku] }, { urut: MX.urut, bp: MX.bp });
+    CTX.el.querySelector('#mxMeta').textContent = nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU';
+    if (!m.tokos.length) { box.innerHTML = '<p class="empty">' + (MX.kurang ? 'Semua toko pada saringan ini sudah tercapai.' : 'Tidak ada toko pada saringan ini.') + '</p>'; return; }
+    const show = m.tokos.slice(0, MX.limit);
+    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map(s => '<th class="mx-k" scope="col"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
+    const body = show.map(t => '<tr><th class="mx-n" scope="row"><b>' + esc(t.nama) + '</b><small>' + esc([t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · ')) + '</small></th>' +
+      m.skus.map(s => { const c = t.sel[s.bp]; return '<td class="mx-c ' + (c ? CLS[c.st] : 'x') + '">' + isiCell(c, MX.isi) + '</td>'; }).join('') + '<td class="mx-t' + (t.missing ? '' : ' ok') + '">' + t.tercapai + '/' + t.n + '</td></tr>').join('');
+    box.innerHTML = '<div class="mx-sc"><table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+      (m.tokos.length > MX.limit ? '<button type="button" class="btn plain more" data-mxmore="1">Tampilkan lebih banyak (' + nf.format(m.tokos.length - MX.limit) + ' lagi)</button>' : '');
+  }
+
+  function render(el, ctx) {
+    const { M, model } = ctx, esc = M.esc;
+    CTX = Object.assign({}, ctx, { el });
+    const flags = X.flagTersedia(model.dsrList);
+    if (!model.kunjTanggal || !flags.length) {
+      el.innerHTML = '<section class="card"><div class="empty">' + (!model.kunjTanggal ? 'Belum ada data extract bulan ini. Upload Extract DMS lalu muat ulang.' : 'Daftar SKU KPI untuk toko di DT ini belum ada. Upload SKU KPI di halaman Upload data.') + '</div></section>'; return;
+    }
+    const key = model.dt.kode + '|' + model.dsrList.length;
+    if (MX.key !== key) { Object.assign(MX, { j: '', sm: '', ch: '', q: '', kurang: false, urut: 'kurang', bp: '', limit: 60, key }); MX.bu.clear(); MX.cat.clear(); MX.sku.clear(); }
+    if (!flags.some(f => f.j === MX.j)) MX.j = flags[0].j;
+    const pil = X.pilihan(model.dsrList, MX.j);
+    if (MX.sm && pil.sm.indexOf(MX.sm) < 0) MX.sm = ''; if (MX.ch && pil.ch.indexOf(MX.ch) < 0) MX.ch = '';
+    const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>';
+    el.innerHTML = '<section class="card mx-top"><div class="chips" id="mxFlag" role="group" aria-label="Flag SKU KPI (satu flag per tabel)">' + flags.map(f => '<button type="button" data-mxj="' + f.j + '" aria-pressed="' + (f.j === MX.j) + '">' + esc(f.label) + ' <b>' + nf.format(f.skus) + '</b></button>').join('') + '</div>' +
+      '<div class="mx-sel">' +
+      '<label class="sortsel">Isi: <select id="mxIsi" aria-label="Isi sel">' + opt('cek', 'Centang', MX.isi) + opt('qty', 'Qty (pcs)', MX.isi) + opt('pct', 'Persen target', MX.isi) + '</select></label>' +
+      (pil.ch.length > 1 ? '<label class="sortsel">Channel: <select id="mxCh" aria-label="Filter channel">' + opt('', 'Semua', MX.ch) + pil.ch.map(c => opt(c, c, MX.ch)).join('') + '</select></label>' : '') +
+      (pil.sm.length > 1 ? '<label class="sortsel">Salesman: <select id="mxSm" aria-label="Filter salesman">' + opt('', 'Semua', MX.sm) + pil.sm.map(c => opt(c, c, MX.sm)).join('') + '</select></label>' : '') +
+      '<label class="sortsel">Urut: <select id="mxUrut" aria-label="Urutkan toko">' + opt('kurang', 'Paling kurang', MX.urut === 'sku' ? 'kurang' : MX.urut) + opt('nama', 'Nama A-Z', MX.urut) + '</select></label></div>' +
+      '<div class="po-fbar" id="mxSl"></div>' +
+      '<label class="sbox"><input type="search" id="mxQ" placeholder="Cari nama toko atau kode" autocomplete="off" aria-label="Cari toko" value="' + esc(MX.q) + '"></label>' +
+      '<label class="td-sh"><input type="checkbox" id="mxKur"' + (MX.kurang ? ' checked' : '') + '><span>Hanya toko yang masih kurang</span></label>' +
+      '<p class="tb-meta"><span id="mxMeta"></span></p></section>' +
+      '<section class="card mx-card"><div id="mxTbl"></div>' +
+      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · kosong belum beli · titik: SKU tidak ada di daftar toko itu. Ketuk judul SKU untuk mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
+    const buItems = () => pil.bu.map(b => ({ v: b, t: buLabel(b) }));
+    const catItems = () => pil.cat.map(c => ({ v: c, t: c }));
+    const skuOk = x => (!MX.bu.size || MX.bu.has(x.bu)) && (!MX.cat.size || MX.cat.has(x.cat));
+    const skuItems = () => pil.sku.filter(skuOk).map(x => ({ v: x.bp, t: x.nama, s: [x.bu ? buLabel(x.bu) : '', x.cat].filter(Boolean).join(' · ') }));
+    const slRender = () => {
+      MX.sku.forEach(v => { if (!pil.sku.some(x => x.bp === v && skuOk(x))) MX.sku.delete(v); });   // SKU terpilih yang keluar dari divisi atau category dilepas
+      el.querySelector('#mxSl').innerHTML = (pil.bu.length > 1 ? window.MHSlicer.html({ id: 'bu', label: 'Divisi', items: buItems(), sel: MX.bu, open: MX.sl.bu, q: MX.slq.bu }) : '') +
+        (pil.cat.length > 1 ? window.MHSlicer.html({ id: 'cat', label: 'Category', items: catItems(), sel: MX.cat, open: MX.sl.cat, q: MX.slq.cat }) : '') +
+        (pil.sku.length > 1 ? window.MHSlicer.html({ id: 'sku', label: 'SKU', items: skuItems(), sel: MX.sku, open: MX.sl.sku, q: MX.slq.sku }) : '');
+    };
+    slRender();
+    window.MHSlicer.bind(el.querySelector('#mxSl'), { sel: k => MX[k], items: k => k === 'bu' ? buItems() : k === 'cat' ? catItems() : skuItems(), open: MX.sl, q: MX.slq, change: () => { MX.limit = 60; slRender(); tabel(); } });
+    tabel();
+    el.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.mxj) { MX.j = b.dataset.mxj; MX.sm = ''; MX.ch = ''; MX.bp = ''; MX.bu.clear(); MX.cat.clear(); MX.sku.clear(); if (MX.urut === 'sku') MX.urut = 'kurang'; MX.limit = 60; render(el, CTX); }
+      else if (b.dataset.mxsku) { if (MX.urut === 'sku' && MX.bp === b.dataset.mxsku) { MX.urut = 'kurang'; MX.bp = ''; } else { MX.urut = 'sku'; MX.bp = b.dataset.mxsku; } MX.limit = 60; tabel(); }
+      else if (b.dataset.mxmore) { MX.limit += 60; tabel(); }
+    };
+    el.onchange = e => {
+      const id = e.target.id;
+      if (id === 'mxIsi') MX.isi = e.target.value; else if (id === 'mxCh') MX.ch = e.target.value; else if (id === 'mxSm') MX.sm = e.target.value;
+      else if (id === 'mxUrut') { MX.urut = e.target.value; MX.bp = ''; } else if (id === 'mxKur') MX.kurang = e.target.checked; else return;
+      MX.limit = 60; tabel();
+    };
+    el.oninput = e => { if (e.target.id === 'mxQ') { MX.q = e.target.value; MX.limit = 60; tabel(); } };
+  }
+  window.MHMatriksUi = { render };
+})();
