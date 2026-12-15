@@ -209,7 +209,7 @@
     const terkirim = !none && p.status === 'terkirim', hitung = !none && p.aktif && p.status !== 'stok_kosong_data';
     const dapat = terkirim ? qtyKirim(p, l) : hitung ? ctn(l.dapatPcs, l.isi) : null;
     const kurang = hitung && l.kurangCtn > 0;
-    const h = l.harga, beda = none || h.status === 'sesuai' ? '' : '<p class="po-ln-w">Harga beda: ' + (h.status === 'tidak_ada' ? 'harga DT tidak ada' : (h.status === 'po_rendah' ? 'PO lebih rendah ' : 'PO lebih tinggi ') + rp(Math.abs(h.selisih)) + ' (PO ' + rp(l.hrg_sat) + ', DT ' + rp(h.harga) + ')') + '</p>';
+    const h = l.harga, beda = none || h.status === 'sesuai' ? '' : '<p class="po-ln-w">Harga beda: ' + (h.status === 'tidak_ada' ? 'harga DT tidak ada' : (h.status === 'po_rendah' ? 'PO lebih rendah ' : 'PO lebih tinggi ') + rp(Math.abs(h.selisih)) + ' (PO ' + rp(l.hrg_sat) + ', DT ' + rp(h.harga) + (h.mulai ? ' sejak ' + tgl(h.mulai, 1) : '') + ')') + '</p>';
     return '<li class="po-ln' + (none ? ' none' : '') + '"><div class="po-ln-r"><div class="po-ln-h"><b>' + esc(l.nama) + '</b><span class="po-k">PLU ' + esc(l.plu) + ' · isi ' + nf(l.isi) + '</span></div>' +
       '<div class="po-ln-q"><b>' + (dapat == null ? nf(l.qty_ctn) : nf(dapat) + ' / ' + nf(l.qty_ctn)) + ' ctn</b>' + (kurang ? '<small class="neg">kurang ' + nf(l.kurangCtn) + '</small>' : terkirim ? '<small>dikirim</small>' : '') + '</div></div>' +
       (bk || lain ? '<div class="po-tags">' + bk + lain + '</div>' : '') + beda + itLineHtml(p, l) + '</li>';
@@ -424,11 +424,11 @@
     const rows = BEDA, lo = rows.filter(x => x.jenis === 'po_rendah'), sum = lo.reduce((s, x) => s + (x.total || 0), 0);
     const jen = x => x.jenis === 'po_rendah' ? 'PO lebih rendah' : x.jenis === 'po_tinggi' ? 'PO lebih tinggi' : 'Harga DT tidak ada';
     const top = '<section class="card">' + head('Beda harga PO vs harga DT', rows.length + ' baris di ' + new Set(rows.map(x => x.no_po)).size + ' PO', rows.length ? '<button type="button" class="btn sm ic" data-act="x-harga">' + svg('down') + 'Ekspor Excel</button>' : '') +
-      '<p class="hint">HRG SAT per karton dibanding harga toko tanpa PPN area Papua Maluku (toleransi Rp 1). PO lebih rendah = selisih perlu ditagih' + (lo.length ? ': total ' + rp(Math.abs(sum)) + ' dari ' + lo.length + ' baris' : '') + '.</p>';
+      '<p class="hint">HRG SAT per karton dibanding harga DT yang berlaku hari ini (' + tgl(DATA.today, 1) + '), tanpa PPN area Papua Maluku (toleransi Rp 1). PO yang sudah dikonfirmasi tidak dibandingkan. PO lebih rendah = selisih perlu ditagih' + (lo.length ? ': total ' + rp(Math.abs(sum)) + ' dari ' + lo.length + ' baris' : '') + '.</p>';
     if (!rows.length) return top + '<p class="empty">Tidak ada baris dengan harga beda.</p></section>';
     return top + '<div class="scroll"><table class="po-tbl"><thead><tr><th>No PO</th><th>PLU · Barang</th><th class="n">Qty ctn</th><th class="n">Harga PO</th><th class="n">Harga DT</th><th class="n">Selisih</th><th class="n">Total selisih</th><th>Keterangan</th></tr></thead><tbody>' +
       rows.map(x => '<tr><td>' + esc(x.no_po) + '</td><td><span class="po-k">' + esc(x.plu) + '</span>' + esc(x.nama) + '</td><td class="n">' + nf(x.qty_ctn) + '</td><td class="n">' + nf(x.hrg_po) + '</td><td class="n">' + (x.hrg_dt == null ? '–' : nf(x.hrg_dt)) + '</td>' +
-        '<td class="n ' + (x.jenis === 'po_rendah' ? 'neg' : '') + '">' + (x.selisih == null ? '–' : (x.selisih > 0 ? '+' : '') + nf(x.selisih)) + '</td><td class="n ' + (x.jenis === 'po_rendah' ? 'neg' : '') + '">' + (x.total == null ? '–' : (x.total > 0 ? '+' : '') + nf(x.total)) + '</td><td>' + jen(x) + '</td></tr>').join('') +
+        '<td class="n ' + (x.jenis === 'po_rendah' ? 'neg' : '') + '">' + (x.selisih == null ? '–' : (x.selisih > 0 ? '+' : '') + nf(x.selisih)) + '</td><td class="n ' + (x.jenis === 'po_rendah' ? 'neg' : '') + '">' + (x.total == null ? '–' : (x.total > 0 ? '+' : '') + nf(x.total)) + '</td><td>' + jen(x) + (x.mulai ? '<small class="po-k"> · harga DT sejak ' + esc(tgl(x.mulai, 1)) + '</small>' : '') + '</td></tr>').join('') +
       '</tbody></table></div></section>';
   }
   function pMati() {

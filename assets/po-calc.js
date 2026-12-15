@@ -68,12 +68,13 @@
     return { barcodes: [], sumber: 'none', bedaPo: false };
   }
 
-  function priceCheck(line, barcodes, map, tglPo) {
+  /** tglAcuan = tanggal harga DT yang dipakai pembanding: harga DT yang berlaku pada tanggal itu (baris mulai terbaru yang sudah berlaku). */
+  function priceCheck(line, barcodes, map, tglAcuan) {
     const cands = [];
     barcodes.forEach(bc => {
       const best = {};                              // per SKU: baris mulai terbaru yang sudah berlaku pada tglPo
       (map.hargaBc[bc] || []).forEach(h => {
-        if (h.mulai <= tglPo && (!best[h.sku] || h.mulai > best[h.sku].mulai)) best[h.sku] = h;
+        if (h.mulai <= tglAcuan && (!best[h.sku] || h.mulai > best[h.sku].mulai)) best[h.sku] = h;
       });
       Object.keys(best).forEach(k => cands.push(best[k]));
     });
@@ -82,7 +83,7 @@
     cands.forEach(c => { const ad = Math.abs(line.hrg_sat - c.harga); if (ad < pd) { pd = ad; pick = c; } });
     const selisih = line.hrg_sat - pick.harga;
     const status = pd <= TOL ? 'sesuai' : selisih < 0 ? 'po_rendah' : 'po_tinggi';
-    return { status, harga: pick.harga, sku: pick.sku, selisih };
+    return { status, harga: pick.harga, sku: pick.sku, selisih, mulai: pick.mulai };
   }
 
   /* Konfirmasi yang berlaku: lengkap/sebagian = terkirim; kosong = PO Mati dikonfirmasi tidak terpenuhi; batal = dianggap belum ada. */
@@ -119,7 +120,8 @@
       const terkirim = confirmed(data, po.no_po), kosong = modeOf(data, po.no_po) === 'kosong';
       const lines = (po.lines || []).map(l => {
         const res = resolveLine(l, map);
-        const harga = priceCheck(l, res.barcodes, map, po.tgl_po);
+        // PO terkonfirmasi (terkirim atau dikonfirmasi kosong) sudah selesai: harga tidak dibandingkan. PO terbuka dibandingkan dengan harga DT yang berlaku HARI INI, karena akan ditagih dengan harga itu.
+        const harga = terkirim || kosong ? { status: 'sesuai', harga: null, sku: null, selisih: null, mulai: null, dilewati: true } : priceCheck(l, res.barcodes, map, today);
         return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
       });
       const nonUli = lines.length > 0 && lines.every(l => l.res.sumber === 'non_uli');   // PO tanpa barang Unilever: tidak aktif, tidak jadi PO Mati
@@ -362,7 +364,7 @@
       const sel = l.harga.selisih;
       out.push({ no_po: p.no_po, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, statusPo: p.status, plu: String(l.plu), nama: l.nama,
         barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', isi: +l.isi || 0, qty_ctn: +l.qty_ctn || 0,
-        hrg_po: +l.hrg_sat || 0, hrg_dt: l.harga.harga, selisih: sel, total: sel == null ? null : sel * (+l.qty_ctn || 0), jenis: l.harga.status });
+        hrg_po: +l.hrg_sat || 0, hrg_dt: l.harga.harga, mulai: l.harga.mulai || '', selisih: sel, total: sel == null ? null : sel * (+l.qty_ctn || 0), jenis: l.harga.status });
     }));
     return out;
   }

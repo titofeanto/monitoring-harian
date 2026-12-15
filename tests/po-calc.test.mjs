@@ -217,8 +217,8 @@ test('PO Mati, loss, rekap, H-3, dan beda harga', () => {
   assert.deepEqual(C.hampirExpired(v).map(p => p.no_po), ['H']);
   assert.equal(C.ringkas(v).hampir, 1);
   const b = plain(C.bedaHarga(v));
-  assert.deepEqual(b.map(x => x.no_po), ['K', 'M', 'E']);
-  assert.equal(b[0].hrg_po, 1000); assert.equal(b[0].hrg_dt, 900); assert.equal(b[0].selisih, 100); assert.equal(b[0].total, 400); assert.equal(b[0].jenis, 'po_tinggi');
+  assert.deepEqual(b.map(x => x.no_po), ['E'], 'PO terkonfirmasi (K terkirim, M kosong) tidak dibandingkan; hanya PO yang belum dikonfirmasi');
+  assert.equal(b[0].hrg_po, 1000); assert.equal(b[0].hrg_dt, 900); assert.equal(b[0].selisih, 100); assert.equal(b[0].total, 300); assert.equal(b[0].jenis, 'po_tinggi');
 });
 
 test('konfirmasi batal setelah kosong: PO kembali jadi PO Mati belum dijawab', () => {
@@ -394,4 +394,18 @@ test('barkosMatch: PO terakhir terkirim membawa jumlah terkirim dan jumlah PO (c
   const d = { po: [], stok: [], hargaPl: [], map: [], barkos: { minggu: 49, rows: [{ plu: '20000001', desc: 'x', barcode: '', stock_oh: 0, stock_it: 0 }] } };
   const r = C.barkosMatch(d, { po: [po] })[0];
   assert.equal(r.poLalu.status, 'terkirim'); assert.equal(r.poLalu.kirimCtn, 40); assert.equal(r.poLalu.poCtn, 92);
+});
+
+test('harga: PO belum dikonfirmasi dibandingkan dengan harga berlaku hari ini, PO terkonfirmasi tidak dibandingkan', () => {
+  const harga = [['S1', 'B1', 10, '2026-11-01', 402984], ['S1', 'B1', 10, '2026-12-10', 414372], ['S1', 'B1', 10, '2027-01-01', 999999]];
+  const mk = no => po(no, '2026-12-20', [line('1', { hrg_sat: 402984, qty_ctn: 10 })], { tgl_po: '2026-12-01' });
+  const d = base({ today: '2026-12-15', harga, po: [mk('A'), mk('B'), mk('C'), mk('D')], kirim: { B: { mode: 'lengkap' }, C: { mode: 'kosong' }, D: { mode: 'sebagian' } } });
+  const r = C.allocate(d, d.today);
+  const a = byNo(r, 'A'), h = a.lines[0].harga;
+  assert.deepEqual([h.status, h.harga, h.selisih, h.mulai], ['po_rendah', 414372, -11388, '2026-12-10'], 'harga berlaku 15 Des = baris 10 Des; harga 1 Jan belum berlaku');
+  assert.equal(a.hargaBeda, 1);
+  for (const n of ['B', 'C', 'D']) { const p = byNo(r, n); assert.equal(p.hargaBeda, 0, n + ' terkonfirmasi: tidak dibandingkan'); assert.equal(p.lines[0].harga.status, 'sesuai'); }
+  const beda = plain(C.bedaHarga(r));
+  assert.deepEqual(beda.map(x => [x.no_po, x.hrg_po, x.hrg_dt, x.selisih, x.total, x.mulai]), [['A', 402984, 414372, -11388, -113880, '2026-12-10']], 'hanya PO yang belum dikonfirmasi');
+  assert.equal(C.ringkas(r).hargaBeda, 1);
 });
