@@ -395,5 +395,12 @@ test('Barkos: filter PO seperti PO Monitoring (jenis, tanggal, NO PO), tiap PO d
     h = await dom(8935, U + click('[data-sl="jn"][value="reguler"]'));
     assert.match(text(h), /PO RHBQ90002 \(Reguler\)/);
     assert.ok(!/id="__errs"/.test(h));
+test('Stock SKU aktif: tombol Excel di toolbar (bukan hanya di header) dan file terbentuk tanpa galat', { skip }, async () => {
+  const srv = await startServer(8850, 'light');
+  try {
+    const h = await dom(8850, '/idm-stok.html?fx=dummy-poidm-stok');
+    assert.match(h, /<button[^>]*data-act="st-x"[^>]*class="po-fbtn"|<button[^>]*class="po-fbtn"[^>]*data-act="st-x"/, 'tombol Excel di toolbar');
+    const d = await dom(8850, '/idm-stok.html?fx=dummy-poidm-stok' + click('.po-fbtn[data-act="st-x"]'));
+    assert.match(d, /File Excel diunduh/); assert.ok(!/id="__errs"/.test(d));
   } finally { srv.close(); }
 });

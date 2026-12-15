@@ -852,7 +852,7 @@
     const st = [['Y', 'Aktif', nY], ['N', 'Tidak aktif', STK.length - nY], ['semua', 'Semua', STK.length]];
     const nFil = (S.st !== 'Y' ? 1 : 0) + [S.sbu, S.scat, S.sbr].filter(x => x.size).length;
     return '<div class="po-bar"><div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="stQ" type="search" autocomplete="off" placeholder="Cari barang, PLU, barcode" aria-label="Cari PLU" value="' + esc(S.sq) + '"></div>' +
-      '<button type="button" class="po-fbtn" data-act="fp" aria-expanded="' + S.fp + '" aria-controls="stFp">Filter' + (nFil ? ' (' + nFil + ')' : '') + '</button></div>' +
+      '<button type="button" class="po-fbtn" data-act="fp" aria-expanded="' + S.fp + '" aria-controls="stFp">Filter' + (nFil ? ' (' + nFil + ')' : '') + '</button><button type="button" class="po-fbtn" data-act="st-x" aria-label="Unduh Excel sesuai filter">Excel</button></div>' +
       '<section class="card po-top" id="stFp"' + (S.fp ? '' : ' hidden') + '><div class="st-seg" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + ' <small>' + x[2] + '</small></button>').join('') + '</div>' + slicerHtml() + '</section>' +
       ringkasKartu(cnt('kosong') + cnt('kritis'), 'dari ' + base.length + ' PLU perlu dijaga', (DATA.intransit ? 'Stok DT + intransit dihitung' : 'Stok DT') + ' habis atau cukup di bawah 3 minggu. Jual rata-rata ' + rentang(DATA.jualPeriode) + ', semua toko.',
         K.map(k => ({ k, l: KAT_ST[k], n: cnt(k) })), stPilih(base), 'data-sk', ingat()) +
@@ -866,8 +866,10 @@
     const t = C.stokRingkas(stBase(), om.rows, DATA, o => hierOk({ bu: o[0], cat: o[1], brand: o[2] })).tree.filter(x => x.kontribusi > 0).slice(0, 2);
     return t.length ? t.map(x => tc(x.nama) + ' ' + Math.round(x.kontribusi * 100) + '%').join(', ') : 'Lihat kontribusi per BU';
   }
+  /** Excel mengikuti filter status, BU, kategori, brand, dan pencarian; semua kondisi ikut (kolom Kondisi untuk menyaring di Excel), tidak hanya chip yang dipilih. */
   function eksporStok() {
-    const rows = stRows();
+    const q = S.sq.trim().toLowerCase(), rows = stBase().filter(r => !q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0);
+    if (!rows.length) { toast('Tidak ada PLU pada filter ini'); return; }
     unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Intransit ctn', 'Cukup (minggu)', 'Cukup stok saja (minggu)', 'Kondisi', 'Catatan']]
       .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.itCtn || 0, r.wc, r.wcStok, KAT_ST[r.kat], r.alasan])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 11, 10, 12, 14, 26]]]);
   }
