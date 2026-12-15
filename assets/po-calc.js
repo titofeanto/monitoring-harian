@@ -81,6 +81,7 @@
     if (!cands.length) return { status: 'tidak_ada', harga: null, sku: null, selisih: null };
     let pick = null, pd = Infinity;
     cands.forEach(c => { const ad = Math.abs(line.hrg_sat - c.harga); if (ad < pd) { pd = ad; pick = c; } });
+    if (!pick) return { status: 'tidak_ada', harga: null, sku: null, selisih: null };   // harga PO kosong atau bukan angka
     const selisih = line.hrg_sat - pick.harga;
     const status = pd <= TOL ? 'sesuai' : selisih < 0 ? 'po_rendah' : 'po_tinggi';
     return { status, harga: pick.harga, sku: pick.sku, selisih, mulai: pick.mulai };
@@ -91,8 +92,10 @@
   const confirmed = (data, no) => { const m = modeOf(data, no); return m === 'lengkap' || m === 'sebagian'; };
   /** Nilai baris PO dalam Rupiah: karton x HRG SAT (per karton), sebelum diskon dan PPN. */
   const nilaiLn = (l, ctn) => (ctn == null ? +l.qty_ctn || 0 : ctn) * (+l.hrg_sat || 0);
+  const totalCtn = po => (po.lines || []).reduce((s, l) => s + (+l.qty_ctn || 0), 0);
+  /** Urutan pembagian stok: expired paling dekat, lalu terbit paling lama (umur), lalu karton terbanyak, lalu nomor PO. */
   const cmpAlloc = (a, b) => a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1
-    : a.tgl_po < b.tgl_po ? -1 : a.tgl_po > b.tgl_po ? 1 : a.no_po < b.no_po ? -1 : a.no_po > b.no_po ? 1 : 0;
+    : a.tgl_po < b.tgl_po ? -1 : a.tgl_po > b.tgl_po ? 1 : totalCtn(b) - totalCtn(a) || (a.no_po < b.no_po ? -1 : a.no_po > b.no_po ? 1 : 0);
 
   /* PO revisi menunjuk PO lama lewat revisi_dari. Hasil: { NOLAMA: NO pengganti terakhir } (rantai A <- B <- C: A dan B diganti C). */
   function penggantiMap(po) {
@@ -122,7 +125,8 @@
         const res = resolveLine(l, map);
         // PO terkonfirmasi (terkirim atau dikonfirmasi kosong) sudah selesai: harga tidak dibandingkan. PO terbuka dibandingkan dengan harga DT yang berlaku HARI INI, karena akan ditagih dengan harga itu.
         const harga = terkirim || kosong ? { status: 'sesuai', harga: null, sku: null, selisih: null, mulai: null, dilewati: true } : priceCheck(l, res.barcodes, map, today);
-        return Object.assign({}, l, { res, harga, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
+        const hargaCek = res.barcodes.length ? priceCheck(l, res.barcodes, map, today) : null;   // untuk ekspor: harga dicek juga pada PO yang sudah dikonfirmasi
+        return Object.assign({}, l, { res, harga, hargaCek, butuhPcs: (+l.qty_ctn || 0) * (+l.isi || 0), dapatPcs: 0, kurangCtn: 0 });
       });
       const nonUli = lines.length > 0 && lines.every(l => l.res.sumber === 'non_uli');   // PO tanpa barang Unilever: tidak aktif, tidak jadi PO Mati
       const digantiOleh = ganti[String(po.no_po).toUpperCase()] || '';   // PO mati karena sudah ada penggantinya
@@ -130,7 +134,8 @@
       return { po, flags, kirim, terkirim, kosong, nonUli, digantiOleh, aktif, lines };
     });
 
-    items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach(x => {
+    items.filter(x => x.aktif).sort((a, b) => cmpAlloc(a.po, b.po)).forEach((x, i) => {
+      x.urutan = i + 1;
       x.lines.forEach(l => {
         if (!uli(l)) return;
         let need = l.butuhPcs;
@@ -199,7 +204,7 @@
       const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
       const j = jenisPo(x.po, data.jenis);
       const itLn = x.lines.filter(l => l.itPcs > 0), itEta = itLn.reduce((a, l) => l.it.reduce((b, e) => e.eta && (!b || e.eta < b) ? e.eta : b, a), '');
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines, digantiOleh: x.digantiOleh, dikirimLama: !!x.digantiOleh && x.terkirim });
+      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, urutan: x.urutan || null, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines, digantiOleh: x.digantiOleh, dikirimLama: !!x.digantiOleh && x.terkirim });
     });
     // Daftar PO mati karena revisi, termasuk PO lama yang belum pernah diunggah (diketahui dari catatan PO penggantinya).
     const diganti = Object.keys(ganti).map(lama => {
@@ -354,6 +359,22 @@
       const fin = r.terkirim.nilai + r.totalLoss;
       return { jenis, r, pemenuhan: fin > 0 ? r.terkirim.nilai / fin : null };
     }).filter(x => x.r.upload.n > 0);
+  }
+
+  /** Ekspor Daftar PO: satu baris per barang dari PO yang diberikan (urutan list, biasanya hasil filter halaman). Harga DT = harga yang berlaku pada tanggal tarik data
+   *  (allocate today), dicek juga untuk PO yang sudah dikonfirmasi supaya selisih yang tidak muncul di halaman Beda harga tetap kelihatan. Stok terpenuhi hanya
+   *  untuk PO aktif (yang ikut pembagian stok), dalam karton. ket_harga: sesuai, po_rendah, po_tinggi, tidak_ada, non_uli, belum_map. */
+  function daftarBaris(list) {
+    const out = [], r2 = v => Math.round(v * 100) / 100;
+    (list || []).forEach(p => p.lines.forEach(l => {
+      const h = l.hargaCek, sumber = l.res.sumber, aktif = !!p.aktif;
+      const ket = sumber === 'non_uli' ? 'non_uli' : !uli(l) ? 'belum_map' : h ? h.status : 'belum_map';
+      const sel = h && h.selisih != null ? h.selisih : null, qty = +l.qty_ctn || 0;
+      out.push({ no_po: p.no_po, jenis: p.jenis, tgl_po: p.tgl_po, tgl_expired: p.tgl_expired, status: p.status, plu: String(l.plu), nama: l.nama, barcode: l.res.barcodes.join(', '), sku: h && h.sku || '',
+        isi: +l.isi || 0, qty_ctn: qty, hrg_po: +l.hrg_sat || 0, hrg_dt: h ? h.harga : null, selisih: sel, total_selisih: sel == null ? null : sel * qty, ket_harga: ket,
+        dapat_ctn: aktif && uli(l) && l.isi > 0 ? r2(l.dapatPcs / l.isi) : null, kurang_ctn: aktif && uli(l) ? l.kurangCtn : null, urutan: aktif ? p.urutan : null });
+    }));
+    return out;
   }
 
   /** Baris PO yang harganya beda dengan harga DT (atau harga DT tidak ada), untuk ekspor dan tabel. */
@@ -516,5 +537,5 @@
     return { minggu, ulang, target: BARKOS_TARGET, batasUlang: BARKOS_ULANG };
   }
 
-  window.MHPoCalc = { itPeta, itHitung, itCocok, WC_BATAS, KAT_STOK, stokAktif, stokRingkas, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
+  window.MHPoCalc = { daftarBaris, itPeta, itHitung, itCocok, WC_BATAS, KAT_STOK, stokAktif, stokRingkas, barkosTren, uli, umurPo, jenisPo, rekapJenis, lossSku, addDays, dateFlags, buildMap, resolveLine, priceCheck, allocate, barkosMatch, ringkas, hampirExpired, rekap, bedaHarga };
 })();

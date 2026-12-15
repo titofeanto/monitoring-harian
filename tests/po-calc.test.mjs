@@ -409,3 +409,29 @@ test('harga: PO belum dikonfirmasi dibandingkan dengan harga berlaku hari ini, P
   assert.deepEqual(beda.map(x => [x.no_po, x.hrg_po, x.hrg_dt, x.selisih, x.total, x.mulai]), [['A', 402984, 414372, -11388, -113880, '2026-12-10']], 'hanya PO yang belum dikonfirmasi');
   assert.equal(C.ringkas(r).hargaBeda, 1);
 });
+
+test('alokasi: expired dan tanggal terbit sama, PO dengan karton terbanyak dilayani dulu; urutan tercatat', () => {
+  const d = base({ stok: [['S1', 3, 0, 0, 10]], po: [po('A', '2026-12-04', [line('1', { qty_ctn: 1 })]), po('B', '2026-12-04', [line('1', { qty_ctn: 3 })]), po('C', '2026-12-03', [line('1', { qty_ctn: 1 })])] });
+  const r = C.allocate(d, d.today);
+  assert.deepEqual([byNo(r, 'C').urutan, byNo(r, 'B').urutan, byNo(r, 'A').urutan], [1, 2, 3], 'C expired lebih dulu, lalu B (3 karton) sebelum A (1 karton)');
+  assert.equal(byNo(r, 'C').status, 'lengkap'); assert.equal(byNo(r, 'B').status, 'kurang', 'stok 3 karton: C ambil 1, B dapat 2 dari 3');
+  assert.equal(byNo(r, 'B').lines[0].dapatPcs, 20); assert.equal(byNo(r, 'A').lines[0].dapatPcs, 0);
+});
+
+test('daftarBaris: satu baris per barang dengan harga PO, harga DT hari tarik, selisih, order, stok terpenuhi dan urutan; harga tetap dicek walau PO sudah terkirim', () => {
+  const d = base({ stok: [['S1', 2, 0, 0, 10]], harga: [['S1', 'B1', 10, '2026-01-01', 1000]],
+    po: [po('A', '2026-12-04', [line('1', { qty_ctn: 3, hrg_sat: 1200 })]), po('K', '2026-12-04', [line('1', { qty_ctn: 1, hrg_sat: 900 })], { tgl_po: '2026-11-28' }), po('N', '2026-12-04', [line('9', { qty_ctn: 1 })])],
+    kirim: { K: { mode: 'lengkap' } } });
+  const r = C.allocate(d, d.today), rows = plain(C.daftarBaris(r.po)), a = rows.find(x => x.no_po === 'A'), k = rows.find(x => x.no_po === 'K'), n = rows.find(x => x.no_po === 'N');
+  assert.deepEqual([a.tgl_po, a.tgl_expired, a.plu, a.qty_ctn, a.hrg_po, a.hrg_dt, a.selisih, a.total_selisih, a.ket_harga], ['2026-11-27', '2026-12-04', '1', 3, 1200, 1000, 200, 600, 'po_tinggi']);
+  assert.deepEqual([a.dapat_ctn, a.kurang_ctn, a.urutan], [2, 1, 1], 'stok 2 karton dibagi ke A');
+  assert.deepEqual([k.status, k.hrg_dt, k.selisih, k.ket_harga, k.dapat_ctn, k.urutan], ['terkirim', 1000, -100, 'po_rendah', null, null], 'PO terkirim: harga tetap dicek, stok tidak dibagi');
+  assert.equal(byNo(r, 'K').hargaBeda, 0, 'hitungan Beda harga di halaman tidak berubah untuk PO terkonfirmasi');
+  assert.deepEqual([n.ket_harga, n.hrg_dt, n.selisih], ['belum_map', null, null]);
+});
+
+test('harga PO kosong atau bukan angka tidak membuat hitungan gagal (baris dianggap harga tidak ada)', () => {
+  const d = base({ po: [po('A', '2026-12-04', [line('1', { hrg_sat: undefined })]), po('K', '2026-12-04', [line('1', { hrg_sat: 'x' })])], kirim: { K: { mode: 'lengkap' } } });
+  const r = C.allocate(d, d.today), rows = plain(C.daftarBaris(r.po));
+  assert.deepEqual(rows.map(x => x.ket_harga), ['tidak_ada', 'tidak_ada']);
+});

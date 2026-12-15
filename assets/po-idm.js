@@ -341,9 +341,11 @@
   const adaFilter = () => S.f !== 'semua' || !!S.q.trim() || !!rkFiltered();
   const dasar = () => VIEW.po.filter(nuOk);
   const perluHilang = () => VIEW.diganti.filter(x => !x.adaLama && digantiAktif(x));
+  /** Daftar PO sesuai semua filter halaman (chip status, bulan, tanggal, jenis, NO PO, cari, sembunyikan Non ULI). Dipakai daftar dan ekspor Excel. */
+  const daftarFiltered = () => dasar().filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk);
   function listHtml() {
     if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip atau PDF PO dari web PO IDM.</p></div>';
-    const all = dasar().filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk);
+    const all = daftarFiltered();
     const rekap = '<div class="po-sumline">' + rekapHtml() + '</div>';
     if (S.q.trim()) {
       if (!all.length) return '<div class="card"><p class="empty">Tidak ada PO untuk pencarian "' + esc(S.q) + '".</p></div>';
@@ -363,7 +365,7 @@
   function toolbarHtml() {
     const nf2 = (S.f !== 'semua' ? 1 : 0) + [S.bl, S.tg, S.jn, S.pick].filter(x => x.size).length;
     return '<div class="po-bar"><div class="sbox po-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="poQ" type="search" autocomplete="off" placeholder="Cari no PO, PLU, barang" aria-label="Cari PO" value="' + esc(S.q) + '"></div>' +
-      '<button type="button" class="po-fbtn" data-act="fp" aria-expanded="' + S.fp + '" aria-controls="poFp">Filter' + (nf2 ? ' (' + nf2 + ')' : '') + '</button></div>' +
+      '<button type="button" class="po-fbtn" data-act="fp" aria-expanded="' + S.fp + '" aria-controls="poFp">Filter' + (nf2 ? ' (' + nf2 + ')' : '') + '</button><button type="button" class="po-fbtn" data-act="x-daftar" aria-label="Unduh Excel sesuai filter">Excel</button></div>' +
       '<section class="card po-top" id="poFp"' + (S.fp ? '' : ' hidden') + '>' + chipsHtml() + pickBarHtml() + nuToggle() + '</section>';
   }
   /* ---------- banner H-3, rekap loss, beda harga, PO Mati ---------- */
@@ -454,6 +456,20 @@
     unduh('PO-IDM-beda-harga', [['Beda harga', [['No PO', 'Tgl PO', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Isi', 'Qty karton', 'Harga PO (HRG SAT/ctn)', 'Harga seharusnya (DT)', 'Selisih per karton', 'Total selisih', 'Keterangan']]
       .concat(BEDA.map(x => [x.no_po, x.tgl_po, x.tgl_expired, LBL[x.statusPo] || x.statusPo, x.plu, x.nama, x.barcode, x.sku, x.isi, x.qty_ctn, x.hrg_po, x.hrg_dt, x.selisih, x.total, jen[x.jenis]])),
       [12, 11, 11, 22, 10, 34, 16, 12, 6, 10, 14, 14, 12, 14, 22]]]);
+  }
+  const KET_HARGA = { sesuai: 'Sesuai', po_rendah: 'PO lebih rendah (tagih)', po_tinggi: 'PO lebih tinggi', tidak_ada: 'Harga DT tidak ada', non_uli: 'Non ULI', belum_map: 'Belum dipetakan' };
+  /** Excel Daftar PO mengikuti filter halaman: satu baris per barang, urut sesuai pembagian stok (PO aktif dulu menurut urutan pemenuhan). */
+  function eksporDaftar() {
+    const list = daftarFiltered().slice().sort((a, b) => (a.urutan || 1e9) - (b.urutan || 1e9) || (a.tgl_expired < b.tgl_expired ? 1 : a.tgl_expired > b.tgl_expired ? -1 : a.no_po < b.no_po ? -1 : 1));
+    const rows = C.daftarBaris(list);
+    if (!rows.length) { toast('Tidak ada PO pada filter ini'); return; }
+    const f = FILTERS.find(x => x[0] === S.f), ket = [['Filter status', f ? f[1] : 'Semua'], ['Bulan terbit', S.bl.size ? [...S.bl].sort().join(', ') : 'Semua'], ['Tanggal terbit', S.tg.size ? [...S.tg].sort().join(', ') : 'Semua'],
+      ['Jenis PO', S.jn.size ? [...S.jn].map(j => JN[j] || j).join(', ') : 'Semua'], ['NO PO dipilih', S.pick.size ? [...S.pick].sort().join(', ') : 'Semua'], ['Pencarian', S.q.trim() || '-'], ['PO tanpa barang Unilever', S.hideNu ? 'Disembunyikan' : 'Ikut']];
+    unduh('PO-IDM-daftar', [['Daftar PO', [['No PO', 'Jenis PO', 'Tgl invoice (terbit PO)', 'Tgl mati (berlaku s.d.)', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Isi', 'Qty order (karton)', 'Harga PO (HRG SAT/ctn)', 'Harga DT (tgl tarik)', 'Selisih per karton', 'Total selisih (Rp)', 'Keterangan harga', 'Stok terpenuhi (karton)', 'Kurang (karton)', 'Urutan pemenuhan']]
+      .concat(rows.map(x => [x.no_po, JN[x.jenis] || '', x.tgl_po, x.tgl_expired, LBL[x.status] || x.status, x.plu, x.nama, x.barcode, x.sku, x.isi, x.qty_ctn, x.hrg_po, x.hrg_dt == null ? '' : x.hrg_dt, x.selisih == null ? '' : x.selisih, x.total_selisih == null ? '' : x.total_selisih,
+        KET_HARGA[x.ket_harga] || x.ket_harga, x.dapat_ctn == null ? '' : x.dapat_ctn, x.kurang_ctn == null ? '' : x.kurang_ctn, x.urutan == null ? '' : x.urutan])), [12, 14, 12, 12, 24, 10, 34, 16, 12, 6, 10, 14, 14, 12, 14, 22, 12, 10, 10]],
+      ['Catatan', [['Tanggal tarik data (harga DT)', DATA.today], ['Stok gudang per', DATA.stokTanggal || '-']].concat(ket).concat([[], ['Harga DT = harga yang berlaku pada tanggal tarik data, tanpa PPN. Harga dicek juga pada PO yang sudah dikonfirmasi, jadi selisih yang tidak tampil di halaman Beda harga tetap terlihat di sini.'],
+        ['Urutan pemenuhan stok DT (PO aktif): berlaku s.d. paling dekat, lalu terbit paling lama, lalu karton terbanyak, lalu nomor PO. Stok terpenuhi hanya untuk PO aktif.']]), [34, 60]]]);
   }
   function eksporRekap() {
     const r = REKAP, g = (l, x) => [l, x.n, Math.round(x.nilai)];
@@ -1180,7 +1196,7 @@
     'sl-none': (k) => { slSet(k).clear(); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
     'jn-set': (no, b) => tandaiJenis(no, b.dataset.j),
-    'x-harga': () => eksporHarga(), 'x-rekap': () => eksporRekap(),
+    'x-harga': () => eksporHarga(), 'x-daftar': () => eksporDaftar(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-x': () => { S.bk = null; render(); },
     'bk-ok': () => { const r = S.bk.res; save('bk', () => post('simpanBarkos', { minggu: r.minggu, rows: r.rows }), 'Barkos minggu ' + r.minggu + ' disimpan (' + r.rows.length + ' baris)' + (r.kembar && r.kembar.length ? ', ' + r.kembar.length + ' PLU kembar, baris paling bawah dipakai' : '')); },

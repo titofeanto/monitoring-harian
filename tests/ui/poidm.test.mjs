@@ -354,3 +354,20 @@ test('daftar panjang: lima per kategori; satu PO terbuka dan bisa ditutup dari t
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); fs.rmSync(f, { force: true }); }
 });
+
+test('Daftar PO: tombol Excel mengikuti filter ada di toolbar', { skip }, async () => {
+  const srv = await startServer(8847, 'light');
+  try {
+    const h = await dom(8847, '/po-idm.html?fx=dummy-poidm');
+    assert.match(h, /data-act="x-daftar"[^>]*aria-label="Unduh Excel sesuai filter">Excel</);
+  } finally { srv.close(); }
+});
+
+test('Daftar PO: Excel sesuai filter terbentuk tanpa galat (toast berhasil)', { skip }, async () => {
+  const srv = await startServer(8848, 'light');
+  try {
+    const h = await dom(8848, '/po-idm.html?fx=dummy-poidm' + click('[data-act="x-daftar"]'));
+    assert.match(h, /File Excel diunduh/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});
