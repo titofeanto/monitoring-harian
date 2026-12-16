@@ -8,7 +8,7 @@
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
   const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), kat: '', nk: 5, bk_k: '', nb: 8, ns: 8, fp: false, nm: 4, jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
-  let DATA = null, VIEW = null, SUM = null, BK = [], STK = [], BKP = {}, TREN = null, CODE = '', REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
+  let DATA = null, VIEW = null, SUM = null, BK = [], BKFULL = [], POBY = {}, STK = [], BKP = {}, TREN = null, CODE = '', REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
   const BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -83,10 +83,10 @@
   function compute() {
     VIEW = C.allocate(DATA, DATA.today); SUM = C.ringkas(VIEW);
     REKAP = C.rekap(VIEW); BEDA = C.bedaHarga(VIEW); LS = C.lossSku(VIEW); RJ = C.rekapJenis(VIEW);
-    BK = DATA.barkos ? C.barkosMatch(DATA, VIEW) : [];
+    BKFULL = DATA.barkos ? C.barkosMatch(DATA, VIEW) : []; BK = BKFULL; POBY = {}; VIEW.po.forEach(p => { POBY[p.no_po] = p; });
     STK = HAL === 'stok' ? C.stokAktif(DATA) : [];
     TREN = HAL === 'stok' ? null : C.barkosTren(DATA);
-    BKP = {}; BK.filter(r => r.kategori === 'penuhi').forEach(r => r.po.forEach(x => { if (x.dapat > 0) (BKP[x.no_po] = BKP[x.no_po] || {})[r.plu] = true; }));
+    BKP = {}; BKFULL.filter(r => r.kategori === 'penuhi').forEach(r => r.po.forEach(x => { if (x.dapat > 0) (BKP[x.no_po] = BKP[x.no_po] || {})[r.plu] = true; }));
     VIEW.po.sort((a, b) => (RANK[a.status] || 0) - (RANK[b.status] || 0) || (a.aktif ? (a.tgl_expired < b.tgl_expired ? -1 : a.tgl_expired > b.tgl_expired ? 1 : a.tgl_po < b.tgl_po ? -1 : 1) : (a.tgl_expired > b.tgl_expired ? -1 : 1)));
   }
   const FILTERS = [
@@ -572,6 +572,14 @@
   const BK_ACT = { penuhi: ['Segera penuhi', 'PO ada, stok DT ready'], email: ['Ajukan PO', 'stok DT ready, PO belum ada'], tunggu_it: ['Tunggu intransit', 'stok DT kosong, barang di jalan'], po_kosong: ['Stok belum cukup', 'PO ada, stok DT habis atau terpakai PO lain'],
     stok_kosong: ['Stok DT kosong', 'PO belum ada, perlu suplai'], belum_map: ['Belum dipetakan', 'PLU belum ada di PLU mapping'] };
   const BK_URUT = Object.keys(BK_ACT);
+  /* Filter PO di Barkos sama dengan PO Monitoring (bulan, tanggal, jenis, NO PO). Barkos hanya mencocokkan PO aktif: PO yang sudah dikonfirmasi (terkirim atau dikonfirmasi kosong) tidak ikut.
+     Dengan filter aktif, hanya barkos yang punya PO lolos filter yang tampil, dan hanya PO itu yang ditulis; barkos tanpa PO (ajukan PO, stok kosong) disembunyikan. */
+  const poFilterAktif = () => !!(S.bl.size || S.tg.size || S.jn.size || S.pick.size);
+  const poLolos = p => !!p && blOk(p) && tgOk(p) && jnOk(p) && pickOk(p);
+  const poJenis = no => { const p = POBY[no]; return p && JN[p.jenis] ? JN[p.jenis] : ''; };
+  function bkSaring() {
+    BK = !poFilterAktif() ? BKFULL : BKFULL.map(r => { const po = r.po.filter(x => poLolos(POBY[x.no_po])); return po.length === r.po.length ? r : Object.assign({}, r, { po, kategori: r.kategori === 'penuhi' || r.kategori === 'po_kosong' ? (po.some(x => x.dapat > 0) ? 'penuhi' : 'po_kosong') : r.kategori }); }).filter(r => r.po.length);
+  }
   const bkUli = () => BK.filter(r => r.kategori !== 'non_uli');
   const ulangOf = plu => (TREN && TREN.ulang[plu]) || 0;
   const ulangTxt = plu => TREN && ulangOf(plu) >= TREN.batasUlang ? 'Berulang ' + ulangOf(plu) + '×' : '';
@@ -670,18 +678,19 @@
   const kecilBk = r => ['PLU ' + esc(r.plu), r.lama != null ? nf(r.lama) + ' hari tidak dikirim' : '', ulangTxt(r.plu) ? '<em class="neg">' + ulangTxt(r.plu) + '</em>' : '', itTxt(r)].filter(Boolean).join(' · ');
   function barisPenuhi(r) {
     const { x, lain } = poTxtBk(r);
-    return brow(esc(r.desc), (x.cukup ? 'Stok cukup ' + nf(x.butuh) + ' ctn' : 'Stok cukup ' + nf(x.dapat) + ' dari ' + nf(x.butuh) + ' ctn') + ' · PO ' + esc(x.no_po) + ' ' + sisaPo(x.sisa) + (lain > 0 ? ' · ' + lain + ' PO lain' : ''), 'bad', kecilBk(r), aksiBtn('po-go', x.no_po, 'Buka PO', 1));
+    return brow(esc(r.desc), (x.cukup ? 'Stok cukup ' + nf(x.butuh) + ' ctn' : 'Stok cukup ' + nf(x.dapat) + ' dari ' + nf(x.butuh) + ' ctn') + ' · PO ' + esc(x.no_po) + (poJenis(x.no_po) ? ' (' + esc(poJenis(x.no_po)) + ')' : '') + ' ' + sisaPo(x.sisa) + (lain > 0 ? ' · ' + lain + ' PO lain' : ''), 'bad', kecilBk(r), aksiBtn('po-go', x.no_po, 'Buka PO', 1));
   }
   function barisTunggu(r) {
     if (r.kategori === 'tunggu_it') return brow(esc(r.desc), 'Datang ' + tgl(r.itShip[0].eta) + ', stok DT kosong', '', kecilBk(r), '');
-    if (r.kategori === 'po_kosong') { const { x } = poTxtBk(r); return brow(esc(r.desc), 'PO ' + esc(x.no_po) + ' ada, stok DT belum cukup', '', kecilBk(r), aksiBtn('po-go', x.no_po, 'Buka PO')); }
+    if (r.kategori === 'po_kosong') { const { x } = poTxtBk(r); return brow(esc(r.desc), 'PO ' + esc(x.no_po) + (poJenis(x.no_po) ? ' (' + esc(poJenis(x.no_po)) + ')' : '') + ' ada, stok DT belum cukup', '', kecilBk(r), aksiBtn('po-go', x.no_po, 'Buka PO')); }
     return brow(esc(r.desc), 'Belum ada PO, stok DT kosong', '', kecilBk(r), '');
   }
   function pBarkos() {
     const bk = DATA.barkos, uli = bkUli(), nu = BK.length - uli.length;
     const tren = () => TREN.minggu.length ? fold('tren', 'Tren 12 minggu', TREN.minggu.filter(x => x.lebih).length + ' minggu di atas target ' + TREN.target, trenHtml(), false, 'po-flat') : '';
     const itf = () => fold('it-barkos', 'Intransit', itSub(), itHtml(), !!(S.it || S.msg.it), 'po-flat');
-    if (!bk || !BK.length) return bkUpHtml() + '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (.xlsx, maks 30 MB) tiap Senin.</p></section>' + tren();
+    const fbar = () => HAL === 'barkos' ? '<section class="card po-top" id="bkFp" aria-label="Filter PO">' + pickBarHtml() + '<p class="hint">' + (poFilterAktif() ? 'Filter PO: ' + esc(filterTxt()) + '. ' + BK.length + ' dari ' + BKFULL.length + ' barkos punya PO yang lolos filter. ' : '') + 'Hanya PO yang belum dikonfirmasi ikut; PO yang sudah dikonfirmasi tidak ditampilkan di Barkos.</p></section>' : '';
+    if (!bk || !BKFULL.length) return bkUpHtml() + '<section class="card st-top"><p class="empty">Belum ada report Barkos. Unggah file Feedback Barkos (.xlsx, maks 30 MB) tiap Senin.</p></section>' + tren();
     const nRep = uli.filter(r => ulangTxt(r.plu)).length, lebih = uli.length - TREN.target;
     const items = BK_URUT.map(k => ({ k, l: BK_ACT[k][0], n: uli.filter(r => r.kategori === k).length }));
     const pilih = items.some(x => x.k === S.bk_k && x.n) ? S.bk_k : (items.find(x => x.n) || {}).k || '';
@@ -694,7 +703,8 @@
       const baris = pilih === 'penuhi' ? barisPenuhi : pilih === 'belum_map' ? r => brow(esc(r.desc), 'PLU belum dipetakan', 'warn', kecilBk(r), aksiBtn('petakan-go', '', 'Petakan')) : barisTunggu;
       isi = '<section class="po-grp" id="bkIsi"><div class="po-grp-h"><h2>' + BK_ACT[pilih][0] + ' · ' + rows.length + '</h2>' + (pilih === 'penuhi' ? '<button type="button" class="po-link" data-act="bk-salin">Salin daftar</button>' : '') + '</div><ul class="po-list">' + shown.map(baris).join('') + '</ul>' + lagiBtn('bkLagi', rows.length - shown.length, 8) + '</section>';
     }
-    return atas + isi + tren() + itf();
+    if (!uli.length && poFilterAktif()) isi = '<section class="card st-top"><p class="empty">Tidak ada barkos dengan PO yang lolos filter ini.</p></section>';
+    return fbar() + atas + isi + tren() + itf();
   }
 
   /* ---------- Intransit (file Detention Dry) ----------
@@ -956,6 +966,7 @@
     const tb = $('poTabs'); tb.hidden = tabs.length < 2;
     tb.innerHTML = tabs.map(t => '<button type="button" role="tab" id="po-t-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="poPanel" aria-selected="' + (t[0] === S.tab) + '" tabindex="' + (t[0] === S.tab ? 0 : -1) + '">' + t[1] + '</button>').join('');
     $('poPanel').setAttribute('aria-labelledby', 'po-t-' + S.tab);
+    if (HAL === 'barkos' || S.tab === 'barkos') bkSaring(); else BK = BKFULL;
     recalcRekap();
     $('poPanel').innerHTML = S.tab === 'stok' ? pStok() : S.tab === 'barkos' ? pBarkos() : S.tab === 'mati' ? pMati() : S.tab === 'harga' ? pHarga() : S.tab === 'belum' ? pMap() : S.tab === 'master' ? pMaster() : pPo();
   }

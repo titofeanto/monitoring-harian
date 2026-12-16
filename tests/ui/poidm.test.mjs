@@ -380,3 +380,20 @@ test('Beda harga: kolom Efektif sejak menampilkan tanggal mulai berlaku harga DT
     assert.doesNotMatch(h, /harga DT sejak/, 'tanggal pindah dari keterangan ke kolom sendiri');
   } finally { srv.close(); }
 });
+
+test('Barkos: filter PO seperti PO Monitoring (jenis, tanggal, NO PO), tiap PO ditulis jenisnya, hanya PO yang belum dikonfirmasi', { skip }, async () => {
+  const srv = await startServer(8935, 'light');
+  try {
+    const U = '/idm-barkos.html?fx=dummy-poidm-stok';
+    let h = await dom(8935, U);
+    assert.match(h, /id="sl-jn"/); assert.match(h, /id="sl-tg"/); assert.match(h, /id="sl-bl"/); assert.match(h, /id="sl-po"/);
+    assert.match(text(h), /PO RHBQ90002 \(Reguler\)/, 'jenis PO ikut di baris barkos');
+    assert.match(text(h), /Hanya PO yang belum dikonfirmasi ikut/, 'PO terkonfirmasi tidak ditampilkan di Barkos');
+    h = await dom(8935, U + click('[data-sl="jn"][value="cmo"]'));
+    assert.doesNotMatch(text(/id="bkIsi"[\s\S]*?<\/section>/.exec(h) ? /id="bkIsi"[\s\S]*?<\/section>/.exec(h)[0] : h), /RHBQ90002/, 'filter CMO: PO reguler tidak muncul');
+    assert.match(text(h), /Filter PO: jenis CMO/);
+    h = await dom(8935, U + click('[data-sl="jn"][value="reguler"]'));
+    assert.match(text(h), /PO RHBQ90002 \(Reguler\)/);
+    assert.ok(!/id="__errs"/.test(h));
+  } finally { srv.close(); }
+});

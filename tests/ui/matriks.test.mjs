@@ -28,7 +28,9 @@ test('Matriks SKU KPI: satu flag per tabel, baris toko, kolom SKU, tanda dan rin
     assert.equal(aktif.length, 1, 'hanya satu flag terpilih');
     assert.match(p, /role="group" aria-label="Flag SKU KPI \(satu flag per tabel\)"/);
     assert.match(p, /<table class="mx">/); assert.match(p, /<th class="mx-n" scope="row"><b>/); assert.match(p, /<th class="mx-k" scope="col"><button type="button" data-mxsku=/);
-    assert.match(p, /class="mx-c t">✓<\/td>|class="mx-c b"><\/td>/, 'sel tercapai atau belum');
+    assert.match(p, /class="mx-c t">✓<\/td>|class="mx-c b"><span class="mx-z">○<\/span><\/td>/, 'sel tercapai atau belum beli (○)');
+    assert.match(p, /class="mx-c x"><\/td>/, 'bukan daftar toko: sel kosong bergaris, tanpa tanda');
+    assert.doesNotMatch(p, /class="mx-x"/, 'tidak ada lagi titik');
     assert.match(p, /<td class="mx-t[^"]*">\d+\/\d+<\/td>/, 'ringkasan tercapai dari daftar per toko');
     assert.match(p, /\d+ toko, \d+ SKU/);
     assert.ok(!/NaN|undefined/.test(p));

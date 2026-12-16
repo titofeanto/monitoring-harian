@@ -11,10 +11,10 @@
   let CTX = null;
 
   const isiCell = (c, isi) => {
-    if (!c) return '<span class="mx-x" title="Bukan daftar toko ini">·</span>';
+    if (!c) return '';   // SKU tidak ada di daftar toko itu: sel abu bergaris tanpa tanda
     if (isi === 'qty') return c.qty ? nf.format(c.qty) : '<span class="mx-z">0</span>';
-    if (isi === 'pct') return c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '';
-    return c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '';
+    if (isi === 'pct') return c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '<span class="mx-z">○</span>';
+    return c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '<span class="mx-z">○</span>';
   };
   const CLS = { tercapai: 't', masuk: 'm', belum: 'b' };
 
@@ -55,7 +55,7 @@
       '<label class="td-sh"><input type="checkbox" id="mxKur"' + (MX.kurang ? ' checked' : '') + '><span>Hanya toko yang masih kurang</span></label>' +
       '<p class="tb-meta"><span id="mxMeta"></span></p></section>' +
       '<section class="card mx-card"><div id="mxTbl"></div>' +
-      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · kosong belum beli · titik: SKU tidak ada di daftar toko itu. Ketuk judul SKU untuk mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
+      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU itu tidak ada di daftar toko tersebut. Ketuk judul SKU untuk mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
     const buItems = () => pil.bu.map(b => ({ v: b, t: buLabel(b) }));
     const catItems = () => pil.cat.map(c => ({ v: c, t: c }));
     const skuOk = x => (!MX.bu.size || MX.bu.has(x.bu)) && (!MX.cat.size || MX.cat.has(x.cat));

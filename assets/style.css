@@ -2646,7 +2646,7 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .mx .mx-c.t{color:var(--ink);background:var(--surface-2)}
 .mx .mx-c.m{color:var(--warn);background:var(--warn-bg)}
 .mx .mx-c.b{background:var(--surface)}
-.mx .mx-c.x{background:var(--surface-2);color:var(--ink-3)}
+.mx .mx-c.x{background:repeating-linear-gradient(135deg,var(--surface-2) 0 5px,var(--line) 5px 6px)}
 .mx .mx-x,.mx .mx-z{color:var(--ink-3);font-weight:400}
 .mx .mx-t{position:sticky;right:0;z-index:1;min-width:48px;padding:0 8px;text-align:right;font-weight:600;border-left:1px solid var(--line)}
 .mx thead .mx-t{z-index:3}
