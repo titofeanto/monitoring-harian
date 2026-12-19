@@ -1229,7 +1229,7 @@ if (typeof module !== 'undefined') {
   function renderAll() { fabPaint(); renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); renderMatriks(); }
   function renderMatriks() {
     if (!CURTAB || CURTAB.id !== 'tab-matriks' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHMatriksUi) return;
-    window.MHMatriksUi.render($('p-matriks'), { M, model: MODEL });
+    window.MHMatriksUi.render($('p-matriks'), { M, model: MODEL, toast });
   }
   function renderKunj() {
     if (!CURTAB || CURTAB.id !== 'tab-kunj' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHKunj) return;

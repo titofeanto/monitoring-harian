@@ -90,3 +90,13 @@ test('Matriks SKU KPI: Divisi (Home Care, Personal Care, ...) dan Category (Oral
     assert.match(c, /id="sl-cat"[\s\S]*?<b>[^<]+<\/b><\/summary>/); assert.ok(!/__errs/.test(c));
   } finally { srv.close(); }
 });
+
+test('Matriks SKU KPI: Bagikan gambar membuat PNG tanpa galat dan memberi tahu cara pakainya', { skip }, async () => {
+  const srv = await startServer(8935, 'light');
+  try {
+    const h = await dom(8935, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-mxbagi]'));
+    assert.ok(!/id="__errs"/.test(h), 'tanpa galat skrip');
+    assert.match(panel(h), /data-mxbagi="1"[^>]*>Bagikan gambar<\/button><button[^>]*data-mxunduh="1"[^>]*>Unduh</, 'tombol bagikan dan unduh');
+    assert.match(h, /id="toast"[^>]*>(Gambar disalin\. Tempel dengan Ctrl\+V di WhatsApp Web|Gambar diunduh, lampirkan di WA)</, 'toast hasil: ' + (/id="toast"[^>]*>([^<]*)/.exec(h) || [])[1]);
+  } finally { srv.close(); }
+});

@@ -1,0 +1,96 @@
+/* Gambar Matriks SKU KPI untuk dibagikan ke WhatsApp. Digambar di canvas (tanpa library), lalu:
+   - HP: lembar bagikan sistem (navigator.share dengan file)
+   - Laptop: disalin ke clipboard sebagai PNG, tinggal Ctrl+V di WhatsApp Web
+   - cadangan: unduh PNG.
+   spec = { judul, sub: [teks], skus: [{ nama, sudah, punya }], tokos: [{ nama, info, sel: [{ t, st } | null], total, ok }], ket } */
+(function () {
+  const FONT = 'Geist, system-ui, -apple-system, "Segoe UI", sans-serif';
+  const C = { bg: '#FFFFFF', ink: '#18181B', ink2: '#52525B', ink3: '#A1A1AA', line: '#E4E4E7', t: '#F4F4F5', m: '#FEF3C7', mInk: '#92400E', ok: '#166534', head: '#18181B' };
+  const BARIS_MAX = 150;
+  const NAMA_W = 208, KOL_W = 40, TOT_W = 60, BARIS_H = 32, PAD = 20, MAKS_PX = 12e6;
+
+  function ukur(spec) {
+    const g = document.createElement('canvas').getContext('2d');
+    g.font = '600 13px ' + FONT;
+    const labW = Math.min(160, Math.max(48, ...spec.skus.map(s => Math.ceil(g.measureText(s.nama).width) + 8)));
+    const n = Math.min(spec.tokos.length, BARIS_MAX);
+    const lebar = PAD * 2 + NAMA_W + spec.skus.length * KOL_W + TOT_W;
+    const judulH = 28 + spec.sub.length * 20 + 12, headH = labW + 24, ketH = 52 + (spec.tokos.length > n ? 22 : 0);
+    return { labW, n, lebar: Math.max(lebar, 360), judulH, headH, tinggi: PAD + judulH + headH + n * BARIS_H + ketH };
+  }
+
+  function potong(g, t, w) {
+    if (g.measureText(t).width <= w) return t;
+    while (t.length > 1 && g.measureText(t + '…').width > w) t = t.slice(0, -1);
+    return t + '…';
+  }
+
+  function gambar(canvas, spec) {
+    const u = ukur(spec), S = Math.min(2, Math.sqrt(MAKS_PX / (u.lebar * u.tinggi)));
+    canvas.width = Math.round(u.lebar * S); canvas.height = Math.round(u.tinggi * S);
+    const g = canvas.getContext('2d');
+    g.scale(S, S); g.fillStyle = C.bg; g.fillRect(0, 0, u.lebar, u.tinggi); g.textBaseline = 'middle';
+    let y = PAD;
+    g.fillStyle = C.ink; g.font = '600 18px ' + FONT; g.textAlign = 'left'; g.fillText(spec.judul, PAD, y + 10);
+    g.fillStyle = C.ink2; g.font = '400 13px ' + FONT;
+    spec.sub.forEach((s, i) => g.fillText(s, PAD, y + 34 + i * 20));
+    y += u.judulH;
+    const x0 = PAD + NAMA_W, xT = x0 + spec.skus.length * KOL_W;
+    // judul kolom: nama SKU tegak, di bawahnya sudah/punya
+    g.fillStyle = C.t; g.fillRect(PAD, y, u.lebar - PAD * 2, u.headH);
+    g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'left'; g.fillText('Toko', PAD + 8, y + u.headH / 2);
+    spec.skus.forEach((s, i) => {
+      const cx = x0 + i * KOL_W + KOL_W / 2;
+      g.save(); g.translate(cx, y + 6 + u.labW); g.rotate(-Math.PI / 2); g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'left';
+      g.fillText(potong(g, s.nama, u.labW), 0, 0); g.restore();
+      g.fillStyle = C.ink2; g.font = '500 11px ' + FONT; g.textAlign = 'center'; g.fillText(s.sudah + '/' + s.punya, cx, y + u.headH - 10);
+    });
+    g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'center'; g.fillText('Jml', xT + TOT_W / 2, y + u.headH / 2);
+    y += u.headH;
+    // baris toko
+    spec.tokos.slice(0, u.n).forEach(t => {
+      g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(PAD, y + BARIS_H - .5); g.lineTo(u.lebar - PAD, y + BARIS_H - .5); g.stroke();
+      g.textAlign = 'left'; g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.fillText(potong(g, t.nama, NAMA_W - 12), PAD + 8, y + (t.info ? 10 : 16));
+      if (t.info) { g.fillStyle = C.ink2; g.font = '400 11px ' + FONT; g.fillText(potong(g, t.info, NAMA_W - 12), PAD + 8, y + 24); }
+      t.sel.forEach((c, i) => {
+        const x = x0 + i * KOL_W;
+        if (!c) {   // SKU tidak ada di daftar toko itu: sel abu bergaris
+          g.save(); g.beginPath(); g.rect(x, y, KOL_W, BARIS_H - 1); g.clip(); g.fillStyle = C.t; g.fillRect(x, y, KOL_W, BARIS_H);
+          g.strokeStyle = C.line; g.beginPath(); for (let k = -BARIS_H; k < KOL_W; k += 6) { g.moveTo(x + k, y + BARIS_H); g.lineTo(x + k + BARIS_H, y); } g.stroke(); g.restore(); return;
+        }
+        if (c.st === 'tercapai') { g.fillStyle = C.t; g.fillRect(x, y, KOL_W, BARIS_H - 1); } else if (c.st === 'masuk') { g.fillStyle = C.m; g.fillRect(x, y, KOL_W, BARIS_H - 1); }
+        g.textAlign = 'center'; g.fillStyle = c.st === 'masuk' ? C.mInk : c.st === 'tercapai' ? C.ink : C.ink3; g.font = (c.st === 'belum' ? '400' : '700') + ' 13px ' + FONT;
+        g.fillText(c.t, x + KOL_W / 2, y + BARIS_H / 2);
+      });
+      g.textAlign = 'center'; g.fillStyle = t.ok ? C.ok : C.ink; g.font = '600 13px ' + FONT; g.fillText(t.total, xT + TOT_W / 2, y + BARIS_H / 2);
+      y += BARIS_H;
+    });
+    g.textAlign = 'left'; g.fillStyle = C.ink2; g.font = '400 12px ' + FONT;
+    if (spec.tokos.length > u.n) { g.fillText('Menampilkan ' + u.n + ' dari ' + spec.tokos.length + ' toko. Persempit saringan untuk melihat sisanya.', PAD, y + 16); y += 22; }
+    g.fillText(spec.ket[0], PAD, y + 20); g.fillText(spec.ket[1], PAD, y + 38);
+    return canvas;
+  }
+
+  const blob = spec => new Promise((ok, gagal) => gambar(document.createElement('canvas'), spec).toBlob(b => b ? ok(b) : gagal(new Error('toBlob kosong')), 'image/png'));
+
+  function unduh(b, nama) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nama; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
+
+  // Mengembalikan 'bagikan' | 'salin' | 'unduh' | 'batal'. Dipanggil langsung dari klik: clipboard dan share butuh gestur pengguna,
+  // maka Blob diberikan sebagai Promise supaya gambar boleh selesai dibuat setelah klik.
+  async function kirim(spec, nama, mode) {
+    const p = blob(spec), layarSentuh = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    if (mode !== 'unduh' && !layarSentuh && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]); return 'salin'; } catch (e) { /* izin ditolak: lanjut unduh */ }
+    }
+    const b = await p;
+    if (mode !== 'unduh' && layarSentuh) {
+      const files = [new File([b], nama, { type: 'image/png' })];
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files }); return 'bagikan'; } catch (e) { if (e && e.name === 'AbortError') return 'batal'; }
+      }
+    }
+    unduh(b, nama); return 'unduh';
+  }
+
+  window.MHMatriksImg = { gambar, blob, kirim, ukur, BARIS_MAX };
+})();
