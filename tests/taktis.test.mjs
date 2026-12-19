@@ -98,3 +98,9 @@ test('view=taktis: akun DT hanya DT sendiri; tanpa brief respons kosong; salesma
   assert.equal(get(setup(SHEETS()), { view: 'taktis', code: 'kS' }).error, 'forbidden');
   assert.equal(get(setup(SHEETS()), { view: 'taktis', code: 'salah' }).error !== undefined, true);
 });
+
+test('taktisHitung_: sampai = tanggal terakhir di extract; kosong bila tanpa extract', () => {
+  const r = G.taktisHitung_(Object.assign({ kodeList: ['65690473'], mulai: '2026-11-01', selesai: '2026-12-31' }, base));
+  assert.match(r.sampai, /^2026-12-\d{2}$/);
+  assert.equal(G.taktisHitung_(Object.assign({ kodeList: ['65690473'], mulai: '2026-11-01', selesai: '2026-12-31' }, base, { dms: [] })).sampai, '');
+});

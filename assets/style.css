@@ -2694,3 +2694,6 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .mx-sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;margin:0 auto;max-width:480px;border-radius:16px 16px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.2);padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .mx-pop{position:fixed;z-index:1100;width:min(320px,calc(100vw - 16px));max-height:60vh;overflow:auto;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.18);pointer-events:none}
 .mx-sc{position:relative;isolation:isolate}
+
+/* Matriks: sel Banded yang terbeli di bulan sebelumnya dalam kuartal */
+.mx .mx-lalu{font-size:12px;font-weight:400}

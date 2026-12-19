@@ -17,9 +17,10 @@
   function sel(j, i) {
     const qty = +i.qty || 0, adaTarget = j === 'FOKUS' ? i.got !== undefined : !!i.jp;
     const got = j === 'FOKUS' ? i.got : i.jp ? i.jp.got : qty > 0;
-    const st = adaTarget ? (got ? 'tercapai' : qty > 0 ? 'masuk' : 'belum') : (qty > 0 ? 'tercapai' : 'belum');
+    const lalu = j === 'BANDED' && !(qty > 0) && i.lalu && i.lalu.length ? i.lalu[i.lalu.length - 1] : '';   // Banded dihitung per kuartal
+    const st = lalu ? 'tercapai' : adaTarget ? (got ? 'tercapai' : qty > 0 ? 'masuk' : 'belum') : (qty > 0 ? 'tercapai' : 'belum');
     const t = j === 'FOKUS' ? +i.soq || 0 : i.jp ? +i.jp.moq || 0 : 0;
-    return { st, qty, pct: t > 0 ? qty / t : null };
+    return Object.assign({ st, qty, pct: t > 0 ? qty / t : null }, lalu ? { lalu } : {});
   }
   const RANK = { belum: 0, masuk: 1, tercapai: 2 };
 
@@ -37,7 +38,7 @@
         if (row.sel[i.bp] || (fbu.size && !fbu.has(i.bu || '')) || (fcat.size && !fcat.has(i.cat || '')) || (fsku.size && !fsku.has(i.bp))) return;
         const c = sel(j, i); row.sel[i.bp] = c; row.n++; if (c.st === 'tercapai') row.tercapai++; else if (c.st === 'masuk') row.masuk++;
         let s = idx[i.bp]; if (!s) { s = idx[i.bp] = { bp: i.bp, nama: i.nama, bu: i.bu || '', punya: 0, sudah: 0 }; skus.push(s); }
-        s.punya++; if (c.qty > 0) s.sudah++;
+        s.punya++; if (c.qty > 0 || c.lalu) s.sudah++;
       });
       if (!row.n) return;   // tidak ada SKU terpilih di daftar toko ini
       row.missing = row.n - row.tercapai;

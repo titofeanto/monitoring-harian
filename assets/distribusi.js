@@ -56,10 +56,12 @@
   function headHtml(v) {
     if (!D.briefs.length) return '<h2>Belum ada brief</h2><p class="hint">' + (pusat() ? 'Tambahkan brief taktis: nama, periode, dan daftar kode SKU.' : 'Pusat belum menambahkan brief.') + '</p>' + (pusat() ? '<button type="button" class="btn main" data-ed="baru">Brief baru</button>' : '');
     const b = v.b, cat = v.total ? C.catatanSumber(v.total.sumber) : '';
+    const sd = v.kode.map(k => ({ n: v.nama[k] || k, t: (v.hasil[k] || {}).sampai })).filter(x => x.t), sama = sd.every(x => x.t === sd[0].t);
+    const data = !sd.length ? '' : 'Data extract s.d. ' + (sama ? tgl(sd[0].t) : sd.map(x => x.n + ' ' + tgl(x.t)).join(', '));
     return '<div class="ds-top"><label class="ds-sel"><span>Brief</span><select id="dsBrief" aria-label="Pilih brief">' + D.briefs.map(x => '<option value="' + esc(x.id) + '"' + (x.id === b.id ? ' selected' : '') + '>' + esc(x.nama) + '</option>').join('') + '</select></label>' +
       (pusat() ? '<div class="ds-act"><button type="button" class="btn plain sm" data-ed="baru">Brief baru</button><button type="button" class="btn plain sm" data-ed="ubah">Ubah</button></div>' : '') + '</div>' +
       '<p class="ds-per">' + esc(tgl(b.mulai)) + ' sampai ' + esc(tgl(b.selesai)) + ' · target distribusi ' + nf.format(b.target_pct) + '% toko' + (b.catatan ? ' · ' + esc(b.catatan) : '') + '</p>' +
-      (cat ? '<p class="hint">' + esc(cat) + '</p>' : '') +
+      (data ? '<p class="hint ds-sd">' + esc(data) + '</p>' : '') + (cat ? '<p class="hint">' + esc(cat) + '</p>' : '') +
       (v.total && v.total.tidakCocok.length ? '<p class="td-warn">Kode tidak ditemukan di Master Produk: ' + v.total.tidakCocok.map(esc).join(', ') + '. Kode itu tidak dihitung.</p>' : '');
   }
   function filterHtml(v) {

@@ -480,6 +480,10 @@ function buildModel(payload, now) {
     }));
     if (!kpiRows.some(x => x.jenis === 'FOKUS')) tF.rows.forEach(r => { const ch = str(at(r, fC)), bp = str(at(r, fB)); if (ch && bp) kpiRows.push({ jenis: 'FOKUS', ch, bp, nama: base2pname[bp] || base2name[bp] || bp, sd: '' }); });
   }
+  // Trend per outlet memakai kode Parent SKU atau SKUCode; keduanya dipetakan ke LEVEL-9.
+  const kodeBp = {};
+  tP.rows.forEach(r => { const bp = str(at(r, pB)), ps = str(at(r, pPs)); if (bp && ps) { const l = kodeBp[ps] = kodeBp[ps] || []; if (l.indexOf(bp) < 0) l.push(bp); } });
+  Object.keys(sku2base).forEach(k => { const l = kodeBp[k] = kodeBp[k] || []; if (l.indexOf(sku2base[k]) < 0) l.push(sku2base[k]); });
   const trendOut = {}, tTr = table(T.TREND_OUTLET), trO = tTr.col('outlet'), trB = tTr.col('bulan'), trS = tTr.col('sku');
   tTr.rows.forEach(r => { const o = str(at(r, trO)), b = perKey(at(r, trB)); if (!o || !/^\d{4}-\d{2}$/.test(b)) return; (trendOut[o] = trendOut[o] || {})[b] = str(at(r, trS)).split(',').map(x => x.trim()).filter(Boolean); });
   const pasangan = KC ? KC.pasanganOf(cfg.dsr_berbagi_toko) : [];
@@ -504,7 +508,7 @@ function buildModel(payload, now) {
     const cov = buCoverage(d.kode), okBp = bp => !cov.length || !bp || !base2bu[bp] || cov.includes(base2bu[bp]);
     const toko = [];
     Object.values(pjpMaster).forEach(list => list.forEach(x => { if (normName(x.sm) === normName(d.nama)) toko.push(x); }));
-    return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
+    return KC.hitung({ toko, tx: txAll.filter(x => x.dk === d.kode), kpi: kpiRows, trend: trendOut, trendBp: k => kodeBp[k] || [], tanggal: kunjTanggal, target: num(cfg.target_belanja_minggu) || 3,
       skuOk: sku => okBp(sku2base[sku]), bpOk: okBp, buOf: bp => base2bu[bp] || '', catOf: bp => base2cat[bp] || '',
       fokusRate: num(cfg.rate_sku_fokus), soq: (kode, bp) => (soqBy[kode] && soqBy[kode][bp]) || 0, jasper: npdAktif ? t => { const m = {}; [t.sub, t.ch].forEach(tp => (npdBySub[str(tp).toUpperCase()] || []).forEach(it => { if (!m[it.bp]) m[it.bp] = it; })); return m; } : null });
   }
@@ -553,7 +557,7 @@ function buildModel(payload, now) {
     dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     bpKunciPeta: Object.keys(bpSkuList).reduce((o, bp) => { const par = Object.keys(bpParCount[bp] || {}).sort((a, b) => bpParCount[bp][b] - bpParCount[bp][a] || (a < b ? -1 : 1)); o[bp] = par.concat(bpSkuList[bp].filter(k => par.indexOf(k) < 0)); return o; }, {}),
-    lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
+    lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjTrend: Object.keys(Object.values(trendOut).reduce((o, x) => Object.assign(o, x), {})).sort(), kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     builtAt: payload.builtAt || '',
     counts: { extract: tE.rows.length, norms: tN.rows.length, fokus: tF.rows.length, outlet: tO.rows.length, produk: tP.rows.length },
     warn, note, dsrList,

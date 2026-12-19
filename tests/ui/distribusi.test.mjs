@@ -26,6 +26,7 @@ test('Distribusi SKU pusat: brief, kartu per SKU, persen terhadap garis target, 
     assert.match(m, /DAM\/AAM Challenge Hairmask/); assert.match(m, /1 Nov 2026 sampai 31 Des 2026 · target distribusi 90% toko/);
     assert.match(m, /Nov 2026 dari trend per outlet \(per bulan\), Des 2026 dari extract \(per tanggal\)\./);
     assert.match(m, /Kode tidak ditemukan di Master Produk: 99999/);
+    assert.match(m, /Data extract s\.d\. /, 'tanggal extract tertulis');
     assert.equal((m.match(/class="card ds-sku"/g) || []).length, 2, 'dua SKU');
     assert.match(m, /SUNSILK MASK CERAMIDE-DYNOXIDIL 64X20ML/); assert.match(m, /8991/);
     assert.match(m, /<b>\d+<\/b> dari 16 toko/, 'target = toko dua DT (8 + 8)');

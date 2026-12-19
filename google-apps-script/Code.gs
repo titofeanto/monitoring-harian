@@ -3391,11 +3391,12 @@ function taktisHitung_(in_) {
   const item = peta.item.map(x => ({ kode: x.kode, nama: x.nama, barcode: x.barcode, n: x.sku.length, sku: x.sku, m: tokos.map(() => 0), _set: x.sku.reduce((a, s) => { a[s] = true; return a; }, Object.create(null)) }));
   const skuItem = Object.create(null); item.forEach((x, i) => Object.keys(x._set).forEach(s => { (skuItem[s] = skuItem[s] || []).push(i); }));
   // DMS: qty bersih per toko, SKUCode, bulan
+  let sampai = '';
   const dmsBulan = Object.create(null), net = Object.create(null), dms = in_.dms || [];
   if (dms.length) {
     const h = dms[0], cO = rankColIdx_(h, ['Outlet', 'Kode Outlet Bersih']), cK = rankColIdx_(h, ['SKUCode', 'SKU Code']), cQ = rankColIdx_(h, ['TotalQuantity(PCS)', 'TotalQuantity (PCS)']), cD = rankColIdx_(h, ['INVDate', 'InvDate', 'Tanggal']);
     if (cO >= 0 && cK >= 0 && cQ >= 0 && cD >= 0) dms.slice(1).forEach(r => {
-      const d = asrtIso_(r[cD]); if (!d) return; dmsBulan[d.slice(0, 7)] = true;
+      const d = asrtIso_(r[cD]); if (!d) return; dmsBulan[d.slice(0, 7)] = true; if (d > sampai) sampai = d;
       if (d < mulai || d > selesai) return;
       const k = String(r[cK]).trim(); if (!skuItem[k]) return;
       const o = norm(r[cO]); if (tIdx[o] === undefined) return;
@@ -3419,11 +3420,11 @@ function taktisHitung_(in_) {
     });
   }
   const sumber = {}; bulan.forEach(b => { sumber[b] = dmsBulan[b] ? 'dms' : trendBulan[b] ? 'trend' : 'kosong'; });
-  return { bulan: bulan, sumber: sumber, tokos: tokos, item: item.map(x => ({ kode: x.kode, nama: x.nama, barcode: x.barcode, n: x.n, sku: x.sku, m: x.m })), tidakCocok: peta.tidakCocok };
+  return { bulan: bulan, sumber: sumber, sampai: sampai, tokos: tokos, item: item.map(x => ({ kode: x.kode, nama: x.nama, barcode: x.barcode, n: x.n, sku: x.sku, m: x.m })), tidakCocok: peta.tidakCocok };
 }
 
 
-const TAKTIS_CACHE = 'taktis_v1_';   // naikkan versi bila bentuk respons berubah
+const TAKTIS_CACHE = 'taktis_v2_';   // naikkan versi bila bentuk respons berubah
 /** Brief taktis dari Sheet pusat: [{ id, nama, mulai, selesai, target_pct, catatan, kode: [kode masukan] }]. Tab belum ada = daftar kosong. */
 function taktisBrief_(ss) {
   const hdr = readObjs_(ss, 'BRIEF_TAKTIS'), sku = readObjs_(ss, 'BRIEF_TAKTIS_SKU'), by = Object.create(null);

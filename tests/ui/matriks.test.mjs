@@ -33,6 +33,7 @@ test('Matriks SKU KPI: satu flag per tabel, baris toko, kolom SKU, tanda dan rin
     assert.doesNotMatch(p, /class="mx-x"/, 'tidak ada lagi titik');
     assert.match(p, /<td class="mx-t[^"]*">\d+\/\d+<\/td>/, 'ringkasan tercapai dari daftar per toko');
     assert.match(p, /\d+ toko, \d+ SKU/);
+    assert.match(p, /id="mxPer">(Bulan|Kuartal)[^<]*extract s\.d\. \d+ \w+ \d{4}/, 'periode data flag aktif tertulis');
     assert.ok(!/NaN|undefined/.test(p));
   } finally { srv.close(); }
 });

@@ -10,20 +10,33 @@
   const MX = { j: '', isi: 'cek', sm: '', ch: '', q: '', kurang: false, urut: 'kurang', bp: '', limit: 60, info: '', key: '', bu: new Set(), cat: new Set(), sku: new Set(), sl: {}, slq: {} };
   let CTX = null, LAST = null;
 
+  const bln = ym => BLN[+ym.slice(5, 7)];
   const isiCell = (c, isi) => {
     if (!c) return '';   // SKU tidak ada di daftar toko itu: sel abu bergaris tanpa tanda
+    if (c.lalu) return '<span class="mx-lalu">' + bln(c.lalu) + '</span>';
     if (isi === 'qty') return c.qty ? nf.format(c.qty) : '<span class="mx-z">0</span>';
     if (isi === 'pct') return c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '<span class="mx-z">○</span>';
     return c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '<span class="mx-z">○</span>';
   };
   const CLS = { tercapai: 't', masuk: 'm', belum: 'b' };
-  const sel = (c, isi) => !c ? null : { st: c.st, t: isi === 'qty' ? nf.format(c.qty || 0) : isi === 'pct' ? (c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '○') : c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '○' };
+  const sel = (c, isi) => !c ? null : { st: c.st, t: c.lalu ? bln(c.lalu) : isi === 'qty' ? nf.format(c.qty || 0) : isi === 'pct' ? (c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '○') : c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '○' };
   // Stok DT dan intransit satu SKU (karton) dari model.kunjStok; null bila stok DT belum diunggah.
   const stokOf = bp => {
     const st = CTX.model.kunjStok && CTX.model.kunjStok[bp]; if (!st) return null;
     return { ada: st.ada, ctn: st.skus.reduce((a, z) => a + z.ctn, 0), it: st.itCtn || 0, eta: st.itEta || '', ship: st.itShip || [], rinci: st.rinci || [] };
   };
   const k1 = v => CTX.M.idn1.format(v);
+  // Data yang dipakai flag aktif. Banded dihitung per kuartal: bulan tertutup dari trend per outlet, bulan berjalan dari extract.
+  function periode() {
+    const { model } = CTX, t = model.kunjTanggal, ym = t.slice(0, 7), now = bln(ym) + ' ' + ym.slice(0, 4);
+    const lalu = MX.j === 'BANDED' ? window.MHKunjCalc.kuartalSebelum(ym) : [];
+    if (!lalu.length) return (MX.j === 'BANDED' ? 'Kuartal mulai ' : 'Bulan ') + now + ' · extract s.d. ' + tgl(t);
+    const ada = lalu.filter(b => (model.kunjTrend || []).indexOf(b) >= 0), kosong = lalu.filter(b => ada.indexOf(b) < 0);
+    return 'Kuartal ' + bln(lalu[0]) + '–' + bln(window.MHKunjCalc.geserBulan(lalu[0], 2)) + ' ' + ym.slice(0, 4) +
+      (ada.length ? ' · ' + ada.map(bln).join(', ') + ' dari trend per outlet' : '') + ' · ' + bln(ym) + ' dari extract s.d. ' + tgl(t) +
+      (kosong.length ? ' · data ' + kosong.map(bln).join(', ') + ' belum ada' : '');
+  }
+  const ketBulan = () => MX.j === 'BANDED' && window.MHKunjCalc.kuartalSebelum(CTX.model.kunjTanggal.slice(0, 7)).length ? '✓ beli ' + bln(CTX.model.kunjTanggal.slice(0, 7)) + ' · nama bulan = terakhir beli di bulan itu' : '';
   // Isi gambar mengikuti saringan yang sedang aktif, bukan hanya baris yang sudah ditampilkan di layar.
   function spesGambar() {
     const { model } = CTX, m = LAST, flag = X.flagTersedia(model.dsrList).find(f => f.j === MX.j), saring = [];
@@ -31,10 +44,10 @@
     ['bu', 'cat', 'sku'].forEach(k => { if (MX[k].size) saring.push({ bu: 'Divisi', cat: 'Category', sku: 'SKU' }[k] + ' ' + MX[k].size + ' dipilih'); });
     return {
       judul: 'Matriks SKU KPI' + (flag ? ' · ' + flag.label : ''),
-      sub: [(model.dt.nama || model.dt.kode) + ' · ' + nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU' + ' · data s.d. ' + tgl(model.kunjTanggal)].concat(saring.length ? [saring.join(' · ')] : []),
+      sub: [(model.dt.nama || model.dt.kode) + ' · ' + nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU', periode()].concat(saring.length ? [saring.join(' · ')] : []),
       skus: m.skus.map(k => { const z = stokOf(k.bp); return { nama: k.nama, sudah: k.sudah, punya: k.punya, stok: z ? k1(z.ctn) : null, it: z && z.it > 0 ? k1(z.it) : '' }; }),
       tokos: m.tokos.map(t => ({ nama: t.nama, info: [t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · '), sel: m.skus.map(k => sel(t.sel[k.bp], MX.isi)), total: t.tercapai + '/' + t.n, ok: !t.missing })),
-      ket: ['✓ tercapai · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU tidak ada di daftar toko', 'Isi sel: ' + ({ cek: 'centang', qty: 'qty (pcs)', pct: 'persen target' }[MX.isi]) + ' · Jml = SKU tercapai dari daftar toko']
+      ket: ['✓ tercapai · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU tidak ada di daftar toko', 'Isi sel: ' + ({ cek: 'centang', qty: 'qty (pcs)', pct: 'persen target' }[MX.isi]) + ' · Jml = SKU tercapai dari daftar toko' + (ketBulan() ? ' · ' + ketBulan() : '')]
     };
   }
   const namaFile = () => 'matriks-sku-kpi-' + String(CTX.model.dt.nama || CTX.model.dt.kode).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + (CTX.model.kunjTanggal || 'data') + '.png';
@@ -76,6 +89,8 @@
   function tabel() {
     const { M, model } = CTX, esc = M.esc, box = CTX.el.querySelector('#mxTbl');
     const m = LAST = X.susun(model.dsrList, MX.j, { sm: MX.sm, ch: MX.ch, q: MX.q, kurang: MX.kurang, bu: [...MX.bu], cat: [...MX.cat], sku: [...MX.sku] }, { urut: MX.urut, bp: MX.bp });
+    CTX.el.querySelector('#mxPer').textContent = periode();
+    const kb = CTX.el.querySelector('#mxKetBln'); if (kb) kb.innerHTML = ketBulan() ? '<br>' + esc(ketBulan()) : '';
     CTX.el.querySelector('#mxMeta').textContent = nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU';
     if (!m.tokos.length) { box.innerHTML = '<p class="empty">' + (MX.kurang ? 'Semua toko pada saringan ini sudah tercapai.' : 'Tidak ada toko pada saringan ini.') + '</p>'; return; }
     const bagian = Math.ceil(m.skus.length / window.MHMatriksImg.SKU_MAX) * Math.ceil(m.tokos.length / window.MHMatriksImg.BARIS_MAX), bt = CTX.el.querySelector('[data-mxbagi]');
@@ -113,10 +128,10 @@
       '<div class="po-fbar" id="mxSl"></div>' +
       '<label class="sbox"><input type="search" id="mxQ" placeholder="Cari nama toko atau kode" autocomplete="off" aria-label="Cari toko" value="' + esc(MX.q) + '"></label>' +
       '<label class="td-sh"><input type="checkbox" id="mxKur"' + (MX.kurang ? ' checked' : '') + '><span>Hanya toko yang masih kurang</span></label>' +
-      '<p class="tb-meta"><span id="mxMeta"></span></p>' +
+      '<p class="tb-meta"><span id="mxMeta"></span></p><p class="hint" id="mxPer"></p>' +
       '<div class="lap-act"><button type="button" class="btn main" data-mxbagi="1">Bagikan gambar</button><button type="button" class="btn plain" data-mxunduh="1">Unduh</button></div></section>' +
       '<section class="card mx-card"><div id="mxTbl"></div>' +
-      '<p class="hint mx-leg">✓ tercapai · ◐ di bawah target · ○ belum beli · bergaris: tidak ada di daftar toko<br>Ketuk judul SKU untuk rincian stok. Data s.d. ' + esc(tgl(model.kunjTanggal)) + '</p></section>';
+      '<p class="hint mx-leg">✓ tercapai · ◐ di bawah target · ○ belum beli · bergaris: tidak ada di daftar toko<br>Ketuk judul SKU untuk rincian stok<span id="mxKetBln"></span></p></section>';
     const buItems = () => pil.bu.map(b => ({ v: b, t: buLabel(b) }));
     const catItems = () => pil.cat.map(c => ({ v: c, t: c }));
     const skuOk = x => (!MX.bu.size || MX.bu.has(x.bu)) && (!MX.cat.size || MX.cat.has(x.cat));

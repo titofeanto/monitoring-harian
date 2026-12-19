@@ -43,6 +43,8 @@
     }
     return res;
   }
+  /** Bulan-bulan sebelum ym di kuartal yang sama, urut naik. */
+  function kuartalSebelum(ym) { const res = []; for (let i = (+ym.slice(5, 7) - 1) % 3; i > 0; i--) res.push(geserBulan(ym, -i)); return res; }
   /** 'YYYY-MM' digeser n bulan. */
   function geserBulan(ym, n) { const i = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + n; return Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'); }
   /** Hari kunjungan digeser n hari kerja (Senin-Sabtu). Bukan nama hari = apa adanya. */
@@ -108,6 +110,7 @@
    * o.tanggal = 'YYYY-MM-DD' tanggal data terakhir; o.target = minggu belanja per bulan (bawaan 3)
    * o.jasper = toko -> { bp: {rp, moq, jenis} } daftar NPD insentif Jasper untuk tipe toko itu (kosong bila tidak ada daftar bulan ini)
    * o.fokusRate = rupiah insentif per SKU Fokus yang SOQ-nya tercapai di satu toko (0 = tidak ditampilkan)
+   * o.trendBp = kode SKU di trend -> [LEVEL-9]; Banded (KPI kuartalan) mendapat item.lalu = bulan sebelumnya di kuartal yang sama saat basepack itu dibeli
    * o.soq = (kodeToko, bp) -> SOQ norms dalam pcs (0 = tidak ada, dipakai aturan lama qty > 0)
    */
   function hitung(o) {
@@ -123,7 +126,7 @@
       if (x.bp) { p.bp[x.bp] = (p.bp[x.bp] || 0) + (+x.q || 0); const h = p.hari[x.bp] = p.hari[x.bp] || {}; h[x.iso] = (h[x.iso] || 0) + (+x.q || 0); }
       if ((+x.g || 0) > 0 && x.iso > p.last) p.last = x.iso;
     });
-    const bln3 = [geserBulan(ym, -1), geserBulan(ym, -2), geserBulan(ym, -3)], ly = geserBulan(ym, -12);
+    const bln3 = [geserBulan(ym, -1), geserBulan(ym, -2), geserBulan(ym, -3)], ly = geserBulan(ym, -12), blnQ = kuartalSebelum(ym), trendBp = o.trendBp || (() => []);
     const hitTrend = (kode, b) => { const l = ((o.trend || {})[kode] || {})[b]; return l ? l.filter(skuOk).length : null; };
     return (o.toko || []).map(t => {
       const p = per[t.kode] || { wk: {}, sku: {}, bp: {}, hari: {}, last: '' };
@@ -135,10 +138,13 @@
       const h3 = bln3.map(b => hitTrend(t.kode, b)).filter(v => v !== null);
       const avg3 = h3.length ? h3.reduce((s, v) => s + v, 0) / h3.length : null, asLy = hitTrend(t.kode, ly);
       const daftar = daftarUntuk(o.kpi || [], t, tanggal), kpi = {}, jasper = o.jasper ? o.jasper(t) || {} : {};
+      const lalu = {};
+      blnQ.forEach(b => (((o.trend || {})[t.kode] || {})[b] || []).forEach(s => trendBp(s).forEach(bp => { const l = lalu[bp] = lalu[bp] || []; if (l.indexOf(b) < 0) l.push(b); })));
       JENIS.forEach(([j]) => {
         const l = daftar[j].filter(x => bpOk(x.bp)).map(x => {
           const y = o.buOf ? Object.assign({}, x, { bu: o.buOf(x.bp) || '', cat: o.catOf ? o.catOf(x.bp) || '' : '' }) : Object.assign({}, x), jp = jasper[x.bp], qty = Math.max(0, p.bp[x.bp] || 0);
           y.qty = qty;
+          if (j === 'BANDED' && lalu[x.bp]) y.lalu = lalu[x.bp];
           if (jp) { y.jp = { rp: jp.rp, moq: jp.moq, jenis: jp.jenis }; y.jp.best = Math.max(0, ...Object.values(p.hari[x.bp] || {})); y.jp.got = y.jp.best >= jp.moq; }
           if (j === 'FOKUS') {
             const soq = o.soq ? o.soq(t.kode, x.bp) || 0 : 0;
@@ -230,5 +236,5 @@
     return r;
   }
 
-  window.MHKunjCalc = { gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari, stokBp };
+  window.MHKunjCalc = { kuartalSebelum, gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari, stokBp };
 })();

@@ -84,3 +84,14 @@ test('susun: saringan Category (Oral Care, Skin Cleansing, ...) terpisah dari Di
   assert.deepEqual(plain(X.susun(mix, 'FOKUS', { bu: ['pc'] })).skus.map(s => s.bp), ['o1', 's1', 'x1']);
   assert.deepEqual(pl.sku.map(x => x.cat), ['Oral Care', 'Skin Cleansing', 'Dishwash', '']);
 });
+
+test('Banded: beli bulan lalu dalam kuartal = tercapai dengan penanda bulan; beli bulan data tidak diberi penanda', () => {
+  const d = [{ nama: 'X', kunj: [toko('A', 'A', kpi('BANDED', [it('b1', 3, { lalu: ['2026-10'] })], [it('b2', 0, { lalu: ['2026-10', '2026-11'] }), it('b3', 0)]))] }];
+  const m = plain(X.susun(d, 'BANDED', {}));
+  const s = m.tokos[0].sel;
+  assert.deepEqual([s.b1.st, s.b1.lalu], ['tercapai', undefined]);
+  assert.deepEqual([s.b2.st, s.b2.lalu], ['tercapai', '2026-11'], 'bulan terakhir beli');
+  assert.equal(s.b3.st, 'belum');
+  assert.deepEqual([m.tokos[0].tercapai, m.tokos[0].missing], [2, 1]);
+  assert.deepEqual(m.skus.map(k => k.sudah), [1, 1, 0]);
+});
