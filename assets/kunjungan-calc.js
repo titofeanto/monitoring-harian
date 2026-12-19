@@ -192,7 +192,7 @@
    * Stok DT dan intransit per basepack (LEVEL-9) untuk halaman Kunjungan Toko. Murni.
    * stokDt = { tanggal, stok: [[sku, karton, lusin, pcs, isi]], intransit: { shipments: [[no, status, tgl, eta, rencana, ctn, masuk]], rows: [[no, material, ctn]] } | null } atau null.
    * base2skus = { bp: [kode SKU] }, sku2par = { kode SKU: Parent SKU Description } (opsional). Satu lusin = 12 pcs. Hasil { bp: { ada, pcs, skus: [{sku, ctn, pcs, par}], itCtn, itEta, itShip: [{no, eta, ctn}] } }.
-   * Basepack tanpa baris stok = ada false, pcs 0. Shipment yang sudah masuk (masuk = true) tidak dihitung. Tanpa laporan stok balikan null.
+   * rinci = semua kode SKU basepack itu dengan stoknya (boleh 0) dan intransit per nomor shipment, untuk Matriks SKU KPI. Basepack tanpa baris stok = ada false, pcs 0. Shipment yang sudah masuk (masuk = true) tidak dihitung. Tanpa laporan stok balikan null.
    */
   function stokBp(stokDt, base2skus, sku2par) {
     if (!stokDt || !Array.isArray(stokDt.stok) || !stokDt.tanggal) return null;
@@ -207,13 +207,14 @@
     });
     const out = {};
     Object.keys(base2skus || {}).forEach(bp => {
-      const skus = [], ship = {}; let pcs = 0, itCtn = 0;
+      const skus = [], rinci = [], ship = {}; let pcs = 0, itCtn = 0;
       base2skus[bp].forEach(k => {
         const n = st[k] || 0; if (n > 0) { skus.push({ sku: k, ctn: n / (isi[k] || 1), pcs: n, par: (sku2par && sku2par[k]) || '' }); pcs += n; }
+        rinci.push({ sku: k, ctn: n > 0 ? n / (isi[k] || 1) : 0, it: itSku[k] || {} });
         Object.keys(itSku[k] || {}).forEach(no => { ship[no] = (ship[no] || 0) + itSku[k][no]; itCtn += itSku[k][no]; });
       });
       const itShip = Object.keys(ship).map(no => ({ no, eta: eta[no], ctn: ship[no] })).sort((a, b) => (a.eta || '9').localeCompare(b.eta || '9') || a.no.localeCompare(b.no));
-      out[bp] = { ada: pcs > 0, pcs, skus: skus.sort((a, b) => b.pcs - a.pcs || a.sku.localeCompare(b.sku)), itCtn, itEta: itShip.length ? itShip[0].eta : '', itShip };
+      out[bp] = { ada: pcs > 0, pcs, skus: skus.sort((a, b) => b.pcs - a.pcs || a.sku.localeCompare(b.sku)), itCtn, itEta: itShip.length ? itShip[0].eta : '', itShip, rinci };
     });
     return out;
   }
