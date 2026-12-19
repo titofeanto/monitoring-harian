@@ -21,7 +21,7 @@
   // Stok DT dan intransit satu SKU (karton) dari model.kunjStok; null bila stok DT belum diunggah.
   const stokOf = bp => {
     const st = CTX.model.kunjStok && CTX.model.kunjStok[bp]; if (!st) return null;
-    return { ada: st.ada, ctn: st.skus.reduce((a, z) => a + z.ctn, 0), it: st.itCtn || 0, eta: st.itEta || '', ship: st.itShip || [] };
+    return { ada: st.ada, ctn: st.skus.reduce((a, z) => a + z.ctn, 0), it: st.itCtn || 0, eta: st.itEta || '', ship: st.itShip || [], kode: st.skus };
   };
   const k1 = v => CTX.M.idn1.format(v);
   // Isi gambar mengikuti saringan yang sedang aktif, bukan hanya baris yang sudah ditampilkan di layar.
@@ -45,6 +45,29 @@
     catch (e) { CTX.toast('Gambar gagal dibuat'); }
   }
 
+  // Rincian satu SKU: kartu di atas tabel (ketuk judul) dan kartu melayang (hover di laptop). Kode SKU yang stoknya ada di DT dan tiap nomor intransit.
+  function infoSku(sk) {
+    const esc = CTX.M.esc, z = stokOf(sk.bp);
+    const kepala = '<b>' + esc(sk.nama) + '</b><span>' + esc([sk.bu ? buLabel(sk.bu) : '', nf.format(sk.sudah) + ' dari ' + nf.format(sk.punya) + ' toko sudah beli'].filter(Boolean).join(' · ')) + '</span>';
+    let isi = '<span>Stok DT belum diunggah</span>';
+    if (z) {
+      isi = '<span class="' + (z.ada ? 'mx-ok' : 'mx-no') + '">' + (z.ada ? 'Stok DT ' + k1(z.ctn) + ' karton' : 'Stok DT kosong') + '</span>' +
+        (z.ada ? z.kode.map(c => '<small><code>' + esc(c.sku) + '</code>' + (c.par ? ' ' + esc(c.par) : '') + ' · ' + k1(c.ctn) + ' karton</small>').join('') : '') +
+        (z.it > 0 ? '<span>Intransit ' + k1(z.it) + ' karton</span>' + z.ship.map(h => '<small>No. ' + esc(h.no) + ' · ETA ' + esc(h.eta ? tgl(h.eta) : 'belum ada') + ' · ' + k1(h.ctn) + ' karton</small>').join('') : '<span>Tidak ada intransit</span>');
+    }
+    return '<div class="mx-info" role="region" aria-label="Info SKU">' + kepala + isi + '</div>';
+  }
+  let POP = null;
+  const tutupPop = () => { if (POP) { POP.remove(); POP = null; } };
+  function bukaPop(btn) {
+    const sk = LAST && LAST.skus.find(x => x.bp === btn.dataset.mxsku); if (!sk) return;
+    tutupPop();
+    const d = document.createElement('div'); d.innerHTML = infoSku(sk); POP = d.firstChild; POP.classList.add('mx-pop'); POP.dataset.bp = sk.bp; document.body.appendChild(POP);
+    const r = btn.getBoundingClientRect(), w = POP.offsetWidth, h = POP.offsetHeight;
+    POP.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    POP.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 8)) + 'px';
+  }
+
   function tabel() {
     const { M, model } = CTX, esc = M.esc, box = CTX.el.querySelector('#mxTbl');
     const m = LAST = X.susun(model.dsrList, MX.j, { sm: MX.sm, ch: MX.ch, q: MX.q, kurang: MX.kurang, bu: [...MX.bu], cat: [...MX.cat], sku: [...MX.sku] }, { urut: MX.urut, bp: MX.bp });
@@ -53,12 +76,12 @@
     const bagian = Math.ceil(m.skus.length / window.MHMatriksImg.SKU_MAX) * Math.ceil(m.tokos.length / window.MHMatriksImg.BARIS_MAX), bt = CTX.el.querySelector('[data-mxbagi]');
     if (bt) bt.textContent = bagian > 1 ? 'Bagikan ' + bagian + ' gambar' : 'Bagikan gambar';
     const show = m.tokos.slice(0, MX.limit);
-    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map((s, i) => '<th class="mx-k" scope="col" style="z-index:' + (10 + m.skus.length - i) + '"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk info stok dan mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
+    const angka = k => { const z = stokOf(k.bp); return z ? ['<small class="' + (z.ada ? '' : 'mx-no') + '">' + k1(z.ctn) + '</small>', '<small class="' + (z.it > 0 ? 'mx-ok' : '') + '">' + (z.it > 0 ? k1(z.it) : '-') + '</small>'].join('') : '<small>-</small><small>-</small>'; };
+    const head = '<tr><th class="mx-n" scope="col"><span>Toko beli</span><span>Stok DT (ktn)</span><span>Intransit (ktn)</span></th>' + m.skus.map((s, i) => '<th class="mx-k" scope="col" style="z-index:' + (10 + m.skus.length - i) + '"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" aria-label="' + esc(s.nama) + '. Info stok dan urutkan"><span>' + esc(s.nama) + '</span></button><div><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small>' + angka(s) + '</div></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
     const body = show.map(t => '<tr><th class="mx-n" scope="row"><b>' + esc(t.nama) + '</b><small>' + esc([t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · ')) + '</small></th>' +
       m.skus.map(s => { const c = t.sel[s.bp]; return '<td class="mx-c ' + (c ? CLS[c.st] : 'x') + '">' + isiCell(c, MX.isi) + '</td>'; }).join('') + '<td class="mx-t' + (t.missing ? '' : ' ok') + '">' + t.tercapai + '/' + t.n + '</td></tr>').join('');
-    const sk = MX.urut === 'sku' && m.skus.find(x => x.bp === MX.bp), z = sk && stokOf(sk.bp);
-    const info = !sk ? '' : '<div class="mx-info" role="region" aria-label="Info SKU"><b>' + esc(sk.nama) + '</b><span>' + esc([sk.bu ? buLabel(sk.bu) : '', nf.format(sk.sudah) + ' dari ' + nf.format(sk.punya) + ' toko sudah beli'].filter(Boolean).join(' · ')) + '</span>' +
-      (z ? '<span class="' + (z.ada ? 'mx-ok' : 'mx-no') + '">' + (z.ada ? 'Stok DT ' + k1(z.ctn) + ' karton' : 'Stok DT kosong') + '</span>' + (z.it > 0 ? '<span>Intransit ' + k1(z.it) + ' karton, ETA ' + esc(z.eta ? tgl(z.eta) : 'belum ada') + '</span>' + z.ship.map(h => '<small>' + esc(h.no) + ' · ETA ' + esc(h.eta ? tgl(h.eta) : 'belum ada') + ' · ' + k1(h.ctn) + ' karton</small>').join('') : '') : '<span>Stok DT belum diunggah</span>') + '</div>';
+    const sk = MX.urut === 'sku' && m.skus.find(x => x.bp === MX.bp), info = sk ? infoSku(sk) : '';
+    tutupPop();
     box.innerHTML = info + '<div class="mx-sc"><table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
       (m.tokos.length > MX.limit ? '<button type="button" class="btn plain more" data-mxmore="1">Tampilkan lebih banyak (' + nf.format(m.tokos.length - MX.limit) + ' lagi)</button>' : '');
   }
@@ -88,7 +111,7 @@
       '<p class="tb-meta"><span id="mxMeta"></span></p>' +
       '<div class="lap-act"><button type="button" class="btn main" data-mxbagi="1">Bagikan gambar</button><button type="button" class="btn plain" data-mxunduh="1">Unduh</button></div></section>' +
       '<section class="card mx-card"><div id="mxTbl"></div>' +
-      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU itu tidak ada di daftar toko tersebut. Ketuk judul SKU untuk info stok dan mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
+      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU itu tidak ada di daftar toko tersebut. Ketuk judul SKU (atau arahkan kursor) untuk kode SKU yang ready dan nomor intransit; ketukan juga mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
     const buItems = () => pil.bu.map(b => ({ v: b, t: buLabel(b) }));
     const catItems = () => pil.cat.map(c => ({ v: c, t: c }));
     const skuOk = x => (!MX.bu.size || MX.bu.has(x.bu)) && (!MX.cat.size || MX.cat.has(x.cat));
@@ -110,6 +133,10 @@
       else if (b.dataset.mxunduh) bagikan('unduh');
       else if (b.dataset.mxmore) { MX.limit += 60; tabel(); }
     };
+    const bisaHover = window.matchMedia && matchMedia('(hover: hover)').matches;
+    el.onmouseover = e => { const b = bisaHover && e.target.closest('button[data-mxsku]'); if (b && !(POP && POP.dataset.bp === b.dataset.mxsku)) bukaPop(b); };
+    el.onmouseout = e => { const b = e.target.closest('button[data-mxsku]'); if (b && !b.contains(e.relatedTarget)) tutupPop(); };
+    el.addEventListener('scroll', tutupPop, true); window.addEventListener('hashchange', tutupPop);
     el.onchange = e => {
       const id = e.target.id;
       if (id === 'mxIsi') MX.isi = e.target.value; else if (id === 'mxCh') MX.ch = e.target.value; else if (id === 'mxSm') MX.sm = e.target.value;
