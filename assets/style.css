@@ -2652,3 +2652,17 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .mx thead .mx-t{z-index:3}
 .mx .mx-t.ok{color:var(--ok)}
 .mx-leg{padding:0 12px;margin-top:10px}
+
+/* ---------- gerak halus (ref. reel whys.ux): stagger 50 ms, tekan 0,96 lalu memantul, 200-300 ms, ease-out ---------- */
+@media (prefers-reduced-motion:no-preference){
+  /* hanya anak langsung tab (wadah tetap, bukan isi yang dirender ulang saat sinkron), maks 5 langkah */
+  body.jj main>.tab:not([hidden]){animation:none}
+  body.jj main>.tab:not([hidden])>*{animation:jj-muncul .26s cubic-bezier(.22,1,.36,1) backwards}
+  body.jj main>.tab:not([hidden])>:nth-child(2){animation-delay:50ms}
+  body.jj main>.tab:not([hidden])>:nth-child(3){animation-delay:100ms}
+  body.jj main>.tab:not([hidden])>:nth-child(4){animation-delay:150ms}
+  body.jj main>.tab:not([hidden])>:nth-child(n+5){animation-delay:200ms}
+  /* tekan: turun ke 0,96 cepat, lepas memantul pegas */
+  body.jj :is(.st-seg button,.btn,.chips button,.rk-n,.hd-r,.js-l){transition:transform .28s cubic-bezier(.34,1.56,.64,1),background-color .12s,box-shadow .12s}
+  body.jj :is(.st-seg button,.btn,.chips button,.rk-n,.hd-r,.js-l):active{transform:scale(.96);transition:transform .08s ease-out,background-color .12s}
+}
