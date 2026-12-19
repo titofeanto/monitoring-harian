@@ -46,6 +46,7 @@ test('Matriks SKU KPI: ganti flag, isi sel qty dan persen, urut lewat judul SKU,
     assert.match(b, new RegExp('data-mxj="' + flags[1] + '" aria-pressed="true"')); assert.doesNotMatch(b, new RegExp('data-mxj="' + flags[0] + '" aria-pressed="true"'), 'pindah flag, bukan menambah');
     const q = panel(await dom(8931, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-k button')));
     assert.match(q, /data-mxsku="[^"]+" aria-pressed="true"/, 'urut kolom SKU');
+    assert.match(q, /class="mx-info"[^>]*>.*toko sudah beli.*Stok DT belum diunggah/, 'ketuk judul SKU memunculkan info stok');
     const k = panel(await dom(8931, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('#mxKur')));
     assert.match(k, /id="mxMeta">\d+ toko, \d+ SKU/); assert.ok(!/__errs/.test(k));
   } finally { srv.close(); }

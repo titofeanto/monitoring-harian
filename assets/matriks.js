@@ -18,6 +18,12 @@
   };
   const CLS = { tercapai: 't', masuk: 'm', belum: 'b' };
   const sel = (c, isi) => !c ? null : { st: c.st, t: isi === 'qty' ? nf.format(c.qty || 0) : isi === 'pct' ? (c.pct != null ? Math.round(c.pct * 100) + '%' : c.st === 'tercapai' ? '✓' : '○') : c.st === 'tercapai' ? '✓' : c.st === 'masuk' ? '◐' : '○' };
+  // Stok DT dan intransit satu SKU (karton) dari model.kunjStok; null bila stok DT belum diunggah.
+  const stokOf = bp => {
+    const st = CTX.model.kunjStok && CTX.model.kunjStok[bp]; if (!st) return null;
+    return { ada: st.ada, ctn: st.skus.reduce((a, z) => a + z.ctn, 0), it: st.itCtn || 0, eta: st.itEta || '', ship: st.itShip || [] };
+  };
+  const k1 = v => CTX.M.idn1.format(v);
   // Isi gambar mengikuti saringan yang sedang aktif, bukan hanya baris yang sudah ditampilkan di layar.
   function spesGambar() {
     const { model } = CTX, m = LAST, flag = X.flagTersedia(model.dsrList).find(f => f.j === MX.j), saring = [];
@@ -26,7 +32,7 @@
     return {
       judul: 'Matriks SKU KPI' + (flag ? ' · ' + flag.label : ''),
       sub: [(model.dt.nama || model.dt.kode) + ' · ' + nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU' + ' · data s.d. ' + tgl(model.kunjTanggal)].concat(saring.length ? [saring.join(' · ')] : []),
-      skus: m.skus.map(k => ({ nama: k.nama, sudah: k.sudah, punya: k.punya })),
+      skus: m.skus.map(k => { const z = stokOf(k.bp); return { nama: k.nama, sudah: k.sudah, punya: k.punya, stok: z ? k1(z.ctn) : null, it: z && z.it > 0 ? k1(z.it) : '' }; }),
       tokos: m.tokos.map(t => ({ nama: t.nama, info: [t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · '), sel: m.skus.map(k => sel(t.sel[k.bp], MX.isi)), total: t.tercapai + '/' + t.n, ok: !t.missing })),
       ket: ['✓ tercapai · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU tidak ada di daftar toko', 'Isi sel: ' + ({ cek: 'centang', qty: 'qty (pcs)', pct: 'persen target' }[MX.isi]) + ' · Jml = SKU tercapai dari daftar toko']
     };
@@ -45,10 +51,13 @@
     CTX.el.querySelector('#mxMeta').textContent = nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU';
     if (!m.tokos.length) { box.innerHTML = '<p class="empty">' + (MX.kurang ? 'Semua toko pada saringan ini sudah tercapai.' : 'Tidak ada toko pada saringan ini.') + '</p>'; return; }
     const show = m.tokos.slice(0, MX.limit);
-    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map(s => '<th class="mx-k" scope="col"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
+    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map(s => '<th class="mx-k" scope="col"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk info stok dan mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
     const body = show.map(t => '<tr><th class="mx-n" scope="row"><b>' + esc(t.nama) + '</b><small>' + esc([t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · ')) + '</small></th>' +
       m.skus.map(s => { const c = t.sel[s.bp]; return '<td class="mx-c ' + (c ? CLS[c.st] : 'x') + '">' + isiCell(c, MX.isi) + '</td>'; }).join('') + '<td class="mx-t' + (t.missing ? '' : ' ok') + '">' + t.tercapai + '/' + t.n + '</td></tr>').join('');
-    box.innerHTML = '<div class="mx-sc"><table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+    const sk = MX.urut === 'sku' && m.skus.find(x => x.bp === MX.bp), z = sk && stokOf(sk.bp);
+    const info = !sk ? '' : '<div class="mx-info" role="region" aria-label="Info SKU"><b>' + esc(sk.nama) + '</b><span>' + esc([sk.bu ? buLabel(sk.bu) : '', nf.format(sk.sudah) + ' dari ' + nf.format(sk.punya) + ' toko sudah beli'].filter(Boolean).join(' · ')) + '</span>' +
+      (z ? '<span class="' + (z.ada ? 'mx-ok' : 'mx-no') + '">' + (z.ada ? 'Stok DT ' + k1(z.ctn) + ' karton' : 'Stok DT kosong') + '</span>' + (z.it > 0 ? '<span>Intransit ' + k1(z.it) + ' karton, ETA ' + esc(z.eta ? tgl(z.eta) : 'belum ada') + '</span>' + z.ship.map(h => '<small>' + esc(h.no) + ' · ETA ' + esc(h.eta ? tgl(h.eta) : 'belum ada') + ' · ' + k1(h.ctn) + ' karton</small>').join('') : '') : '<span>Stok DT belum diunggah</span>') + '</div>';
+    box.innerHTML = info + '<div class="mx-sc"><table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
       (m.tokos.length > MX.limit ? '<button type="button" class="btn plain more" data-mxmore="1">Tampilkan lebih banyak (' + nf.format(m.tokos.length - MX.limit) + ' lagi)</button>' : '');
   }
 
@@ -77,7 +86,7 @@
       '<p class="tb-meta"><span id="mxMeta"></span></p>' +
       '<div class="lap-act"><button type="button" class="btn main" data-mxbagi="1">Bagikan gambar</button><button type="button" class="btn plain" data-mxunduh="1">Unduh</button></div></section>' +
       '<section class="card mx-card"><div id="mxTbl"></div>' +
-      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU itu tidak ada di daftar toko tersebut. Ketuk judul SKU untuk mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
+      '<p class="hint mx-leg">✓ tercapai (SOQ atau MoQ; flag tanpa target: sudah beli bulan ini) · ◐ sudah masuk, di bawah target · ○ belum beli · sel abu bergaris: SKU itu tidak ada di daftar toko tersebut. Ketuk judul SKU untuk info stok dan mengurutkan. Data extract s.d. ' + esc(tgl(model.kunjTanggal)) + '.</p></section>';
     const buItems = () => pil.bu.map(b => ({ v: b, t: buLabel(b) }));
     const catItems = () => pil.cat.map(c => ({ v: c, t: c }));
     const skuOk = x => (!MX.bu.size || MX.bu.has(x.bu)) && (!MX.cat.size || MX.cat.has(x.cat));

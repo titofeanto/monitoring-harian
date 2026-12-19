@@ -5,18 +5,19 @@
    spec = { judul, sub: [teks], skus: [{ nama, sudah, punya }], tokos: [{ nama, info, sel: [{ t, st } | null], total, ok }], ket } */
 (function () {
   const FONT = 'Geist, system-ui, -apple-system, "Segoe UI", sans-serif';
-  const C = { bg: '#FFFFFF', ink: '#18181B', ink2: '#52525B', ink3: '#A1A1AA', line: '#E4E4E7', t: '#F4F4F5', m: '#FEF3C7', mInk: '#92400E', ok: '#166534', head: '#18181B' };
+  const C = { bg: '#FFFFFF', ink: '#18181B', ink2: '#52525B', ink3: '#A1A1AA', line: '#E4E4E7', t: '#F4F4F5', m: '#FEF3C7', mInk: '#92400E', ok: '#166534', bad: '#B91C1C', head: '#18181B' };
   const BARIS_MAX = 150;
   const NAMA_W = 208, KOL_W = 40, TOT_W = 60, BARIS_H = 32, PAD = 20, MAKS_PX = 12e6;
 
+  const INFO_H = 20, MIRING = Math.SQRT1_2;
   function ukur(spec) {
     const g = document.createElement('canvas').getContext('2d');
     g.font = '600 13px ' + FONT;
-    const labW = Math.min(160, Math.max(48, ...spec.skus.map(s => Math.ceil(g.measureText(s.nama).width) + 8)));
-    const n = Math.min(spec.tokos.length, BARIS_MAX);
-    const lebar = PAD * 2 + NAMA_W + spec.skus.length * KOL_W + TOT_W;
-    const judulH = 28 + spec.sub.length * 20 + 12, headH = labW + 24, ketH = 52 + (spec.tokos.length > n ? 22 : 0);
-    return { labW, n, lebar: Math.max(lebar, 360), judulH, headH, tinggi: PAD + judulH + headH + n * BARIS_H + ketH };
+    const labW = Math.min(190, Math.max(48, ...spec.skus.map(s => Math.ceil(g.measureText(s.nama).width) + 8)));
+    const n = Math.min(spec.tokos.length, BARIS_MAX), miringH = Math.ceil(labW * MIRING) + 14, extra = Math.max(0, Math.ceil(labW * MIRING) - TOT_W + 8);
+    const lebar = PAD * 2 + NAMA_W + spec.skus.length * KOL_W + TOT_W + extra;
+    const judulH = 28 + spec.sub.length * 20 + 12, headH = miringH + INFO_H * 3 + 6, ketH = 52 + (spec.tokos.length > n ? 22 : 0);
+    return { labW, n, miringH, lebar: Math.max(lebar, 360), judulH, headH, tinggi: PAD + judulH + headH + n * BARIS_H + ketH };
   }
 
   function potong(g, t, w) {
@@ -36,16 +37,19 @@
     spec.sub.forEach((s, i) => g.fillText(s, PAD, y + 34 + i * 20));
     y += u.judulH;
     const x0 = PAD + NAMA_W, xT = x0 + spec.skus.length * KOL_W;
-    // judul kolom: nama SKU tegak, di bawahnya sudah/punya
-    g.fillStyle = C.t; g.fillRect(PAD, y, u.lebar - PAD * 2, u.headH);
-    g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'left'; g.fillText('Toko', PAD + 8, y + u.headH / 2);
+    // judul kolom: nama SKU miring 45 derajat, di bawahnya sudah/punya toko, stok DT dan intransit (karton)
+    const wHead = NAMA_W + spec.skus.length * KOL_W + TOT_W;
+    g.fillStyle = C.t; g.fillRect(PAD, y + u.miringH, wHead, u.headH - u.miringH);
+    const yi = y + u.miringH + 3, baris = ['Toko sudah beli', 'Stok DT (karton)', 'Intransit (karton)'];
+    g.textAlign = 'left'; g.fillStyle = C.ink2; g.font = '500 11px ' + FONT; baris.forEach((t, k) => g.fillText(t, PAD + 8, yi + INFO_H * k + INFO_H / 2));
     spec.skus.forEach((s, i) => {
       const cx = x0 + i * KOL_W + KOL_W / 2;
-      g.save(); g.translate(cx, y + 6 + u.labW); g.rotate(-Math.PI / 2); g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'left';
+      g.save(); g.translate(cx - 6, y + u.miringH); g.rotate(-Math.PI / 4); g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'left';
       g.fillText(potong(g, s.nama, u.labW), 0, 0); g.restore();
-      g.fillStyle = C.ink2; g.font = '500 11px ' + FONT; g.textAlign = 'center'; g.fillText(s.sudah + '/' + s.punya, cx, y + u.headH - 10);
+      g.textAlign = 'center'; g.font = '500 11px ' + FONT;
+      [s.sudah + '/' + s.punya, s.stok == null ? '-' : s.stok, s.it ? s.it : '-'].forEach((t, k) => { g.fillStyle = k === 1 && s.stok === '0' ? C.bad : k === 2 && s.it ? C.ok : C.ink2; g.fillText(t, cx, yi + INFO_H * k + INFO_H / 2); });
     });
-    g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'center'; g.fillText('Jml', xT + TOT_W / 2, y + u.headH / 2);
+    g.fillStyle = C.ink; g.font = '600 13px ' + FONT; g.textAlign = 'center'; g.fillText('Jml', xT + TOT_W / 2, y + u.headH - INFO_H / 2 - 3);
     y += u.headH;
     // baris toko
     spec.tokos.slice(0, u.n).forEach(t => {
