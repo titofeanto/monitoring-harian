@@ -6,7 +6,7 @@
 (function () {
   const FONT = 'Geist, system-ui, -apple-system, "Segoe UI", sans-serif';
   const C = { bg: '#FFFFFF', ink: '#18181B', ink2: '#52525B', ink3: '#A1A1AA', line: '#E4E4E7', t: '#F4F4F5', m: '#FEF3C7', mInk: '#92400E', ok: '#166534', bad: '#B91C1C', head: '#18181B' };
-  const BARIS_MAX = 150;
+  const BARIS_MAX = 30, SKU_MAX = 12;   // per gambar: supaya tetap terbaca di layar HP
   const NAMA_W = 208, KOL_W = 40, TOT_W = 60, BARIS_H = 32, PAD = 20, MAKS_PX = 12e6;
 
   const INFO_H = 20, MIRING = Math.SQRT1_2;
@@ -77,24 +77,46 @@
 
   const blob = spec => new Promise((ok, gagal) => gambar(document.createElement('canvas'), spec).toBlob(b => b ? ok(b) : gagal(new Error('toBlob kosong')), 'image/png'));
 
-  function unduh(b, nama) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nama; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
-
-  // Mengembalikan 'bagikan' | 'salin' | 'unduh' | 'batal'. Dipanggil langsung dari klik: clipboard dan share butuh gestur pengguna,
-  // maka Blob diberikan sebagai Promise supaya gambar boleh selesai dibuat setelah klik.
-  async function kirim(spec, nama, mode) {
-    const p = blob(spec), layarSentuh = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-    if (mode !== 'unduh' && !layarSentuh && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
-      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]); return 'salin'; } catch (e) { /* izin ditolak: lanjut unduh */ }
-    }
-    const b = await p;
-    if (mode !== 'unduh' && layarSentuh) {
-      const files = [new File([b], nama, { type: 'image/png' })];
-      if (navigator.canShare && navigator.canShare({ files })) {
-        try { await navigator.share({ files }); return 'bagikan'; } catch (e) { if (e && e.name === 'AbortError') return 'batal'; }
-      }
-    }
-    unduh(b, nama); return 'unduh';
+  /** Pecah spec besar jadi beberapa gambar: SKU_MAX kolom SKU x BARIS_MAX toko per gambar. Urut: kelompok SKU dulu, lalu toko. */
+  function pecah(spec) {
+    const kolom = [], baris = [];
+    for (let i = 0; i < spec.skus.length || !kolom.length; i += SKU_MAX) kolom.push([i, Math.min(i + SKU_MAX, spec.skus.length)]);
+    for (let i = 0; i < spec.tokos.length || !baris.length; i += BARIS_MAX) baris.push([i, Math.min(i + BARIS_MAX, spec.tokos.length)]);
+    const out = [], n = kolom.length * baris.length;
+    kolom.forEach(([k0, k1]) => baris.forEach(([r0, r1]) => {
+      const bag = out.length + 1, ket = [];
+      if (kolom.length > 1) ket.push('SKU ' + (k0 + 1) + '-' + k1 + ' dari ' + spec.skus.length);
+      if (baris.length > 1) ket.push('toko ' + (r0 + 1) + '-' + r1 + ' dari ' + spec.tokos.length);
+      out.push(Object.assign({}, spec, {
+        judul: spec.judul + (n > 1 ? ' (' + bag + '/' + n + ')' : ''),
+        sub: spec.sub.concat(ket.length ? [ket.join(' · ')] : []),
+        skus: spec.skus.slice(k0, k1), tokos: spec.tokos.slice(r0, r1).map(t => Object.assign({}, t, { sel: t.sel.slice(k0, k1) }))
+      }));
+    }));
+    return out;
   }
 
-  window.MHMatriksImg = { gambar, blob, kirim, ukur, BARIS_MAX };
+  function unduh(b, nama) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nama; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
+
+  // Satu gambar di laptop: salin ke clipboard (Ctrl+V di WhatsApp Web). Beberapa gambar: clipboard hanya muat satu, jadi diunduh semua.
+  // HP: lembar bagikan dengan semua gambar. Balikan { hasil: 'salin' | 'bagikan' | 'unduh' | 'batal', n }.
+  // Dipanggil langsung dari klik: clipboard dan share butuh gestur pengguna, maka Blob diberikan sebagai Promise.
+  async function kirim(spec, nama, mode) {
+    const bag = pecah(spec), n = bag.length, ps = bag.map(blob), layarSentuh = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    const nm = i => n > 1 ? nama.replace(/\.png$/, '-' + (i + 1) + 'dari' + n + '.png') : nama;
+    if (mode !== 'unduh' && !layarSentuh && n === 1 && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ps[0] })]); return { hasil: 'salin', n }; } catch (e) { /* izin ditolak: lanjut unduh */ }
+    }
+    const bl = await Promise.all(ps);
+    if (mode !== 'unduh' && layarSentuh) {
+      const files = bl.map((b, i) => new File([b], nm(i), { type: 'image/png' }));
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files }); return { hasil: 'bagikan', n }; } catch (e) { if (e && e.name === 'AbortError') return { hasil: 'batal', n }; }
+      }
+    }
+    bl.forEach((b, i) => setTimeout(() => unduh(b, nm(i)), i * 400));
+    return { hasil: 'unduh', n };
+  }
+
+  window.MHMatriksImg = { gambar, blob, kirim, pecah, ukur, BARIS_MAX, SKU_MAX };
 })();

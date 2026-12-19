@@ -38,10 +38,10 @@
     };
   }
   const namaFile = () => 'matriks-sku-kpi-' + String(CTX.model.dt.nama || CTX.model.dt.kode).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + (CTX.model.kunjTanggal || 'data') + '.png';
-  const PESAN = { salin: 'Gambar disalin. Tempel dengan Ctrl+V di WhatsApp Web', bagikan: '', unduh: 'Gambar diunduh, lampirkan di WA' };
+  const PESAN = (r) => r.hasil === 'salin' ? 'Gambar disalin. Tempel dengan Ctrl+V di WhatsApp Web' : r.hasil === 'unduh' ? (r.n > 1 ? r.n + ' gambar diunduh, lampirkan semuanya di WA' : 'Gambar diunduh, lampirkan di WA') : '';
   async function bagikan(mode) {
     if (!LAST || !LAST.tokos.length || !window.MHMatriksImg) { CTX.toast('Belum ada tabel untuk dibuat gambar'); return; }
-    try { const r = await window.MHMatriksImg.kirim(spesGambar(), namaFile(), mode); if (PESAN[r]) CTX.toast(PESAN[r]); }
+    try { const r = await window.MHMatriksImg.kirim(spesGambar(), namaFile(), mode); const t = PESAN(r); if (t) CTX.toast(t); }
     catch (e) { CTX.toast('Gambar gagal dibuat'); }
   }
 
@@ -50,8 +50,10 @@
     const m = LAST = X.susun(model.dsrList, MX.j, { sm: MX.sm, ch: MX.ch, q: MX.q, kurang: MX.kurang, bu: [...MX.bu], cat: [...MX.cat], sku: [...MX.sku] }, { urut: MX.urut, bp: MX.bp });
     CTX.el.querySelector('#mxMeta').textContent = nf.format(m.tokos.length) + ' toko, ' + nf.format(m.skus.length) + ' SKU';
     if (!m.tokos.length) { box.innerHTML = '<p class="empty">' + (MX.kurang ? 'Semua toko pada saringan ini sudah tercapai.' : 'Tidak ada toko pada saringan ini.') + '</p>'; return; }
+    const bagian = Math.ceil(m.skus.length / window.MHMatriksImg.SKU_MAX) * Math.ceil(m.tokos.length / window.MHMatriksImg.BARIS_MAX), bt = CTX.el.querySelector('[data-mxbagi]');
+    if (bt) bt.textContent = bagian > 1 ? 'Bagikan ' + bagian + ' gambar' : 'Bagikan gambar';
     const show = m.tokos.slice(0, MX.limit);
-    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map(s => '<th class="mx-k" scope="col"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk info stok dan mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
+    const head = '<tr><th class="mx-n" scope="col">Toko</th>' + m.skus.map((s, i) => '<th class="mx-k" scope="col" style="z-index:' + (10 + m.skus.length - i) + '"><button type="button" data-mxsku="' + esc(s.bp) + '" aria-pressed="' + (MX.urut === 'sku' && MX.bp === s.bp) + '" title="' + esc(s.nama) + ' (' + s.sudah + ' dari ' + s.punya + ' toko sudah beli). Ketuk untuk info stok dan mengurutkan."><span>' + esc(s.nama) + '</span></button><small>' + nf.format(s.sudah) + '/' + nf.format(s.punya) + '</small></th>').join('') + '<th class="mx-t" scope="col">Jml</th></tr>';
     const body = show.map(t => '<tr><th class="mx-n" scope="row"><b>' + esc(t.nama) + '</b><small>' + esc([t.sm, HARI[t.pjp] || t.pjp].filter(Boolean).join(' · ')) + '</small></th>' +
       m.skus.map(s => { const c = t.sel[s.bp]; return '<td class="mx-c ' + (c ? CLS[c.st] : 'x') + '">' + isiCell(c, MX.isi) + '</td>'; }).join('') + '<td class="mx-t' + (t.missing ? '' : ' ok') + '">' + t.tercapai + '/' + t.n + '</td></tr>').join('');
     const sk = MX.urut === 'sku' && m.skus.find(x => x.bp === MX.bp), z = sk && stokOf(sk.bp);

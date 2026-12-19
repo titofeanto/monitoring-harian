@@ -27,7 +27,7 @@ test('Matriks SKU KPI: satu flag per tabel, baris toko, kolom SKU, tanda dan rin
     const aktif = [...p.matchAll(/data-mxj="(\w+)" aria-pressed="true"/g)].map(m => m[1]);
     assert.equal(aktif.length, 1, 'hanya satu flag terpilih');
     assert.match(p, /role="group" aria-label="Flag SKU KPI \(satu flag per tabel\)"/);
-    assert.match(p, /<table class="mx">/); assert.match(p, /<th class="mx-n" scope="row"><b>/); assert.match(p, /<th class="mx-k" scope="col"><button type="button" data-mxsku=/);
+    assert.match(p, /<table class="mx">/); assert.match(p, /<th class="mx-n" scope="row"><b>/); assert.match(p, /<th class="mx-k" scope="col" style="z-index:\d+"><button type="button" data-mxsku=/);
     assert.match(p, /class="mx-c t">✓<\/td>|class="mx-c b"><span class="mx-z">○<\/span><\/td>/, 'sel tercapai atau belum beli (○)');
     assert.match(p, /class="mx-c x"><\/td>/, 'bukan daftar toko: sel kosong bergaris, tanpa tanda');
     assert.doesNotMatch(p, /class="mx-x"/, 'tidak ada lagi titik');
@@ -97,7 +97,7 @@ test('Matriks SKU KPI: Bagikan gambar membuat PNG tanpa galat dan memberi tahu c
   try {
     const h = await dom(8935, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-mxbagi]'));
     assert.ok(!/id="__errs"/.test(h), 'tanpa galat skrip');
-    assert.match(panel(h), /data-mxbagi="1"[^>]*>Bagikan gambar<\/button><button[^>]*data-mxunduh="1"[^>]*>Unduh</, 'tombol bagikan dan unduh');
-    assert.match(h, /id="toast"[^>]*>(Gambar disalin\. Tempel dengan Ctrl\+V di WhatsApp Web|Gambar diunduh, lampirkan di WA)</, 'toast hasil: ' + (/id="toast"[^>]*>([^<]*)/.exec(h) || [])[1]);
+    assert.match(panel(h), /data-mxbagi="1"[^>]*>Bagikan( \d+)? gambar<\/button><button[^>]*data-mxunduh="1"[^>]*>Unduh</, 'tombol bagikan dan unduh');
+    assert.match(h, /id="toast"[^>]*>(Gambar disalin\. Tempel dengan Ctrl\+V di WhatsApp Web|Gambar diunduh, lampirkan di WA|\d+ gambar diunduh, lampirkan semuanya di WA)</, 'toast hasil: ' + (/id="toast"[^>]*>([^<]*)/.exec(h) || [])[1]);
   } finally { srv.close(); }
 });
