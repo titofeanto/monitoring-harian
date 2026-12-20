@@ -455,7 +455,7 @@
       pre.textContent = isi;
       cvs.forEach((c, i) => { c.dataset.tinggi = gambar(c, fotos[i].blok); });
       if (ctx.code) muatFoto(blok, ctx.code, ctx.model.dt.kode, lukisTab);
-      J.ikatToko(el, () => { lukisTab(); if (ctx.code) J.muat(ctx.code, 'rank', lukisTab); });
+      J.ikatToko(el, () => { if (ctx.code) J.muat(ctx.code, 'rank', lukisTab); lukisTab(); });
       el.querySelectorAll('[data-lm]').forEach(b => { b.onclick = () => { MODE = b.dataset.lm; lukisTab(); }; });
       const det = el.querySelector('.lap-isi'); det.ontoggle = () => { BUKA = det.open; };
       el.querySelectorAll('[data-lisi]').forEach(c => { c.onchange = () => {
@@ -473,8 +473,9 @@
         if (navigator.canShare && navigator.canShare({ files })) navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') unduh(); }); else unduh();
       });
     };
+    if (ctx.code) window.MHJasper.muat(ctx.code, 'rank', lukisTab);
     lukisTab();
-    if (ctx.code) { window.MHJasper.muat(ctx.code, 'rank', lukisTab); muatP6(ctx.code, ctx.model.dt.kode, lukisTab); }
+    if (ctx.code) { muatP6(ctx.code, ctx.model.dt.kode, lukisTab); }
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(lukisTab);
   }
   window.MHLap = { blokHarian, grupHarian, tangga, blokSales, blokSpv, blokP6, blokTugas, teks, gambar, render, pilih, ISI };

@@ -3,11 +3,11 @@
 (function () {
   const pad = n => String(n).padStart(2, '0');
   const BULAN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const isoOf = d => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10); // WIT
   const utc = s => { const p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); };
   const utcIso = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
   const tgl = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m && BULAN[+m[2]] ? (+m[3]) + ' ' + BULAN[+m[2]] + ' ' + m[1] : String(iso || ''); };
-  const jam = t => { const d = new Date(t); return pad(d.getHours()) + '.' + pad(d.getMinutes()); };
+  const jam = t => { const d = new Date(new Date(t).getTime() + 9 * 3600e3); return pad(d.getUTCHours()) + '.' + pad(d.getUTCMinutes()) + ' WIT'; };
   const esc = window.MHUtil.esc;
 
   function expected(today, libur) {
@@ -26,7 +26,7 @@
     opt = opt || {};
     const d = /^\d{4}-\d{2}-\d{2}/.test(String(dataIso || '')) ? String(dataIso).slice(0, 10) : '';
     const today = isoOf(new Date()), exp = expected(today, opt.libur);
-    if (!d) return { lvl: 'late', short: 'Tanggal data ?', long: 'Tanggal data tidak terbaca.', exp };
+    if (!d || utcIso(utc(d)) !== d || d > today) return { lvl: 'late', short: 'Tanggal data ?', long: 'Tanggal data tidak terbaca.', exp };
     const lag = Math.round((utc(exp) - utc(d)) / 86400000);
     const late = lag > (opt.stale || 0);
     return {

@@ -2699,3 +2699,25 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 
 /* Matriks: sel Banded yang terbeli di bulan sebelumnya dalam kuartal */
 .mx .mx-lalu{font-size:12px;font-weight:400}
+
+/* Ringkasan Jasper Saya */
+.jp-head,.jp-stats{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.jp-head strong,.jp-stats b{display:block;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.jp-head strong{font-size:clamp(26px,4vw,36px);letter-spacing:-.035em;margin:4px 0}
+.jp-head{margin-bottom:12px}
+.jp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 8px}
+.jp-stats b{font-size:18px;margin-top:4px}
+.jp-stats div:nth-child(2) b{color:var(--ok)}
+.jp-note{font-size:13px;color:var(--ink-2);line-height:1.55}
+.jp-note summary{cursor:pointer;padding:12px 0;color:var(--amb-ink);font-weight:600}
+.js-risk{display:block;font-size:11px;font-weight:600;text-align:right}
+@media(max-width:600px){
+  .jp-head{gap:4px}
+  .jp-stats{grid-template-columns:1fr;gap:8px}
+  .jp-stats div{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .jp-stats b{font-size:15px;margin:0;text-align:right}
+  #p-jas .js-do li{grid-template-columns:16px minmax(0,1fr);gap:5px 8px}
+  #p-jas .js-g{grid-column:2}
+  #p-jas .js-l,#p-jas .btn{min-height:44px}
+  #p-jas .js-n{overflow-wrap:anywhere}
+}

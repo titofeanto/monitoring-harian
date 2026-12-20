@@ -424,8 +424,11 @@ function buildModel(payload, now) {
   if (/^\d{4}-\d{2}$/.test(periode)) {
     const [py, pm] = periode.split('-').map(Number), dim = new Date(Date.UTC(py, pm, 0)).getUTCDate();
     hkTotal = hkCount(periode, dim);
-    const t = now instanceof Date && !isNaN(now) ? now : new Date();
-    const ty = t.getFullYear(), tm = t.getMonth() + 1, kemarin = t.getDate() - 1;
+    // Tanggal eksplisit dari pemanggil adalah kalender uji. Jam perangkat dikonversi ke WIT.
+    const t = now instanceof Date && !isNaN(now) ? now : null;
+    const wit = new Date(Date.now() + 9 * 3600e3);
+    const ty = t ? t.getFullYear() : wit.getUTCFullYear(), tm = (t ? t.getMonth() : wit.getUTCMonth()) + 1;
+    const kemarin = (t ? t.getDate() : wit.getUTCDate()) - 1;
     const upto = (ty > py || (ty === py && tm > pm)) ? dim : (ty === py && tm === pm) ? Math.min(kemarin, dim) : 0;
     hkRun = hkCount(periode, upto);
     if (!libur.size) note.push('Tab HARI_LIBUR kosong: hari kerja dihitung hanya dengan mengecualikan hari Minggu.');

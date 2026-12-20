@@ -17,16 +17,20 @@
     if (ada) dt = ada.kode;
     const rows = data.rows.filter(r => r[0] === dt && String(r[2]).slice(0, 7) === periode);
     if (!rows.length) return null;
-    const ids = new Set((data.sales || []).filter(s => s[0] === dt && (norm(s[1]) === norm(d.kode) || (norm(s[2]) && norm(s[2]) === norm(d.nama)))).map(s => s[1]));
-    if (rows.some(r => norm(r[1]) === norm(d.kode))) ids.add(rows.find(r => norm(r[1]) === norm(d.kode))[1]);
-    if (!ids.size) return null;
-    const hari = new Set(rows.map(r => r[2])), punya = new Set([...ids].map(norm));
+    const sales = (data.sales || []).filter(s => s[0] === dt);
+    let kode = norm(d.kode);
+    if (!kode || !(sales.some(s => norm(s[1]) === kode) || rows.some(r => norm(r[1]) === kode))) {
+      const cocok = new Set(sales.filter(s => norm(d.nama) && norm(s[2]) === norm(d.nama)).map(s => norm(s[1])).filter(Boolean));
+      if (cocok.size !== 1) return null;
+      kode = [...cocok][0];
+    }
+    const hari = new Set(rows.map(r => r[2]));
     let tot = 0, ok = 0;
     hari.forEach(iso => {
       if (new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getDay() === 0) return;
       tot++;
-      const r = rows.find(x => x[2] === iso && punya.has(norm(x[1])));
-      if (r && r[3] <= BATAS && r[4]) ok++;
+      const r = rows.find(x => x[2] === iso && norm(x[1]) === kode);
+      if (r && r[3] && r[3] <= BATAS && r[4]) ok++;
     });
     return { ok, tot, pct: tot ? ok / tot : null };
   }
@@ -38,17 +42,37 @@
 
   /** Pemilih toko yang dihitung untuk Banded dan Weekly FOP (Supervisor, DT, Pusat). Salesman tidak melihatnya: server memakai semua outlet. */
   const tokoBar = () => '<div class="st-seg rkx-tk" role="group" aria-label="Toko yang dihitung">' + ['pilihan', 'semua'].map(v => '<button type="button" data-toko="' + v + '" aria-pressed="' + (window.MHToko.get() === v) + '">' + window.MHToko.label(v) + '</button>').join('') + '</div>';
-  const ikatToko = (el, ulang) => el.querySelectorAll('[data-toko]').forEach(b => { b.onclick = () => { if (window.MHToko.get() === b.dataset.toko) return; window.MHToko.set(b.dataset.toko); ST.at.rank = 0; ST.rank = ''; ulang(); }; });
+  const ikatToko = (el, ulang) => el.querySelectorAll('[data-toko]').forEach(b => { b.onclick = () => { if (window.MHToko.get() === b.dataset.toko) return; window.MHToko.set(b.dataset.toko); ulang(); }; });
 
   /** Semua angka halaman, murni. x = { M, model, d, rank, hadir } */
   function hitung(x) {
     const { M, model, d } = x, c = M.calc(d, model.rules, M.zeroSim());
     const bagian = model.rules.comps.filter(k => !k.dsr.length || k.dsr.includes(d.kode));
-    const maks = bagian.reduce((n, k) => n + Math.max(k.jasper.juara || 0, k.jasper.achieve || 0, k.jasper.bawah || 0), 0) + (model.rules.addInc.reward || 0) + c.sku;
-    const pakai = new Set(), langkah = M.stepsOf(d, model.rules, model.hkLeft).filter(s => !pakai.has(s.comp) && pakai.add(s.comp)).slice(0, 3);
+    // Skenario batas atas memakai seluruh peluang SKU yang dikenali simulator.
+    const semua = M.zeroSim();
+    (d.lines || []).forEach((l, i) => semua.picks.add(i));
+    const bonus = d.ss.target > 0 && d.ss.mid >= model.rules.addInc.midPct * d.ss.target ? model.rules.addInc.reward || 0 : 0;
+    const maks = bagian.reduce((n, k) => n + Math.max(0, ...['juara', 'achieve', 'bawah'].map(t => k.tiers[t] > 0 ? k.jasper[t] || 0 : 0)), 0) + bonus + M.calc(d, model.rules, semua).sku;
+    const sisa = model.periodeLihat ? 0 : model.hkLeft;
+    const laju = model.hkRun > 0 ? sisa / model.hkRun : null;
+    const sim = M.zeroSim();
+    if (laju !== null) {
+      sim.ss = Math.round(Math.max(0, d.ss.aktual) * laju);
+      sim.asrt = Math.max(0, Math.floor(d.asrt.aktual * laju));
+      sim.eco = Math.min(Math.max(0, d.eco.pjp - d.eco.tx), Math.floor(d.eco.tx * laju));
+    }
+    const proyeksi = laju === null || !sisa ? null : M.calc(d, model.rules, sim);
+    // Satu saran per jenis tindakan. ECO dan BP menggunakan transaksi yang sama.
+    const pakai = new Set();
+    const langkah = !sisa ? [] : M.stepsOf(d, model.rules, sisa)
+      .map(s => ({ ...s, sesuai: !!proyeksi && s.need <= sim[s.id] }))
+      .sort((a,b) => Number(b.sesuai) - Number(a.sesuai) || b.per - a.per)
+      .filter(s => !pakai.has(s.id) && pakai.add(s.id)).slice(0, 3);
+    const kosong = !sisa ? 'Periode selesai.' : c.parts.length && c.parts.every(p => p.tier === 'juara')
+      ? 'Semua komponen sudah JUARA.' : 'Belum ada langkah tambahan yang menghasilkan insentif di simulator.';
     const q = d.sku.iq, sisaSs = Math.max(0, d.ss.target - d.ss.aktual), tx = d.toko.filter(o => o.omset > 0), belum = Math.max(0, d.eco.pjp - d.eco.tx);
     const rata = tx.length ? tx.reduce((n, o) => n + o.omset, 0) / tx.length : 0;
-    return { c, maks, langkah, q, sisaSs, belum, rata, hadir: hadirOf(x.hadir, model.dt.kode, d, model.periode, model.dt.nama), k: (rankOf(x.rank, d.kode, model.periode) || {}).kpi || null };
+    return { c, maks, proyeksi, kosong, sisa, langkah, q, sisaSs, belum, rata, hadir: hadirOf(x.hadir, model.dt.kode, d, model.periode, model.dt.nama), k: (rankOf(x.rank, d.kode, model.periode) || {}).kpi || null };
   }
 
   /* pita: bar netral (insentif lawan batas atas, bukan KPI). pitaKpi: bar KPI dengan warna dan garis menurut timegone (aturan semua bar). */
@@ -56,7 +80,10 @@
   const pitaKpi = (p, t) => U.tgBar(p, 'js-bar', t);
   const MUAT = 'Memuat…', NIHIL = 'Data belum ada';
   function baris(o) {
-    return '<li><div class="js-r' + (o.mati ? ' off' : '') + '"><span class="js-n"><b>' + o.n + '</b>' + (o.m ? '<small>' + o.m + '</small>' : '') + '</span><span class="js-p' + (o.p != null && isFinite(o.p) ? ' t-' + U.toneTF(o.p, o.t === undefined ? U.tf() : o.t) : (o.neg ? ' neg' : '')) + '">' + o.v + '</span>' +
+    const tone = U.toneTF(o.p, o.t === undefined ? U.tf() : o.t);
+    const risiko = tone && !o.mati && o.n !== 'Kehadiran' && o.n !== 'Penyetaraan kuartal'
+      ? '<small class="js-risk">' + ({ok:'Aman',mid:'Tertinggal',bad:'Kritis'})[tone] + '</small>' : '';
+    return '<li><div class="js-r' + (o.mati ? ' off' : '') + '"><span class="js-n"><b>' + o.n + '</b>' + (o.m ? '<small>' + o.m + '</small>' : '') + '</span><span class="js-p' + (o.p != null && isFinite(o.p) ? ' t-' + U.toneTF(o.p, o.t === undefined ? U.tf() : o.t) : (o.neg ? ' neg' : '')) + '">' + o.v + risiko + '</span>' +
       (o.p != null && isFinite(o.p) ? pitaKpi(o.p, o.t) : '') + (o.a ? '<span class="js-a">' + o.a + '</span>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
   }
 
@@ -65,10 +92,20 @@
     const tunggu = k => st[k] === 'muat' ? MUAT : NIHIL;
     /* ---- kepala ---- */
     const kalimat = s => s.id === 'eco' ? s.text + ' lagi bertransaksi' : s.id === 'asrt' ? s.text + ' lagi' : 'SS ' + s.text + ' lagi';
-    let h = '<section class="card st-top js-top"><p class="st-big col"><b>' + rf(v.c.total) + '</b><span>insentif ' + esc(d.nama) + ' sampai data ' + tglData(model) + '<small>Bisa sampai ' + rf(v.maks) + ' kalau semua JUARA. Sisa ' + nf.format(model.hkLeft) + ' hari kerja.</small></span></p>' + pita(v.maks ? v.c.total / v.maks : 0) + '</section>';
-    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Kerjakan dulu</h2><p>Urut dari yang paling ringan</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
-      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : s.id === 'asrt' && model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + ' lines per hari' : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol><button type="button" class="btn plain js-go" data-ke="sim">Coba di Simulator</button>' : '<p class="kt-empty">Semua tier sudah tercapai</p>') + '</section>';
-    if (v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
+    let h = `<section class="card st-top js-top">
+      <div class="jp-head"><div><span>Insentif saat ini · ${esc(d.nama)}</span><strong>${rf(v.c.total)}</strong></div>
+      <span>Data ${tglData(model)} · ${v.sisa} hari kerja tersisa</span></div>
+      ${pita(v.maks ? v.c.total / v.maks : 0)}
+      <div class="jp-stats"><div>Proyeksi akhir bulan<b>${v.proyeksi ? rf(v.proyeksi.total) : '–'}</b></div>
+      <div>Tambahan sesuai laju<b>${v.proyeksi ? rf(v.proyeksi.total - v.c.total) : '–'}</b></div>
+      <div>Batas teoritis<b>${rf(v.maks)}</b></div></div>
+      <details class="jp-note"><summary>Cara membaca angka dan risiko</summary>
+      <p>Proyeksi mengikuti rata-rata omzet, lines dan toko transaksi selama ${model.hkRun} hari kerja. Insentif SKU tetap. Proyeksi tersedia setelah hari kerja pertama dan sebelum periode berakhir.</p>
+      <p>Batas teoritis memakai tarif tertinggi setiap komponen, semua peluang SKU di simulator dan syarat bonus saat ini. Angka ini belum tentu bisa dicapai.</p>
+      <p>Aman bila capaian minimal sama dengan persentase waktu berjalan, tertinggal jika mencapai 90% hingga kurang dari 100% patokan itu, kritis jika di bawah 90%. Banded memakai waktu kuartal.</p></details></section>`;
+    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2><p>Utamakan yang sesuai laju, lalu nilai tambahan per poin capaian</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
+      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="sim">Coba di Simulator</button></section>';
+    if (v.sisa && v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
     /* ---- Jasper ---- */
     const ssA = v.c.ach.ss, pl = v.q.pastiLaku, pu = v.q.pastiUntung, pupl = pl.tot + pu.tot, pa = pl.ach + pu.ach, fk = v.q.fokus, kw = d.kuartal, rkw = window.MonitoringHarian && window.MonitoringHarian.kuartalRingkas ? window.MonitoringHarian.kuartalRingkas(kw, model.rules, model.hkLeft, d.kode) : null, kA = kw.lengkap && kw.totalTarget ? kw.totalAktual / kw.totalTarget : null;
     h += '<section class="card st-top"><div class="st-h"><h2>Jasper</h2><p>Yang langsung menjadi insentif</p></div><ul class="js-list">' +
@@ -103,7 +140,8 @@
   }
 
   function teks(x) {
-    const { M, model, d } = x, v = hitung(x), rf = M.rpFull, L = ['*JASPER SAYA* ' + d.nama, 'Insentif sampai data ' + tglData(model) + ' ' + rf(v.c.total) + ', sisa ' + model.hkLeft + ' hari kerja', ''];
+    const { M, model, d } = x, v = hitung(x), rf = M.rpFull, L = ['*JASPER SAYA* ' + d.nama, 'Insentif sampai data ' + tglData(model) + ' ' + rf(v.c.total) + ', sisa ' + v.sisa + ' hari kerja', ''];
+    if (v.proyeksi) L.push('Proyeksi akhir bulan sesuai laju saat ini: ' + rf(v.proyeksi.total), '');
     if (v.langkah.length) { L.push('Kerjakan dulu:'); v.langkah.forEach((s, i) => L.push((i + 1) + '. ' + s.comp + ': ' + s.text + ' lagi ke ' + s.name + ' (+' + rf(s.gain) + ')')); L.push(''); }
     L.push('SSV ' + p0(v.c.ach.ss) + (v.hadir ? ', kehadiran ' + p0(v.hadir.pct) : ''));
     const gs = window.MHKunjCalc && d.kunj && d.kunj.length ? window.MHKunjCalc.gsRingkas(d.kunj, model.gsCfg) : null;
@@ -118,18 +156,34 @@
   const ST = { rank: '', hadir: '', data: {}, at: {}, code: '' };
   const KEY = { rank: 'mh_rank_cache', hadir: 'mh_hadir_cache' };
   /* Apps Script kadang membalas 404 sesaat */
-  const ambil = (url, n) => fetch(url).then(r => { if (!r.ok) throw new Error('http_' + r.status); return r.json(); }).then(d => window.MHWho ? window.MHWho.set(d) : d).catch(e => { if (n <= 1) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(() => ambil(url, n - 1)); });
+  const ambil = (url, n) => fetch(url).then(r => { if (!r.ok) throw new Error('http_' + r.status); return r.json(); }).catch(e => { if (n <= 1) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(() => ambil(url, n - 1)); });
   function muat(code, view, selesai) {
-    if (ST.code !== code) { ST.code = code; ST.rank = ST.hadir = ''; ST.data = {}; ST.at = {}; }
-    if (ST[view] === 'muat' || Date.now() - (ST.at[view] || 0) < (ST[view] === 'gagal' ? 15e3 : 3e5)) return;   // gagal dicoba lagi, data lebih dari 5 menit diambil ulang
-    ST[view] = 'muat'; ST.at[view] = Date.now();
+    // Satu permintaan per sumber. Tab aktif terakhir menerima hasilnya.
+    if (ST.code !== code) {
+      ST.code = code; ST.rank = ST.hadir = ''; ST.data = {}; ST.at = {}; ST.pending = {};
+    }
+    if (view === 'rank' && ST.toko !== window.MHToko.get()) {
+      ST.toko = window.MHToko.get();
+      delete ST.data.rank; delete ST.pending.rank; delete ST.at.rank; ST.rank = '';
+    }
+    if (ST.pending[view]) { ST.pending[view].done = selesai; return; }
+    if (Date.now() - (ST.at[view] || 0) < (ST[view] === 'gagal' ? 15e3 : 3e5)) return;
+    const request = ST.pending[view] = { done: selesai };
+    ST[view] = 'muat';
     try { const c = JSON.parse(localStorage.getItem(KEY[view]) || 'null'); if (c && c.code === code && c.data && c.data.mode === view && (view !== 'rank' || c.data.toko === window.MHToko.get())) ST.data[view] = c.data; } catch (e) { /* salinan rusak */ }
     const base = (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || '';
     ambil(base + (base.includes('?') ? '&' : '?') + 'view=' + view + '&code=' + encodeURIComponent(code) + (view === 'rank' ? window.MHToko.param('') : ''), 3).then(d => {
-      if (ST.code !== code) return;
-      if (d && d.mode === view) { ST.data[view] = d; try { localStorage.setItem(KEY[view], JSON.stringify({ code, data: d, at: Date.now() })); } catch (e) { /* penuh */ } }
-      ST[view] = 'ok'; selesai();
-    }).catch(() => { if (ST.code === code) { ST[view] = 'gagal'; selesai(); } });
+      if (ST.pending[view] !== request) return;
+      if (window.MHWho) window.MHWho.set(d);
+      if (!d || d.mode !== view) throw new Error('invalid_view');
+      ST.data[view] = d; try { localStorage.setItem(KEY[view], JSON.stringify({ code, data: d, at: Date.now() })); } catch (e) { /* penuh */ }
+      ST[view] = 'ok';
+    }).catch(() => {
+      if (ST.pending[view] === request) ST[view] = 'gagal';
+    }).finally(() => {
+      if (ST.pending[view] !== request) return;
+      delete ST.pending[view]; ST.at[view] = Date.now(); request.done();
+    });
   }
 
   /** ctx = { M, model, d, code, buka(id), toast } */
@@ -140,12 +194,12 @@
       if (!x.d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       el.innerHTML = html(x, { rank: ST.data.rank ? 'ok' : ST.rank, hadir: ST.data.hadir ? 'ok' : ST.hadir });
       el.querySelectorAll('[data-ke]').forEach(b => { b.onclick = () => ctx.buka(b.dataset.ke); });
-      ikatToko(el, () => { gambar(); muat(ctx.code, 'rank', gambar); });
+      ikatToko(el, () => { muat(ctx.code, 'rank', gambar); gambar(); });
       el.querySelector('[data-jswa]').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(teks(x)), '_blank');
       el.querySelector('[data-jscp]').onclick = () => navigator.clipboard.writeText(teks(x)).then(() => ctx.toast('Teks disalin'), () => ctx.toast('Browser tidak mengizinkan salin otomatis'));
     };
-    gambar();
     if (ctx.code) { muat(ctx.code, 'rank', gambar); muat(ctx.code, 'hadir', gambar); }
+    gambar();
   }
   window.MHJasper = { tokoBar, ikatToko, muat, data: v => ST.data[v] || null, status: v => ST[v], render, hitung, hadirOf, rankOf, html, teks };
 })();

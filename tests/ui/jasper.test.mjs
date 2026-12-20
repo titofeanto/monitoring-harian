@@ -13,12 +13,15 @@ async function dom(url, w = 1200) {
   finally { fs.rmSync(prof, { recursive: true, force: true }); }
 }
 const panel = h => { const i = h.indexOf('id="p-jas"'); return h.slice(i, h.indexOf('<!-- SIMULATOR -->', i)); };
-const U = '/index.html?fx=dummy-mh&multi=1';
+const U = '/index.html?fx=dummy-mh&multi=1&jasNow=1';
 test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ada ditulis', { skip }, async () => {
   const srv = await startServer(PORT, 'light');
   try {
     const all = await dom(U + '#jas'), h = panel(all);
     assert.ok(!/id="__errs"/.test(all));
+    assert.match(h, /Proyeksi akhir bulan<b>Rp/);
+    assert.match(h, /Prioritas hari ini/);
+    assert.match(h, /class="js-risk">(Aman|Tertinggal|Kritis)/);
     const n = [...h.matchAll(/class="js-n"><b>([^<]+)/g)].map(m => m[1]);
     const ix = ['Kehadiran', 'SSV', 'Pasti Untung Pasti Laku', 'SKU Fokus', 'Penyetaraan kuartal', 'Perfect Store', 'Banded', 'Weekly FOP', 'Assortment', 'BU Partnership', 'Aktivitas tematik'].map(x => n.indexOf(x));
     assert.ok(ix.every((v, i) => v >= 0 && (!i || v > ix[i - 1])), n.join(', '));
@@ -27,7 +30,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     assert.ok(!/NaN|undefined|Infinity|Memuat/.test(h));
     assert.match(h, /href="great-sales\.html#fop"/); assert.match(h, /Membantu <b>BU Partnership<\/b>/); assert.ok(!/TOP 100/.test(h));
     const b = panel(await dom(U + '&click=' + encodeURIComponent('#dsrChips [data-i="2"]') + '#jas'));
-    assert.match(b, /insentif Salesman Timika 3 sampai data 17 Nov/); assert.notEqual(b, h);
+    assert.match(b, /Insentif saat ini · Salesman Timika 3[\s\S]*Data 17 Nov/); assert.notEqual(b, h);
   } finally { srv.close(); }
 });
 test('tanpa Ranking dan Kehadiran: ditulis belum ada, tombol Simulator berpindah tab', { skip }, async () => {
@@ -44,7 +47,7 @@ test('tanpa gulir mendatar di 360, 390, 820, 1280', { skip }, async () => {
   const srv = await startServer(PORT, 'light');
   try {
     const u = U + '&probe=1#jas', sw = h => /data-sw="(\d+)\/(\d+)"/.exec(h).slice(1).map(Number);
-    for (const w of [820, 1280]) { const r = sw(await dom(u, w)); assert.ok(r[0] <= r[1], w + ': ' + r); }
+    for (const w of [360, 390, 820, 1280]) { const r = sw(await dom(w < 500 ? '/__frame?w=' + w + '&u=' + encodeURIComponent(u) : u, w)); assert.equal(r[1], w); assert.ok(r[0] <= r[1], w + ': ' + r); }
   } finally { srv.close(); }
 });
 
