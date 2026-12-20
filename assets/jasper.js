@@ -87,12 +87,71 @@
       (o.p != null && isFinite(o.p) ? pitaKpi(o.p, o.t) : '') + (o.a ? '<span class="js-a">' + o.a + '</span>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
   }
 
+  function tim(model) {
+    if (model.sales) return [];
+    const tf = model.periodeLihat ? 1 : model.hkTotal ? Math.min(1, model.hkRun / model.hkTotal) : 0;
+    return model.dsrList.map((d, i) => {
+      const pct = d.ss.target > 0 ? d.ss.aktual / d.ss.target : null;
+      const gap = pct == null ? null : Math.max(0, Math.round(tf * d.ss.target - d.ss.aktual));
+      return { d, i, pct, gap, tone: tf && pct != null ? U.toneTF(pct, tf) : '' };
+    }).sort((a,b) => (b.gap ?? -1) - (a.gap ?? -1));
+  }
+
+  function prioritas(d, hari) {
+    const sku = new Map();
+    for (const l of d.lines || []) {
+      if (!l.outlet || !(l.need > 0)) continue;
+      const prev = sku.get(l.outlet);
+      if (!prev || l.need < prev.need) sku.set(l.outlet, l);
+    }
+    return d.toko.map(o => ({
+      o, jadwal: norm(o.pjp) === norm(hari), belum: o.omset <= 0, l: sku.get(o.kode)
+    })).filter(r => r.belum || r.l)
+      .sort((a,b) => b.jadwal - a.jadwal || b.belum - a.belum ||
+        (a.l?.need ?? Infinity) - (b.l?.need ?? Infinity) || String(a.o.nama).localeCompare(String(b.o.nama)))
+      .slice(0, 5);
+  }
+
+  function panelTim(model, d, rp) {
+    const rows = tim(model);
+    if (!rows.length) return '';
+    const lag = rows.filter(r => r.gap > 0).length;
+    return `<section class="card st-top jp-team"><div class="st-h"><h2>Pantauan tim</h2>
+      <p>${lag} dari ${rows.length} salesman di bawah laju SSV · Selisih terbesar lebih dulu</p></div>
+      <div class="jp-scroll">${rows.map(r => `<button type="button" data-jp-member="${r.i}" aria-pressed="${r.d === d}">
+        <span>${esc(r.d.nama)}<small>${r.gap == null ? 'Target belum ada' : r.gap ? 'Kurang ' + rp(r.gap) + ' dari laju' : r.tone ? 'Sesuai laju' : 'Awal periode'}</small></span>
+        <span class="t-${r.tone}">${p0(r.pct)}<small>${({ok:'Aman',mid:'Tertinggal',bad:'Kritis'})[r.tone] || '–'}</small></span></button>`).join('')}</div></section>`;
+  }
+
+  function aktivitas(d, model, rp, aktif) {
+    const days = (d.harian || []).slice(-7);
+    const peak = Math.max(1, ...days.map(x => Math.abs(x.nilai)));
+    const last = days.at(-1), prev = days.at(-2);
+    const delta = prev ? last.nilai - prev.nilai : null;
+    let h = `<section class="card st-top"><div class="st-h"><h2>Tren omzet</h2><p>${esc(model.bulan)} · Hingga 7 tanggal dengan transaksi</p></div>`;
+    if (!last) h += '<p class="js-a">Belum ada transaksi bertanggal.</p>';
+    else {
+      h += `<p class="js-a">Tanggal ${last.day} · <b>${rp(last.nilai)}</b>${prev ? ' · ' + (delta === 0 ? 'Sama' : (delta > 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(delta))) + ' dibanding tanggal ' + prev.day : ''}</p>`;
+      h += days.map(x => `<div class="jp-day"><span>${x.day}</span><i><em class="${x.nilai < 0 ? 'retur' : x === last ? 'baru' : ''}" style="width:${100*Math.abs(x.nilai)/peak}%"></em></i><span>${rp(x.nilai)}</span></div>`).join('');
+    }
+    h += '</section>';
+    if (!aktif) return h;
+    const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][new Date(Date.now()+9*3600e3).getUTCDay()];
+    const toko = prioritas(d, hari);
+    if (!toko.length) return h;
+    return h + `<section class="card st-top"><div class="st-h"><h2>Toko prioritas</h2><p>Dahulukan PJP ${hari}, lalu toko tanpa omzet positif dan SKU dengan kekurangan terkecil.</p></div>
+      <ol class="js-do">${toko.map(({o,belum,l}) => `<li><span class="js-n"><b>${esc(o.nama || o.kode)}</b>
+        <small>${esc(o.pjp || 'Tanpa jadwal')} · ${belum ? 'Kejar transaksi' : 'Lengkapi SKU'}</small>
+        ${l ? '<small>' + esc(l.sku) + ' · kurang ' + nf.format(l.need) + ' pcs</small>' : ''}</span></li>`).join('')}</ol>
+      <button class="btn plain js-go" type="button" data-ke="fruit">Lihat daftar toko</button></section>`;
+  }
+
   function html(x, st) {
     const { M, model, d } = x, v = hitung(x), rf = M.rpFull, rp = M.rp;
     const tunggu = k => st[k] === 'muat' ? MUAT : NIHIL;
     /* ---- kepala ---- */
     const kalimat = s => s.id === 'eco' ? s.text + ' lagi bertransaksi' : s.id === 'asrt' ? s.text + ' lagi' : 'SS ' + s.text + ' lagi';
-    let h = `<section class="card st-top js-top">
+    let h = panelTim(model, d, rp) + `<section class="card st-top js-top">
       <div class="jp-head"><div><span>Insentif saat ini · ${esc(d.nama)}</span><strong>${rf(v.c.total)}</strong></div>
       <span>Data ${tglData(model)} · ${v.sisa} hari kerja tersisa</span></div>
       ${pita(v.maks ? v.c.total / v.maks : 0)}
@@ -105,6 +164,7 @@
       <p>Aman bila capaian minimal sama dengan persentase waktu berjalan, tertinggal jika mencapai 90% hingga kurang dari 100% patokan itu, kritis jika di bawah 90%. Banded memakai waktu kuartal.</p></details></section>`;
     h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2><p>Utamakan yang sesuai laju, lalu nilai tambahan per poin capaian</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
       '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="sim">Coba di Simulator</button></section>';
+    h += aktivitas(d, model, rp, v.sisa);
     if (v.sisa && v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
     /* ---- Jasper ---- */
     const ssA = v.c.ach.ss, pl = v.q.pastiLaku, pu = v.q.pastiUntung, pupl = pl.tot + pu.tot, pa = pl.ach + pu.ach, fk = v.q.fokus, kw = d.kuartal, rkw = window.MonitoringHarian && window.MonitoringHarian.kuartalRingkas ? window.MonitoringHarian.kuartalRingkas(kw, model.rules, model.hkLeft, d.kode) : null, kA = kw.lengkap && kw.totalTarget ? kw.totalAktual / kw.totalTarget : null;
@@ -194,6 +254,12 @@
       if (!x.d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       el.innerHTML = html(x, { rank: ST.data.rank ? 'ok' : ST.rank, hadir: ST.data.hadir ? 'ok' : ST.hadir });
       el.querySelectorAll('[data-ke]').forEach(b => { b.onclick = () => ctx.buka(b.dataset.ke); });
+      el.querySelectorAll('[data-jp-member]').forEach(b => {
+        b.onclick = () => {
+          document.querySelector('#dsrChips [data-i="' + b.dataset.jpMember + '"]')?.click();
+          el.querySelector('.js-top')?.scrollIntoView({ block: 'center' });
+        };
+      });
       ikatToko(el, () => { muat(ctx.code, 'rank', gambar); gambar(); });
       el.querySelector('[data-jswa]').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(teks(x)), '_blank');
       el.querySelector('[data-jscp]').onclick = () => navigator.clipboard.writeText(teks(x)).then(() => ctx.toast('Teks disalin'), () => ctx.toast('Browser tidak mengizinkan salin otomatis'));
@@ -201,5 +267,5 @@
     if (ctx.code) { muat(ctx.code, 'rank', gambar); muat(ctx.code, 'hadir', gambar); }
     gambar();
   }
-  window.MHJasper = { tokoBar, ikatToko, muat, data: v => ST.data[v] || null, status: v => ST[v], render, hitung, hadirOf, rankOf, html, teks };
+  window.MHJasper = { tim, prioritas, tokoBar, ikatToko, muat, data: v => ST.data[v] || null, status: v => ST[v], render, hitung, hadirOf, rankOf, html, teks };
 })();

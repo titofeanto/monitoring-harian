@@ -2721,3 +2721,16 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
   #p-jas .js-l,#p-jas .btn{min-height:44px}
   #p-jas .js-n{overflow-wrap:anywhere}
 }
+
+/* Pendampingan tim dan omzet harian */
+#p-jas>.jp-team{grid-column:1/-1;min-width:0}
+.jp-scroll{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px 16px;max-height:246px;overflow:auto;margin-top:12px}
+.jp-scroll button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font:inherit;font-size:14px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.jp-scroll button[aria-pressed=true]{border-color:var(--amb);background:var(--amb-soft);color:var(--amb-ink)}
+.jp-scroll button:hover{border-color:var(--amb)}
+.jp-scroll span:last-child{text-align:right;flex:none}
+.jp-scroll small{display:block;font-size:12px;margin-top:4px}
+.jp-scroll .t-bad{color:var(--minus)}.jp-scroll .t-ok{color:var(--ok)}.jp-scroll .t-mid{color:var(--warn-ink)}
+.jp-day{display:grid;grid-template-columns:20px 1fr 98px;align-items:center;gap:8px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;margin-top:11px}
+.jp-day i,.jp-day em{display:block;height:8px;border-radius:6px;background:var(--surface-2)}
+.jp-day em{background:var(--ink-3)}.jp-day .baru{background:var(--amb)}.jp-day .retur{background:var(--minus)}

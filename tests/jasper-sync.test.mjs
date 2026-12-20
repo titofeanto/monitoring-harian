@@ -82,3 +82,20 @@ test('nama sama tidak mencampur kehadiran dua kode', () => {
   assert.equal(J.hadirOf(data,'D',{kode:'1',nama:'A'},'2026-11').ok,0);
   assert.equal(J.hadirOf(data,'D',{kode:'3',nama:'A'},'2026-11'),null);
 });
+
+test('tim diurutkan menurut selisih omzet dan tersembunyi untuk sales', () => {
+  const {J,window} = setup();
+  window.MHUtil.toneTF = () => 'bad';
+  const model = {hkRun:5,hkTotal:10,dsrList:[100,500,0].map(target => ({ss:{target,aktual:20}}))};
+  assert.deepEqual([...J.tim(model)].map(r=>r.gap),[230,30,null]);
+  model.sales = true;
+  assert.equal(J.tim(model).length,0);
+});
+test('PJP hari ini lebih dulu, SKU dipasangkan berdasarkan kode meski nama sama', () => {
+  const {J} = setup();
+  const toko = ['A','B','C'].map(kode => ({kode,nama:'Toko',omset:kode==='A'?0:100,pjp:kode==='A'?'Senin':'Rabu'}));
+  const rows = J.prioritas({toko,lines:[{outlet:'B',need:5},{outlet:'B',need:2}]},'Rabu');
+  assert.deepEqual([...rows].map(r=>r.o.kode),['B','A']);
+  assert.equal(rows[0].l.need,2);
+  assert.equal(rows[1].l,undefined);
+});

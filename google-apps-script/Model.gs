@@ -525,7 +525,7 @@ function buildModel(payload, now) {
     const mine = ecoList.filter(o => o.sm === d.nama);
     const bpAkt = Object.values(outlets).filter(o => o.dk === k && o.omset > 0).length;
     const lines = detail.filter(x => x.dk === k && !x.ach && CAT_TO_CODE[x.cat]).map(x => ({
-      c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: x.sekali ? x.soq : Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
+      outlet: x.outlet, c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: x.sekali ? x.soq : Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
     })).sort((x, y) => x.need - y.need);
     /* Omset tanggal terakhir di extract (hariIni) vs total s.d. sebelum tanggal itu (kemarin). */
     const omsetHariIni = (lastDay !== null && ssByDay[k]) ? (ssByDay[k][lastDay] || 0) : 0;
@@ -542,6 +542,10 @@ function buildModel(payload, now) {
       kuartal: kuartalFor(k),
       lines,
       hari: hariFor(k),
+      // Tanggal tanpa baris DMS tidak dianggap penjualan nol.
+      harian: Object.entries(ssByDay[k] || {}).map(([day, nilai]) => ({ day: +day, nilai })),
+
+
       belum: mine.filter(o => o.omset <= 0).map(o => ({ toko_nama: o.nama, pjp_hari: o.pjp, ch: o.ch })),
       kunj: kunjFor(d),
       toko: mine,

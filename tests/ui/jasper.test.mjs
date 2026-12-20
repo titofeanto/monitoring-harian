@@ -21,6 +21,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     assert.ok(!/id="__errs"/.test(all));
     assert.match(h, /Proyeksi akhir bulan<b>Rp/);
     assert.match(h, /Prioritas hari ini/);
+    assert.match(h, /Pantauan tim/); assert.match(h, /Tren omzet/); assert.match(h, /Toko prioritas/); assert.match(h, /class="jp-day"/);
     assert.match(h, /class="js-risk">(Aman|Tertinggal|Kritis)/);
     const n = [...h.matchAll(/class="js-n"><b>([^<]+)/g)].map(m => m[1]);
     const ix = ['Kehadiran', 'SSV', 'Pasti Untung Pasti Laku', 'SKU Fokus', 'Penyetaraan kuartal', 'Perfect Store', 'Banded', 'Weekly FOP', 'Assortment', 'BU Partnership', 'Aktivitas tematik'].map(x => n.indexOf(x));
@@ -29,7 +30,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     assert.match(h, /dari 14 hari, kunjungan pertama/); assert.match(h, /Data belum dimasukkan/);
     assert.ok(!/NaN|undefined|Infinity|Memuat/.test(h));
     assert.match(h, /href="great-sales\.html#fop"/); assert.match(h, /Membantu <b>BU Partnership<\/b>/); assert.ok(!/TOP 100/.test(h));
-    const b = panel(await dom(U + '&click=' + encodeURIComponent('#dsrChips [data-i="2"]') + '#jas'));
+    const b = panel(await dom(U + '&click=' + encodeURIComponent('[data-jp-member="2"]') + '#jas'));
     assert.match(b, /Insentif saat ini · Salesman Timika 3[\s\S]*Data 17 Nov/); assert.notEqual(b, h);
   } finally { srv.close(); }
 });
@@ -63,6 +64,7 @@ test('akun salesman: rincian Great Sales tidak mengarah ke halaman yang ditolak 
   const srv = await startServer(PORT, 'light');
   try {
     const h = panel(await dom('/index.html?fx=dummy-kunj-sales#jas', 390));
+    assert.doesNotMatch(h, /Pantauan tim|data-jp-member/);
     assert.doesNotMatch(h, /href="great-sales\.html/, 'tidak ada tautan ke Great Sales');
     assert.match(h, /<button type="button" class="js-l" data-ke="kunj">Lihat per toko di Kunjungan Toko<\/button>/);
     assert.equal((h.match(/data-ke="kunj"/g) || []).length, 3, 'Banded, Weekly FOP, Assortment');
