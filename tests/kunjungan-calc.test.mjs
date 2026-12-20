@@ -143,7 +143,8 @@ test('Banded: bulan sebelumnya dalam kuartal yang sama diambil dari trend (item.
   const kpi = [{ jenis: 'BANDED', ch: 'LOCAL SPM', bp: 'b1', nama: 'B1' }, { jenis: 'BANDED', ch: 'LOCAL SPM', bp: 'b2', nama: 'B2' }, { jenis: 'MM', ch: 'LOCAL SPM', bp: 'b1', nama: 'B1' }];
   const trend = { T1: { '2026-09': ['p1'], '2026-10': ['p1', 'zz'], '2026-11': ['p1', 'p2'], '2026-12': ['p2'] } };
   const r = C.hitung({ toko: [{ kode: 'T1', nama: 'A', ch: 'LOCAL SPM', sub: '' }], tx: [], kpi, trend, tanggal: '2026-12-19', trendBp: s => ({ p1: ['b1'], p2: ['b2'] })[s] || [] });
-  const l = plain(r[0].kpi.BANDED.kurang);
+  const l = plain(r[0].kpi.BANDED.ada);
+  assert.deepEqual(plain(r[0].kpi.BANDED.kurang), [], 'sudah dibeli di kuartal ini tidak dikejar lagi');
   assert.deepEqual(l.map(x => [x.bp, x.lalu]), [['b1', ['2026-10', '2026-11']], ['b2', ['2026-11']]], 'September (kuartal lain) dan Desember (bulan data, dari extract) tidak dihitung');
   assert.equal(r[0].kpi.MM.kurang[0].lalu, undefined);
 });

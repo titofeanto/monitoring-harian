@@ -2206,12 +2206,26 @@ function computeMon_(dms, stores, bandedSku, cfg, hist) {
   return out;
 }
 
+/** Pure. TREND_OUTLET (outlet | bulan | sku dipisah koma) -> baris riwayat untuk computeMon_. */
+function monHistFromTrend_(trend, dtKode) {
+  if (!trend || !trend.length) return [];
+  const cO = rankColIdx_(trend[0], ['outlet']), cB = rankColIdx_(trend[0], ['bulan']), cK = rankColIdx_(trend[0], ['sku']);
+  if (cO < 0 || cB < 0 || cK < 0) return [];
+  return trend.slice(1).map(r => {
+    let o = String(r[cO]).trim();
+    if (dtKode && o.indexOf(dtKode) === 0 && o.length > dtKode.length) o = o.slice(dtKode.length);
+    return { periode: String(r[cB]).trim().slice(0, 7), outlet_kode: o, banded_sku: String(r[cK] === undefined ? '' : r[cK]) };
+  }).filter(h => h.outlet_kode && /^\d{4}-\d{2}$/.test(h.periode));
+}
+
 /** Hitungan satu DT dari DMS_EXTRACT-nya (tokonya sesuai dist_kode di GS_TOKO). */
 function monForDt_(r, toko, bandedSku, cfg, hist) {
   const mine = toko.filter(t => String(t.dist_kode).trim() === String(r.dt_kode).trim());
   if (!mine.length) return { dist_kode: r.dt_kode, dist_nama: r.nama_dt, stores: 0 };
   const payload = getPayload_(r.sheet_id);
-  const res = computeMon_(payload.tabs.DMS_EXTRACT || [], mine, bandedSku, cfg, (hist || []).filter(h => String(h.dist_kode) === String(r.dt_kode)));
+  // Banded per kuartal: bulan sebelumnya diambil dari rekap GS_BULANAN dan TREND_OUTLET (rekap bisa kosong).
+  const lama = (hist || []).filter(h => String(h.dist_kode) === String(r.dt_kode)).concat(monHistFromTrend_(payload.tabs.TREND_OUTLET, r.dt_kode));
+  const res = computeMon_(payload.tabs.DMS_EXTRACT || [], mine, bandedSku, cfg, lama);
   res.dist_kode = r.dt_kode; res.dist_nama = r.nama_dt; res.stores = mine.length;
   return res;
 }

@@ -153,7 +153,9 @@
           }
           return y;
         });
-        kpi[j] = { total: l.length, ada: l.filter(x => (p.bp[x.bp] || 0) > 0), kurang: l.filter(x => !((p.bp[x.bp] || 0) > 0)) };
+        // Banded dihitung per kuartal: yang sudah dibeli di bulan sebelumnya (x.lalu) tidak dikejar lagi.
+        const sudah = x => (p.bp[x.bp] || 0) > 0 || !!x.lalu;
+        kpi[j] = { total: l.length, ada: l.filter(sudah), kurang: l.filter(x => !sudah(x)) };
       });
       // Insentif yang sudah didapat di toko ini bulan ini (dari data sistem): Fokus yang SOQ-nya tercapai, Jasper yang MOQ-nya tercapai (satu kali per basepack)
       const ins = { fokusN: 0, fokusRp: 0, jasperN: 0, jasperRp: 0, total: 0 }, jpSudah = {};

@@ -25,7 +25,7 @@
       const k = ((t && t.kpi) || {})[j]; if (!k) return;
       k.kurang.concat(k.ada).forEach(x => { (flags[x.bp] = flags[x.bp] || []).push(j); });
     });
-    const tambah = (j, x, sudah) => out.push({ key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah, flags: flags[x.bp].slice(), jp: x.jp || null, rp: x.rp || 0, soq: x.soq || 0, sisa: x.sisa === undefined ? null : x.sisa, qty: x.qty || 0, got: !!x.got });
+    const tambah = (j, x, sudah) => out.push({ lalu: x.lalu || null, key: j + ':' + x.bp, jenis: j, bp: x.bp, nama: x.nama, bu: x.bu || '', sudah, flags: flags[x.bp].slice(), jp: x.jp || null, rp: x.rp || 0, soq: x.soq || 0, sisa: x.sisa === undefined ? null : x.sisa, qty: x.qty || 0, got: !!x.got });
     JENIS.forEach(j => {
       const k = ((t && t.kpi) || {})[j]; if (!k) return;
       k.kurang.forEach(x => tambah(j, x, false));

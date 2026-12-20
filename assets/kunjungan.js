@@ -158,7 +158,7 @@
       const l = semua.filter(i => i.jenis === j); if (!l.length) return;
       const beli = l.filter(i => i.sudah || rec.sku.indexOf(i.key) >= 0).length, sk = x.kode + '|' + j;
       h += `<details class="td-sec" data-tk="${esc(sk)}"${TD.buka.has(sk) ? ' open' : ''}><summary>${esc(lbl)} <span class="td-p">${nf(beli)}/${nf(l.length)} (${Math.round(beli / l.length * 100)}% sudah dibeli)</span></summary>` +
-        l.map(i => { const on = rec.sku.indexOf(i.key) >= 0, b = on && BADGE[st[i.key]], sd = i.sudah ? ' <em class="td-b done">sudah dibeli</em>' : '';
+        l.map(i => { const on = rec.sku.indexOf(i.key) >= 0, b = on && BADGE[st[i.key]], sd = i.sudah ? ` <em class="td-b done">sudah dibeli${i.lalu && !(i.qty > 0) ? ' ' + BLN[+i.lalu[i.lalu.length - 1].slice(5, 7) - 1] : ''}</em>` : '';
           return barisSku(i, on, b, sd); }).join('') + '</details>';
     });
     // Flag yang tidak punya daftar untuk toko ini: jelaskan sebabnya (belum diupload, atau channel di SKU_KPI tidak cocok dengan tipe toko)

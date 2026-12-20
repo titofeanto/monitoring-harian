@@ -121,3 +121,10 @@ test('DMS kosong -> noData', () => {
   const out = g.computeMon_([], stores(), bandedSku(), cfg(), []);
   assert.equal(out.noData, true);
 });
+
+test('Banded: riwayat kuartal dari TREND_OUTLET (kode toko berawalan DT, sku dipisah koma)', () => {
+  const trend = [['outlet', 'bulan', 'sku'], ['D1A1', '2026-10', 'B1, B2'], ['A1', '2026-09', 'B3']];
+  assert.deepEqual(JSON.parse(JSON.stringify(g.monHistFromTrend_(trend, 'D1'))), [
+    { periode: '2026-10', outlet_kode: 'A1', banded_sku: 'B1, B2' }, { periode: '2026-09', outlet_kode: 'A1', banded_sku: 'B3' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.monHistFromTrend_([], 'D1'))), []);
+});
