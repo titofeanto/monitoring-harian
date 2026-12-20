@@ -53,7 +53,7 @@ test('Kunjungan Toko: menu, ringkasan, daftar belum order minggu ini, rincian SK
     const s = panel(await dom(8871, click('#tab-kunj|[data-kf="semua"]')));
     assert.match(s, /data-kf="semua" aria-pressed="true"/);
     assert.match(s, /toko bersama/, 'pasangan 101-102 dari CONFIG');
-    const c = panel(await dom(8871, click('#dsrChips .chip[data-i="1"]|#tab-kunj')));
+    const c = panel(await dom(8871, click('#dsrPicker summary|#dsrChips .chip[data-i="1"]|#tab-kunj')));
     assert.match(c, /Salesman Timika 2/);
   } finally { srv.close(); }
 });
@@ -155,8 +155,8 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
   const srv = await startServer(8894, 'light');
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
   const jalan = async steps => {
-    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
-    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8894' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('[data-kf="semua"]' + (steps ? '|' + steps : '')) + '#kunj';
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + fs.mkdtempSync(path.join(prof,'scenario-')), '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8894' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
   };
   try {
     const h = await jalan(''), p = panel(h);
@@ -183,16 +183,16 @@ test('To-do kunjungan: baris SKU padat, +insentif, stok DT, intransit, centang m
     const awal = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\)</.exec(p);
     assert.ok(awal, 'ringkasan toko'); assert.match(p, /id="sl-flag"/, 'filter flag (slicer)'); assert.match(p, /id="sl-bu"/, 'filter kategori (slicer)');
     // mencentang SKU yang belum dibeli menambah pencapaian dan perkiraan insentif
-    const c = panel(await jalan('.td-shc|.td[data-tk="A1010"]>summary|.td-sec[data-tk^="A1010"]>summary|[data-toko="A1010"][data-td="sku~FOKUS:BP-HC-02"]'));
+    const c = panel(await jalan('.kj-filter>summary|.td-shc|.td[data-tk="A1010"]>summary|.td-sec[data-tk^="A1010"]>summary|[data-toko="A1010"][data-td="sku~FOKUS:BP-HC-02"]'));
     const naik = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU \(\d+% sudah dibeli\) · 1 dicentang, perkiraan tambahan \+1\.000</.exec(c);
     assert.ok(naik, 'centang menambah pencapaian dan perkiraan: ' + (/class="td-sum"[^>]*>[^<]*/.exec(c) || [''])[0]);
-    const q = panel(await jalan('[data-slc="flag"][value="COTC"]'));
+    const q = panel(await jalan('.kj-filter>summary|#sl-flag>summary|[data-slc="flag"][value="COTC"]'));
     assert.match(q, /data-slc="flag" value="COTC" checked/);
     assert.match(q, /sudah dibeli\) menurut filter/, 'ringkasan ikut filter');
     assert.match(q, /<details class="td-sec"[^>]*hidden[^>]*><summary>SKU Fokus/, 'bagian flag lain disembunyikan');
     const f = /class="td-sum"[^>]*>(\d+)\/(\d+) SKU/.exec(q);
     assert.ok(+f[2] <= +awal[2] && +f[2] > 0, 'penyebut menyusut mengikuti flag: ' + awal[2] + ' menjadi ' + f[2]);
-    const r = panel(await jalan('.td-shc|[data-stok="BP-HC-01"]|[data-itn="BP-HC-02"]'));
+    const r = panel(await jalan('.kj-filter>summary|.td-shc|.td[data-tk="A1010"]>summary|.td-sec[data-tk^="A1010"]>summary|.td[data-tk="A1010"] [data-stok="BP-HC-01"]|.td[data-tk="A1010"] [data-itn="BP-HC-02"]'));
     assert.match(r, /data-stok="BP-HC-01" aria-expanded="true"/, 'ketuk stok DT membuka daftar kode');
     assert.match(r, /<div class="td-codes td-kd">/, 'daftar kode terbuka');
     assert.match(r, /data-itn="BP-HC-02" aria-expanded="true"/, 'ketuk intransit membuka shipment');
@@ -230,8 +230,8 @@ test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp 
   const srv = await startServer(8895, 'light');
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
   const jalan = async steps => {
-    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
-    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8895' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('[data-kf="semua"]' + (steps ? '|' + steps : '')) + '#kunj';
+    return (await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + fs.mkdtempSync(path.join(prof,'scenario-')), '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8895' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout;
   };
   try {
     const p = panel(await jalan(''));
@@ -280,17 +280,17 @@ test('Kunjungan Toko: Flag dan Kategori memakai dropdown centang beberapa, koson
   const srv = await startServer(8900, 'light');
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'kj-prof-'));
   const jalan = async steps => {
-    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('#tab-kunj|[data-kf="semua"]' + (steps ? '|' + steps : ''));
-    return panel((await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + prof, '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8900' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout);
+    const url = '/index.html?probe=1&fx=dummy-kunj-sales&hari=Jumat&tgl=2026-11-16' + click('[data-kf="semua"]' + (steps ? '|' + steps : '')) + '#kunj';
+    return panel((await promisify(execFile)(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + fs.mkdtempSync(path.join(prof,'scenario-')), '--window-size=390,1400', '--virtual-time-budget=9000', '--dump-dom', 'http://localhost:8900' + url], { timeout: 90000, maxBuffer: 64 * 1024 * 1024 })).stdout);
   };
   try {
     const a = await jalan('');
     assert.match(a, /<details class="po-sl" id="sl-flag"[^>]*><summary><span class="po-sl-l">Flag<\/span><b>Semua<\/b>/, 'bawaan: Semua');
-    const b = await jalan('[data-slc="flag"][value="COTC"]|[data-slc="flag"][value="FOKUS"]');
+    const b = await jalan('.kj-filter>summary|#sl-flag>summary|[data-slc="flag"][value="COTC"]|[data-slc="flag"][value="FOKUS"]');
     assert.match(b, /id="sl-flag"[\s\S]*?<b>2 dicentang<\/b>/, 'dua flag dicentang');
     assert.match(b, /data-slc="flag" value="COTC" checked/); assert.match(b, /data-slc="flag" value="FOKUS" checked/);
     assert.match(b, /Flag<\/span><b>2 dicentang/);
-    const c = await jalan('[data-slc="flag"][value="COTC"]|[data-slall="flag"]|[data-slnone="flag"]');
+    const c = await jalan('.kj-filter>summary|#sl-flag>summary|[data-slc="flag"][value="COTC"]|[data-slall="flag"]|[data-slnone="flag"]');
     assert.match(c, /id="sl-flag"[^>]*><summary><span class="po-sl-l">Flag<\/span><b>Semua<\/b>/, 'Kosongkan kembali ke Semua');
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
 });

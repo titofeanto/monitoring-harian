@@ -69,6 +69,12 @@ if (CLICK) { const steps = CLICK.split('|'); let i = 0, n = 0; const t = setInte
     fire('touchstart', a); for (let k = 1; k <= 6; k++) fire('touchmove', a + (b - a) * k / 6); fire('touchend', b); i++; n = 0; return; }
   if (st.indexOf('key:') === 0) { const p = st.slice(4).split('+'), k = p.pop(); (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: p.includes('ctrl'), metaKey: p.includes('meta'), bubbles: true })); i++; n = 0; return; }
   if (st.indexOf('type:') === 0) { const a = document.activeElement; if (a && a.tagName === 'INPUT') { a.value = st.slice(5); a.dispatchEvent(new Event('input', { bubbles: true })); i++; n = 0; } else if (++n > 40) clearInterval(t); return; }
+  if(st.startsWith('select:')) {
+    const [,id,value]=st.split(':'), sel=document.getElementById(id);
+    if(sel && sel.getClientRects().length){sel.value=value;sel.dispatchEvent(new Event('change',{bubbles:true}));i++;n=0;}
+    else if(++n>40)clearInterval(t);
+    return;
+  }
   const el = document.querySelector(st);
   if (el && el.getClientRects().length) { if (el.tagName === 'INPUT' && el.focus) el.focus(); el.click(); i++; n = 0; } else if (++n > 40) clearInterval(t);
 }, 200); }

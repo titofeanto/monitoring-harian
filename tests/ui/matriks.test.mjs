@@ -39,16 +39,16 @@ test('Matriks SKU KPI: satu flag per tabel, baris toko, kolom SKU, tanda dan rin
 });
 
 test('Matriks SKU KPI: ganti flag, isi sel qty dan persen, urut lewat judul SKU, hanya yang kurang', { skip }, async () => {
-  const srv = await startServer(8931, 'light');
+  const srv = await startServer(8987, 'light');
   try {
-    const flags = [...panel(await dom(8931, click('#tab-matriks'))).matchAll(/data-mxj="(\w+)"/g)].map(m => m[1]);
+    const flags = [...panel(await dom(8987, click('#tab-matriks'))).matchAll(/data-mxj="(\w+)"/g)].map(m => m[1]);
     assert.ok(flags.length >= 2, 'fixture punya lebih dari satu flag: ' + flags);
-    const b = panel(await dom(8931, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-mxj="' + flags[1] + '"]')));
+    const b = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-mxj="' + flags[1] + '"]')));
     assert.match(b, new RegExp('data-mxj="' + flags[1] + '" aria-pressed="true"')); assert.doesNotMatch(b, new RegExp('data-mxj="' + flags[0] + '" aria-pressed="true"'), 'pindah flag, bukan menambah');
-    const q = panel(await dom(8931, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-k button')));
+    const q = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-k button')));
     assert.match(q, /data-mxsku="[^"]+" aria-pressed="true"/, 'urut kolom SKU');
     assert.match(q, /class="mx-info[^"]*"[^>]*>.*toko sudah beli.*Stok DT belum diunggah/, 'ketuk judul SKU memunculkan info stok');
-    const k = panel(await dom(8931, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('#mxKur')));
+    const k = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('#mxKur')));
     assert.match(k, /id="mxMeta">\d+ toko, \d+ SKU/); assert.ok(!/__errs/.test(k));
   } finally { srv.close(); }
 });
@@ -63,17 +63,17 @@ test('Matriks SKU KPI: akun salesman hanya melihat tokonya; tanpa daftar SKU dij
 });
 
 test('Matriks SKU KPI: pilih SKU dan kategori lewat dropdown centang, kolom dan ringkasan mengikuti', { skip }, async () => {
-  const srv = await startServer(8933, 'light');
+  const srv = await startServer(8988, 'light');
   try {
-    const sem = panel(await dom(8933, click('#tab-matriks')));
+    const sem = panel(await dom(8988, click('#tab-matriks')));
     assert.match(sem, /id="sl-sku"[^>]*><summary><span class="po-sl-l">SKU<\/span><b>Semua<\/b>/, 'bawaan: semua SKU');
     const semua = (sem.match(/<th class="mx-k"/g) || []).length;
     assert.ok(semua > 1, 'fixture punya beberapa SKU: ' + semua);
-    const satu = panel(await dom(8933, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="sku"]')));   // SKU pertama di daftar
+    const satu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="sku"]')));   // SKU pertama di daftar
     assert.equal((satu.match(/<th class="mx-k"/g) || []).length, 1, 'satu SKU terpilih = satu kolom');
     assert.match(satu, /id="sl-sku"[\s\S]*?<b>[^<]+<\/b><\/summary>/); assert.doesNotMatch(satu, /id="sl-sku"[^>]*><summary><span class="po-sl-l">SKU<\/span><b>Semua<\/b>/);
     assert.match(satu, /<td class="mx-t[^"]*">\d\/1<\/td>/, 'ringkasan toko dari satu SKU');
-    const bu = panel(await dom(8933, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="bu"]')));
+    const bu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="bu"]')));
     assert.ok(/id="sl-bu"/.test(sem) ? (bu.match(/<th class="mx-k"/g) || []).length <= semua : true, 'kategori membatasi kolom');
     assert.ok(!/__errs/.test(satu));
   } finally { srv.close(); }

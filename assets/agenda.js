@@ -72,7 +72,7 @@
     function check(id,title,desc,who=d) {
       const k=key(id,who); let done=false;
       try { done=localStorage.getItem(k)==='1'; } catch {}
-      return `<label class="ag-check"><input type="checkbox" data-ag-key="${esc(k)}" ${done?'checked':''}><span><b>${esc(title)}</b><small>${esc(desc)}</small></span></label>`;
+      return `<label class="ag-check"><input type="checkbox" aria-label="${esc(id==='coach'?'Coaching '+who.nama:title+' '+desc)}" data-ag-key="${esc(k)}" ${done?'checked':''}><span><b>${esc(title)}</b><small>${esc(desc)}</small></span></label>`;
     }
     function briefing() {
       const live=v.sisa && !m.periodeLihat;
@@ -152,15 +152,22 @@
       const improved=team.filter(r=>r.d.histori.slice(0,2).every(h=>h.target>0 && h.total!=null)).map(r=>{
         const [a,b]=r.d.histori;return [r.d.nama,a.total/a.target-b.total/b.target];
       }).sort((a,b)=>b[1]-a[1])[0];
-      return card('Ringkasan tim',m.dt.nama+' · '+m.bulan,rows([['Di bawah laju SSV','Urutan coaching menurut selisih omzet',lag.length+' / '+team.length],['Peluang insentif','Satu langkah teratas per salesman',rp(gain)],...(m.hkRun && v.sisa ? [['Insentif berisiko','Selisih positif per orang antara skenario target 100% dan proyeksi laju saat ini',rp(plan.reduce((n,r)=>n+r.risk,0))]] : []),...(improved?.[1]>0?[[improved[0],'Kenaikan SSV terbesar dua bulan lalu','+'+Math.round(improved[1]*100)+' poin']]:[])]))+
-        card('Tindak lanjut','Centang setelah coaching hari ini.',plan.map(r=>m.periodeLihat?rows([[r.d.nama,'SSV',pct(r.pct)]]):check('coach',r.d.nama,(r.gap?'Kurang '+rp(r.gap)+' · ':'')+(r.s?r.s.comp+' +'+rp(r.s.gain):'Tinjau capaian'),r.d)).join('')+'<p data-progress></p>');
+      return card('Ringkasan tim',m.dt.nama+' · '+m.bulan,rows([['Di bawah laju SSV','Selisih omzet terbesar dulu',lag.length+' / '+team.length],['Peluang insentif','Satu langkah teratas per salesman',rp(gain)],...(m.hkRun && v.sisa ? [['Insentif berisiko','Selisih target 100% dan proyeksi per orang',rp(plan.reduce((n,r)=>n+r.risk,0))]] : []),...(improved?.[1]>0?[[improved[0],'Kenaikan SSV terbesar dua bulan lalu','+'+Math.round(improved[1]*100)+' poin']]:[])]))+
+        card('Pantauan tim',m.periodeLihat?'Capaian SSV':'Centang setelah coaching.',plan.map(r=>{
+          const status=({bad:'Kritis',mid:'Tertinggal',ok:'Aman'})[r.tone]||'';
+          const desc=[r.gap?'Kurang '+rp(r.gap):'',r.s?r.s.comp+' +'+rp(r.s.gain):''].filter(Boolean).join(' · ');
+          return `<div class="ag-person"><button type="button" data-jp-member="${r.i}">${esc(r.d.nama)}<small>${esc(desc)}</small></button>
+            <span class="t-${r.tone}">${pct(r.pct)}<small>${status}</small></span>
+            ${m.periodeLihat?'':check('coach','','',r.d)}</div>`;
+        }).join('')+(m.periodeLihat?'':'<p data-progress></p>'));
     }
     function progress(){
       const p=host.querySelector('[data-progress]');
-      if(p) p.textContent=host.querySelectorAll('input:checked').length+' / '+host.querySelectorAll('input').length+' selesai · Catatan hari ini di perangkat ini';
+      if(p) p.textContent=host.querySelectorAll('input:checked').length+' / '+host.querySelectorAll('input').length+' selesai · Tersimpan di perangkat';
     }
     function draw(){
       el.classList.toggle('ag-open',!!st.tab);
+      if (!el.hidden && host.isConnected) document.getElementById('dsrSec').hidden = st.tab===4;
       host.innerHTML='<div class="ag-tabs">'+tabs.map((t,i)=>`<button data-pane="${i}" aria-pressed="${i===st.tab}">${t}</button>`).join('')+'</div>'+
         (st.tab?'<div class="ag-grid">'+[null,briefing,peluang,history,team][st.tab]()+'</div>':'');
       progress();
@@ -173,6 +180,12 @@
     };
     host.onclick=async e=>{
       const b=e.target.closest('button'); if(!b)return;
+      if (b.dataset.jpMember!=null) {
+        st.tab=0;
+        document.querySelector('#dsrChips [data-i="'+b.dataset.jpMember+'"]')?.click();
+        el.scrollIntoView({block:'start'});
+        return;
+      }
       if(b.dataset.pane!=null)st.tab=+b.dataset.pane;
       if(b.dataset.month)st.months=+b.dataset.month;
       if(b.hasAttribute('data-archive')){

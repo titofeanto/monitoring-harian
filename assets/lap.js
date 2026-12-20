@@ -482,24 +482,28 @@
       const on = isiOf(mode), fotos = fmt ? [{id:'',nama:fmt,blok:ringkas(x,fmt,mode==='semua')}] : mode === 'harian' ? grupHarian(x, on) : [{ id: '', nama: '', blok: pilih(mode === 'semua' ? blokSpv(x) : blokSales(x), on) }], blok = [].concat(...fotos.map(f => f.blok)), isi = teks(blok);
       const daftar = ISI[mode], n = daftar.filter(i => on.has(i[0])).length;
       const nama = 'laporan-' + (mode === 'semua' ? 'supervisor' : mode === 'harian' ? 'harian-' + ctx.model.dt.nama : d.nama).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + (ctx.model.lastUploadDate || 'data') + '.png';
-      const tombol = (m, t) => '<button type="button" class="chip" data-lm="' + m + '" aria-pressed="' + (mode === m) + '">' + t + '</button>';
-      const jenis = mode === 'harian' ? '' : '<div class="chips lap-format" role="group" aria-label="Format laporan">' +
-        [['pagi','Briefing pagi'],['','Rekap sore'],['pekan','Mingguan']].filter(([id])=> id!=='pagi'||(ctx.model.hkLeft&&!ctx.model.periodeLihat)).map(([id,label])=>
-          '<button type="button" class="chip" data-format="'+id+'" aria-pressed="'+(fmt===id)+'">'+label+'</button>').join('')+'</div>';
-      el.innerHTML = '<section class="card st-top"><div class="st-h"><h2>Laporan</h2></div>' +
-        (sales ? '' : '<div class="chips" role="group" aria-label="Jenis laporan">' + tombol('saya', 'Salesman') + tombol('semua', 'Supervisor') + tombol('harian', 'Harian grup') + '</div>') +
-        jenis + (sales || fmt ? '' : J.tokoBar()) +
+      const pilihMenu = (id,label,active,items) => '<label>'+label+'<select id="'+id+'">'+items.map(([k,n])=>
+        '<option value="'+k+'"'+(k===active?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
+      const jenis = mode === 'harian' ? '' : pilihMenu('lapFormat','Periode',fmt,
+        [['pagi','Briefing pagi'],['','Rekap sore'],['pekan','Mingguan']].filter(([id])=> id!=='pagi'||(ctx.model.hkLeft&&!ctx.model.periodeLihat)));
+      el.innerHTML = '<section class="card st-top"><div class="lap-options">' +
+        (sales ? '' : pilihMenu('lapScope','Laporan',mode,[['saya','Salesman'],['semua','Supervisor'],['harian','Harian grup']])) +
+        jenis + '</div>' + (sales || fmt ? '' : J.tokoBar()) +
         '<details class="po-sl lap-isi"' + (fmt ? ' hidden' : '') + (BUKA ? ' open' : '') + '><summary><span class="po-sl-l">Isi laporan</span><b>' + (n === daftar.length ? 'Semua bagian' : n + ' dari ' + daftar.length + ' bagian') + '</b></summary><div class="po-sl-b"><ul class="po-sl-list">' +
         daftar.map(i => '<li><label><input type="checkbox" data-lisi="' + i[0] + '"' + (on.has(i[0]) ? ' checked' : '') + '><span><b>' + i[1] + '</b></span></label></li>').join('') + '</ul></div></details>' +
-        '<div class="lap-act"><button type="button" class="btn main" data-lbagi>' + (fotos.length > 1 ? 'Bagikan ' + fotos.length + ' gambar' : 'Bagikan gambar') + '</button><button type="button" class="btn plain" data-lsalin>Salin teks</button><button type="button" class="btn plain" data-lwa>WhatsApp</button></div></section>' +
+        '<div class="lap-act"><button type="button" class="btn main" data-lwa>Kirim teks ke WhatsApp</button><button type="button" class="btn plain" data-lbagi>' + (fotos.length > 1 ? 'Bagikan ' + fotos.length + ' gambar' : 'Bagikan gambar') + '</button><button type="button" class="btn plain" data-lsalin>Salin teks</button></div></section>' +
         '<section class="card st-top">' + fotos.map((f, i) => '<canvas class="lap-img" data-i="' + i + '" role="img" aria-label="Pratinjau gambar laporan' + (fotos.length > 1 ? ' ' + (i + 1) + ' dari ' + fotos.length : '') + '"></canvas>').join('') + '<details class="how"><summary>Versi teks</summary><pre class="lap-txt"></pre></details></section>';
       const cvs = [...el.querySelectorAll('canvas.lap-img')], pre = el.querySelector('.lap-txt');
       pre.textContent = isi;
       cvs.forEach((c, i) => { c.dataset.tinggi = gambar(c, fotos[i].blok); });
       if (ctx.code) muatFoto(blok, ctx.code, ctx.model.dt.kode, lukisTab);
       J.ikatToko(el, () => { if (ctx.code) J.muat(ctx.code, 'rank', lukisTab); lukisTab(); });
-      el.querySelectorAll('[data-lm]').forEach(b => { b.onclick = () => { MODE = b.dataset.lm; lukisTab(); }; });
-      el.querySelectorAll('[data-format]').forEach(b=>b.onclick=()=>{ formats.set(ctx.model,b.dataset.format); lukisTab(); });
+      for (const menu of el.querySelectorAll('.lap-options select')) menu.onchange = () => {
+        if (menu.id==='lapScope') MODE=menu.value;
+        else formats.set(ctx.model,menu.value);
+        lukisTab();
+        el.querySelector('#'+menu.id)?.focus({preventScroll:true});
+      };
       el.querySelector('[data-lwa]').onclick=()=>{
         const url='https://wa.me/?text='+encodeURIComponent(isi);
         if(url.length>2000) {

@@ -84,7 +84,7 @@
     const risiko = tone && !o.mati && o.n !== 'Kehadiran' && o.n !== 'Penyetaraan kuartal'
       ? '<small class="js-risk">' + ({ok:'Aman',mid:'Tertinggal',bad:'Kritis'})[tone] + '</small>' : '';
     return '<li><div class="js-r' + (o.mati ? ' off' : '') + '"><span class="js-n"><b>' + o.n + '</b>' + (o.m ? '<small>' + o.m + '</small>' : '') + '</span><span class="js-p' + (o.p != null && isFinite(o.p) ? ' t-' + U.toneTF(o.p, o.t === undefined ? U.tf() : o.t) : (o.neg ? ' neg' : '')) + '">' + o.v + risiko + '</span>' +
-      (o.p != null && isFinite(o.p) ? pitaKpi(o.p, o.t) : '') + (o.a ? '<span class="js-a">' + o.a + '</span>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
+      (o.p != null && isFinite(o.p) ? pitaKpi(o.p, o.t) : '') + (o.a ? '<details class="js-a"><summary>Info ' + o.n + '</summary>' + o.a + '</details>' : '') + (o.ke ? '<button type="button" class="js-l" data-ke="' + o.ke + '">' + o.hl + '</button>' : o.h ? '<a class="js-l" href="' + o.h + '">' + o.hl + '</a>' : '') + '</div></li>';
   }
 
   function skenario(M, langkah) {
@@ -118,17 +118,6 @@
       .slice(0, 5);
   }
 
-  function panelTim(model, d, rp) {
-    const rows = tim(model);
-    if (!rows.length) return '';
-    const lag = rows.filter(r => r.gap > 0).length;
-    return `<section class="card st-top jp-team"><div class="st-h"><h2>Pantauan tim</h2>
-      <p>${lag} dari ${rows.length} salesman di bawah laju SSV · Selisih terbesar lebih dulu</p></div>
-      <div class="jp-scroll">${rows.map(r => `<button type="button" data-jp-member="${r.i}" aria-pressed="${r.d === d}">
-        <span>${esc(r.d.nama)}<small>${r.gap == null ? 'Target belum ada' : r.gap ? 'Kurang ' + rp(r.gap) + ' dari laju' : r.tone ? 'Sesuai laju' : 'Awal periode'}</small></span>
-        <span class="t-${r.tone}">${p0(r.pct)}<small>${({ok:'Aman',mid:'Tertinggal',bad:'Kritis'})[r.tone] || '–'}</small></span></button>`).join('')}</div></section>`;
-  }
-
   function aktivitas(d, model, rp, aktif) {
     const days = (d.harian || []).slice(-7);
     const peak = Math.max(1, ...days.map(x => Math.abs(x.nilai)));
@@ -159,7 +148,7 @@
     const rencana = skenario(M, v.langkah);
     const hasil = M.calc(d, model.rules, rencana);
     const kalimat = s => s.id === 'eco' ? s.text + ' lagi bertransaksi' : s.id === 'asrt' ? s.text + ' lagi' : 'SS ' + s.text + ' lagi';
-    let h = panelTim(model, d, rp) + `<section class="card st-top js-top">
+    let h = `<section class="card st-top js-top">
       <div class="jp-head"><div><span>Insentif saat ini · ${esc(d.nama)}</span><strong>${rf(v.c.total)}</strong></div>
       <span>Data ${tglData(model)} · ${v.sisa} hari kerja tersisa</span></div>
       ${pita(v.maks ? v.c.total / v.maks : 0)}
@@ -170,9 +159,9 @@
       <p>Proyeksi mengikuti rata-rata omzet, lines dan toko transaksi selama ${model.hkRun} hari kerja. Insentif SKU tetap. Proyeksi tersedia setelah hari kerja pertama dan sebelum periode berakhir.</p>
       <p>Batas teoritis memakai tarif tertinggi setiap komponen, semua peluang SKU di simulator dan syarat bonus saat ini. Angka ini belum tentu bisa dicapai.</p>
       <p>Aman bila capaian minimal sama dengan persentase waktu berjalan, tertinggal jika mencapai 90% hingga kurang dari 100% patokan itu, kritis jika di bawah 90%. Banded memakai waktu kuartal.</p></details></section>`;
-    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2><p>Utamakan yang sesuai laju, lalu nilai tambahan per poin capaian</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
+    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2><p>Sesuai laju, lalu potensi insentif</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
       '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="sim">' + (v.langkah.length ? 'Coba semua prioritas' : 'Buka Simulator') + '</button>' +
-      (v.langkah.length ? '<p class="js-a">Jika semua prioritas tercapai, estimasi insentif <b>' + rf(hasil.total) + '</b> (+' + rf(hasil.total - v.c.total) + '). Simulasi ini memakai angka aktual tanpa centang SKU tambahan.</p>' : '') + '</section>';
+      (v.langkah.length ? '<p class="js-a">Jika semua prioritas tercapai, estimasi insentif <b>' + rf(hasil.total) + '</b> (+' + rf(hasil.total - v.c.total) + '). Tanpa SKU tambahan.</p>' : '') + '</section>';
     h += aktivitas(d, model, rp, v.sisa);
     if (v.sisa && v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
     /* ---- Jasper ---- */
@@ -268,12 +257,6 @@
         if (b.dataset.ke === 'sim' && v.langkah.length) ctx.coba(skenario(ctx.M, v.langkah));
         ctx.buka(b.dataset.ke);
       }; });
-      el.querySelectorAll('[data-jp-member]').forEach(b => {
-        b.onclick = () => {
-          document.querySelector('#dsrChips [data-i="' + b.dataset.jpMember + '"]')?.click();
-          el.querySelector('.js-top')?.scrollIntoView({ block: 'center' });
-        };
-      });
       ikatToko(el, () => { muat(ctx.code, 'rank', gambar); gambar(); });
       el.querySelector('[data-jswa]').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(teks(x)), '_blank');
       el.querySelector('[data-jscp]').onclick = () => navigator.clipboard.writeText(teks(x)).then(() => ctx.toast('Teks disalin'), () => ctx.toast('Browser tidak mengizinkan salin otomatis'));

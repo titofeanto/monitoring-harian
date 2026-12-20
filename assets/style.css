@@ -2723,14 +2723,6 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 }
 
 /* Pendampingan tim dan omzet harian */
-#p-jas>.jp-team{grid-column:1/-1;min-width:0}
-.jp-scroll{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px 16px;max-height:246px;overflow:auto;margin-top:12px}
-.jp-scroll button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font:inherit;font-size:14px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
-.jp-scroll button[aria-pressed=true]{border-color:var(--amb);background:var(--amb-soft);color:var(--amb-ink)}
-.jp-scroll button:hover{border-color:var(--amb)}
-.jp-scroll span:last-child{text-align:right;flex:none}
-.jp-scroll small{display:block;font-size:12px;margin-top:4px}
-.jp-scroll .t-bad{color:var(--minus)}.jp-scroll .t-ok{color:var(--ok)}.jp-scroll .t-mid{color:var(--warn-ink)}
 .jp-day{display:grid;grid-template-columns:20px 1fr 98px;align-items:center;gap:8px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;margin-top:11px}
 .jp-day i,.jp-day em{display:block;height:8px;border-radius:6px;background:var(--surface-2)}
 .jp-day em{background:var(--ink-3)}.jp-day .baru{background:var(--amb)}.jp-day .retur{background:var(--minus)}
@@ -2763,7 +2755,53 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .ag-chart i{display:block;background:var(--ink-3);max-width:52px;border-radius:6px 6px 0 0;margin:auto}
 .ag-chart>div:last-child i{background:var(--amb)}
 .ag-chart small{font-size:11px}
-#p-lap .lap-format{margin-block:10px;flex-wrap:wrap}
-#p-lap .lap-format button{min-height:40px}
 #p-lap .lap-isi[hidden]{display:none}
-#p-lap .lap-act{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+
+/* Navigasi, pilihan salesman dan laporan */
+.top #qnFab{position:static;order:3;flex:none;width:44px;height:44px;border-radius:50%;background:var(--shell-3);box-shadow:none;color:var(--shell-ink);transform:none}
+body.fab-on{padding-bottom:env(safe-area-inset-bottom,0px)}
+#qnCard{bottom:auto;max-height:calc(100dvh - 100px);overflow:auto}
+@media(max-width:550px){body[data-page="mon"] .top{column-gap:4px;padding-inline:10px}}
+#dsrPicker{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 14px}
+#dsrPicker summary{display:flex;align-items:center;gap:12px;min-height:46px;cursor:pointer;font-size:14px}
+#dsrPicker summary span,.lap-options label{font-size:13px;color:var(--ink-2)}
+#dsrPicker summary b{overflow-wrap:anywhere;margin-left:auto;text-align:right}
+#dsrPicker summary:after{content:'';border:solid currentColor;border-width:0 2px 2px 0;width:7px;height:7px;transform:rotate(45deg);flex:none}
+#dsrPicker[open] summary:after{transform:rotate(225deg)}
+#dsrFind,.lap-options select{width:100%;min-width:0;min-height:44px;font-size:16px;background:var(--surface);color:var(--ink);padding:8px;border-radius:8px;border:1px solid var(--line)}
+#dsrChips{display:grid;max-height:240px;overflow:auto;margin:6px 0}
+#dsrChips .chip{height:auto;min-height:44px;text-align:left;justify-content:flex-start;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+#dsrChips .chip[hidden],#dsrPicker[hidden]{display:none}
+#p-jas{scroll-margin-top:110px}
+#p-jas details.js-a{grid-column:1/-1}
+#p-jas details.js-a summary{display:flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#p-jas .js-k>.card+.card{border-top:1px solid var(--line);border-radius:0;box-shadow:none;margin:0;padding-inline:0}
+#p-jas .js-k{background:var(--surface);border-radius:var(--r);padding:0 18px;gap:0}
+#p-jas .js-k>.card{padding-inline:0;border:0;box-shadow:none}
+.ag-person{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);font-size:14px}
+.ag-person button{font:inherit;font-weight:600;background:none;color:var(--ink);border:0;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer;padding:14px 0}
+.ag-person button small{font-weight:400}
+.ag-person>span{text-align:right;font-weight:600}
+.ag-person .ag-check{border:0;min-width:44px;justify-content:center;gap:0}
+.ag-person .ag-check span{display:none}
+.ag-person .t-bad{color:var(--minus)}.ag-person .t-mid{color:var(--warn-ink)}.ag-person .t-ok{color:var(--ok)}
+.lap-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px}
+.lap-options label{min-width:0;display:grid;gap:5px}
+#p-lap .lap-act{grid-template-columns:repeat(2,minmax(0,1fr))}
+#p-lap .lap-act [data-lwa]{grid-column:1/-1;grid-row:1}
+#p-lap .lap-act button{height:auto;white-space:normal;min-height:44px;padding-inline:6px}
+.ds,.ds-ed{grid-template-columns:minmax(0,1fr)}
+.ds-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ds-f,.ds-sel,.ds-f input,.ds-f textarea,.ds-sel select{min-width:0;max-width:100%}
+.p6-dlg :is(input:not([type=file],[type=checkbox],[type=radio]),select,.p6-more>summary){min-height:44px}
+.td-sr .td-ck{min-width:44px}
+.kj-mini em,.td-fb small,.pm-tot small,.js-risk,.ag-chart small{font-size:12px}
+@media(max-width:385px){
+  .ag>.ag-tabs{gap:1px;padding:3px}
+  .ag>.ag-tabs button{padding:4px;font-size:12px}
+  body[data-page="mon"] .top-h{font-size:16px}
+}
+.ag>.ag-tabs button{min-width:44px}
+.mx .mx-n :is(b,small){white-space:normal;overflow-wrap:anywhere}
+.mx thead .mx-k{min-width:46px;width:46px;height:190px}
+.mx .mx-k button span{width:168px}

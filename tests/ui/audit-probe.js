@@ -37,6 +37,11 @@
       if (r.right > W + 1 && !clipped(el, W) && cs.position !== 'fixed') push(out.overflow, el, { right: Math.round(r.right), w: Math.round(r.width) });
       if ((cs.overflow === 'hidden' || cs.overflowX === 'hidden') && cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) push(out.ellipsis, el, { sw: el.scrollWidth, cw: el.clientWidth, t: (el.textContent || '').trim().slice(0, 30) });
       if (W <= 1024 && /^(BUTTON|A|SELECT|INPUT|SUMMARY)$/.test(el.tagName) || (W <= 1024 && el.getAttribute('role') === 'tab')) {
+        // Input file tersembunyi memakai label sebagai tombol. Ukur area yang benar-benar diketuk.
+        if (el.type === 'file' && el.labels && el.labels.length && (r.width < 44 || r.height < 44)) {
+          var label = Array.from(el.labels).find(vis);
+          if (label) r = label.getBoundingClientRect();
+        }
         if (!(el.tagName === 'INPUT' && /hidden|checkbox|radio/.test(el.type)) && !el.disabled && (r.width < 44 || r.height < 44)) push(out.touch, el, { w: Math.round(r.width), h: Math.round(r.height), t: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 24) });
       }
       var own = ''; for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) own += n.nodeValue; own = own.trim();

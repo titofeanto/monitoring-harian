@@ -12,6 +12,9 @@ import { startServer } from './serve.mjs';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const WIDTHS = [[360, 800], [390, 844], [430, 932], [844, 390], [768, 1024], [1024, 768], [1280, 800], [1536, 864]];
 export const PAGES = [
+  ...['1','2','3','4'].map(i=>({ id:'mh-agenda-'+i,url:'/index.html?fx=dummy-mh&multi=1&jasNow=1&click='+encodeURIComponent('[data-pane="'+i+'"]')+'#jas' })),
+  ...['select:lapFormat:pagi','select:lapScope:semua|select:lapFormat:pekan','#dsrPicker summary'].map((s,i)=>({id:'mh-format-'+i,url:'/index.html?fx=dummy-mh&multi=1&jasNow=1&click='+encodeURIComponent(s)+'#lap'})),
+  { id:'mh-matriks',url:'/index.html?fx=dummy-kunj#matriks' },
   ...['skor', 'fop', 'banded', 'toko', 'asrt', 'ps'].map(t => ({ id: 'gs-' + t, url: `/great-sales.html?fx=dummy-gs-pusat#${t}` })),
   { id: 'rank-total', url: '/ranking.html?fx=dummy-rank' },
   { id: 'rank-sheet', url: '/ranking.html?fx=dummy-rank&multi=1&click=' + encodeURIComponent('[data-sel="D01~102"]') },

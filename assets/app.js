@@ -1202,7 +1202,34 @@ if (typeof module !== 'undefined') {
 
   function renderDsrChips() {
     $('dsrChips').innerHTML = MODEL.dsrList.map((d, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === CUR}">${M.esc(d.nama)}</button>`).join('');
-    document.querySelectorAll('#dsrChips .chip').forEach(b => b.onclick = () => { CUR = +b.dataset.i; b.scrollIntoView({block:'nearest',inline:'nearest'}); document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderAll(); });
+    const picker = $('dsrPicker'), find = $('dsrFind');
+    const buttons = [...$('dsrChips').querySelectorAll('.chip')];
+    $('dsrName').textContent = MODEL.dsrList[CUR]?.nama || 'Pilih salesman';
+    picker.hidden = buttons.length < 2;
+    picker.open = false;
+    find.value = '';
+    $('dsrEmpty').hidden = true;
+    find.oninput = () => {
+      const q = find.value.trim().toLowerCase();
+      buttons.forEach((b,i) => { b.hidden = !(b.textContent+' '+MODEL.dsrList[i].kode).toLowerCase().includes(q); });
+      $('dsrEmpty').hidden = buttons.some(b => !b.hidden);
+    };
+    picker.ontoggle = () => {
+      if (picker.open) find.focus({preventScroll:true});
+      else { find.value = ''; find.oninput(); }
+    };
+    picker.onkeydown = e => {
+      if (e.key === 'Escape') { picker.open = false; picker.querySelector('summary').focus(); }
+      if (e.key === 'Enter' && e.target === find) buttons.find(b=>!b.hidden)?.click();
+    };
+    buttons.forEach(b => b.onclick = () => {
+      CUR = +b.dataset.i;
+      $('dsrName').textContent = b.textContent;
+      if (picker.open) picker.querySelector('summary').focus({preventScroll:true});
+      picker.open = false;
+      buttons.forEach(x => x.setAttribute('aria-pressed', x === b));
+      renderAll();
+    });
   }
 
   /* tabs: hanya item menu (.side-i). Tombol lipat kelompok menu juga punya aria-controls dan bukan tab. */
@@ -1239,7 +1266,7 @@ if (typeof module !== 'undefined') {
     f.hidden = ada < 2; document.body.classList.toggle('fab-on', !f.hidden);
     if (f.hidden) qnTutup();
   }
-  function qnBuka() { $('qnCard').hidden = false; $('qnScrim').hidden = false; $('qnFab').setAttribute('aria-expanded', 'true'); document.body.classList.add('qn-open'); const c = $('qnCard').querySelector('.qn-i:not([hidden])'); if (c) c.focus(); }
+  function qnBuka() { $('qnCard').style.top = Math.ceil($('qnFab').getBoundingClientRect().bottom+8)+'px'; $('qnCard').hidden = false; $('qnScrim').hidden = false; $('qnFab').setAttribute('aria-expanded', 'true'); document.body.classList.add('qn-open'); const c = $('qnCard').querySelector('.qn-i:not([hidden])'); if (c) c.focus(); }
   function qnTutup() { const c = $('qnCard'); if (!c || c.hidden) return; c.hidden = true; $('qnScrim').hidden = true; $('qnFab').setAttribute('aria-expanded', 'false'); document.body.classList.remove('qn-open'); }
   document.addEventListener('click', e => {
     if (e.target.closest('#qnFab')) { $('qnCard').hidden ? qnBuka() : (qnTutup(), $('qnFab').focus()); return; }
@@ -1312,7 +1339,7 @@ if (typeof module !== 'undefined') {
         return dsrCard({ nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
           ss: c.ach.ss, ssA: d.ss.aktual, ssT: d.ss.target, ssBu: buRows(d.ss.bu), as: c.ach.asrt, asA: d.asrt.aktual, asT: d.asrt.target, eco: c.ach.eco, ecoA: d.eco.tx, ecoT: d.eco.pjp }); }).join('')
       + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: dt ? `${nDsr} DSR di DT ini` : `${nDsr} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, buT(b)]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
-    document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.i === b.dataset.i)); renderAll(); }; b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
+    document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { $('dsrChips').querySelector('[data-i="'+b.dataset.i+'"]')?.click(); }; b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
     applySort($('tOverview'));
 
     showIssues(MODEL.warn, MODEL.note);
