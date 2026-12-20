@@ -706,6 +706,7 @@ if (typeof module !== 'undefined') {
   let MODEL = null, CUR = 0;
   let PUSAT = null; // mode pusat: [{kode, nama, model, err}], VIEW 'all' atau indeks DT
   let VIEW = 'all';
+  const sebelumPrioritas = new WeakMap();
   let SIM = []; // satu zeroSim() per DSR, indeks sinkron dengan MODEL.dsrList
   let PERIODE = ''; // '' = bulan berjalan; 'YYYY-MM' = arsip bulan lalu (feedback Jasper, rekap kuartal)
   let AUTH_CODE = ''; // kode akses yang dipakai login, dipakai lagi untuk tombol "Simpan hasil ke Sheet"
@@ -1268,7 +1269,12 @@ if (typeof module !== 'undefined') {
   function renderJasper() {
     if (!CURTAB || CURTAB.id !== 'tab-jas' || !MODEL || (PUSAT && VIEW === 'all')) return;
     let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }
-    window.MHJasper.render($('p-jas'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), buka: id => { openTab($('tab-' + id)); window.scrollTo(0, 0); }, toast });
+    window.MHJasper.render($('p-jas'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), coba: plan => {
+      const s = SIM[CUR];
+      if (!sebelumPrioritas.has(s)) sebelumPrioritas.set(s, { ...s, picks: new Set(s.picks) });
+      Object.assign(s, plan);
+      renderSimulator();
+    }, buka: id => { openTab($('tab-' + id)); window.scrollTo(0, 0); }, toast });
   }
 
   /* RINGKASAN */
@@ -1405,11 +1411,27 @@ if (typeof module !== 'undefined') {
     s.ss = Math.min(s.ss, ssMax); s.asrt = Math.min(s.asrt, asMax); s.eco = Math.min(s.eco, ecMax);
     $('simControls').innerHTML = `
       <div class="ctl"><div class="row"><label for="cSs">Penjualan tambahan sampai akhir bulan</label><output id="oSs">${rp(s.ss)}</output></div>
-        <input type="range" id="cSs" min="0" max="${ssMax}" step="500000" value="${s.ss}"><div class="hint" id="hSs"></div></div>
+        <input type="range" id="cSs" min="0" max="${ssMax}" step="1" value="${s.ss}"><div class="hint" id="hSs"></div></div>
       <div class="ctl"><div class="row"><label for="cAs">Lines assortment tambahan</label><output id="oAs">${idn.format(s.asrt)} lines</output></div>
         <input type="range" id="cAs" min="0" max="${asMax}" step="1" value="${s.asrt}"><div class="hint" id="hAs"></div></div>
       <div class="ctl"><div class="row"><label for="cEc">Toko belum transaksi yang berhasil dibuka</label><output id="oEc">${idn.format(s.eco)} toko</output></div>
         <input type="range" id="cEc" min="0" max="${ecMax}" step="1" value="${s.eco}"><div class="hint" id="hEc"></div></div>`;
+    $('simActions').innerHTML = (sebelumPrioritas.has(s) ? '<button type="button" class="btn plain" id="simUndo">Pulihkan simulasi sebelumnya</button>' : '') +
+      '<button type="button" class="btn plain" id="simClear">Kembali ke angka aktual</button>';
+    if ($('simUndo')) $('simUndo').onclick = () => {
+      Object.assign(s, sebelumPrioritas.get(s));
+      sebelumPrioritas.delete(s);
+      renderSimulator();
+    };
+    $('simClear').onclick = () => { Object.assign(s, M.zeroSim()); renderSimulator(); };
+    // Pertahankan langkah tombol panah Rp500 ribu tanpa membulatkan target otomatis.
+    $('cSs').onkeydown = e => {
+      const arah = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+      if (!arah) return;
+      e.preventDefault();
+      e.target.value = s.ss + arah * 500000;
+      e.target.dispatchEvent(new Event('input'));
+    };
     $('cSs').oninput = e => { s.ss = +e.target.value; paintSim(); };
     $('cAs').oninput = e => { s.asrt = +e.target.value; paintSim(); };
     $('cEc').oninput = e => { s.eco = +e.target.value; paintSim(); };
@@ -1417,8 +1439,8 @@ if (typeof module !== 'undefined') {
   }
   function paintSim() {
     const d = MODEL.dsrList[CUR], s = SIM[CUR], base = M.calc(d, MODEL.rules, M.zeroSim()), sim = M.calc(d, MODEL.rules, s), diff = sim.total - base.total;
-    $('oSs').textContent = rp(s.ss); $('oAs').textContent = idn.format(s.asrt) + ' lines'; $('oEc').textContent = idn.format(s.eco) + ' toko';
-    $('hSs').textContent = `Aktual jadi ${rp(d.ss.aktual + s.ss)} dari ${rp(d.ss.target)} (${pct(sim.ach.ss)})${s.ss ? `, sekitar ${rp(s.ss / (MODEL.hkLeft || 1))} per hari` : ''}`;
+    $('oSs').textContent = rpFullLocal(s.ss); $('oAs').textContent = idn.format(s.asrt) + ' lines'; $('oEc').textContent = idn.format(s.eco) + ' toko';
+    $('hSs').textContent = `Aktual jadi ${rp(d.ss.aktual + s.ss)} dari ${rp(d.ss.target)} (${pct(sim.ach.ss)})${s.ss && MODEL.hkLeft && !MODEL.periodeLihat ? `, sekitar ${rp(s.ss / MODEL.hkLeft)} per hari` : ''}`;
     $('hAs').textContent = `Aktual jadi ${idn1.format(d.asrt.aktual + s.asrt)} dari ${idn1.format(d.asrt.target)} lines (${pct(sim.ach.asrt)})`;
     $('hEc').textContent = `Transaksi jadi ${Math.min(d.eco.pjp, d.eco.tx + s.eco)} dari ${d.eco.pjp} toko PJP (${pct(sim.ach.eco)})`;
     $('simKpis').innerHTML = `
@@ -1434,7 +1456,7 @@ if (typeof module !== 'undefined') {
     const steps = M.stepsOf(d, MODEL.rules, MODEL.hkLeft);
     $('steps').innerHTML = steps.length
       ? steps.map((x, i) => `<div class="step"><span class="rank">${i + 1}</span><div><h4>${M.esc(x.comp)}: capai ${x.name}</h4><p>Butuh ${x.text}${x.perDay ? ` (sekitar ${rp(x.perDay)} per hari)` : ''}. Tambahan ${rpFullLocal(x.gain)}, ${rp(x.per)} per 1% target.</p></div><button type="button" class="btn plain" data-id="${x.id}" data-need="${x.need}" aria-pressed="false">Coba</button></div>`).join('')
-      : `<div class="empty"><div class="t">Semua tier tercapai</div><p>Tidak ada tier yang bisa menambah insentif untuk ${M.esc(d.nama)} saat ini.</p></div>`;
+      : `<div class="empty"><div class="t">Tidak ada rekomendasi tambahan</div><p>Tidak ada tier yang bisa menambah insentif untuk ${M.esc(d.nama)} saat ini.</p></div>`;
     document.querySelectorAll('#steps .btn').forEach(b => b.onclick = () => {
       const id = b.dataset.id, need = +b.dataset.need;
       s[id] = s[id] >= need ? 0 : need;

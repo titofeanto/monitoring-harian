@@ -2734,3 +2734,6 @@ dialog.brf::backdrop{background:rgba(15,23,42,.45)}
 .jp-day{display:grid;grid-template-columns:20px 1fr 98px;align-items:center;gap:8px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;margin-top:11px}
 .jp-day i,.jp-day em{display:block;height:8px;border-radius:6px;background:var(--surface-2)}
 .jp-day em{background:var(--ink-3)}.jp-day .baru{background:var(--amb)}.jp-day .retur{background:var(--minus)}
+#simActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#simActions button{min-height:44px;white-space:normal}
+@media(max-width:520px){#simActions button{width:100%}#simControls .row{flex-wrap:wrap}}

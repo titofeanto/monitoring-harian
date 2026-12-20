@@ -99,3 +99,9 @@ test('PJP hari ini lebih dulu, SKU dipasangkan berdasarkan kode meski nama sama'
   assert.equal(rows[0].l.need,2);
   assert.equal(rows[1].l,undefined);
 });
+
+test('skenario gabungan memakai kebutuhan maksimum tiap tindakan, tanpa pembulatan atau SKU manual', () => {
+  const {J} = setup(), {M} = contoh();
+  const s = J.skenario(M,[{id:'ss',need:1234567},{id:'eco',need:4},{id:'eco',need:2},{id:'asrt',need:7}]);
+  assert.deepEqual([s.ss,s.eco,s.asrt,s.picks.size],[1234567,4,7,0]);
+});

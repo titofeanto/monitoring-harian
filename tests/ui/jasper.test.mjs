@@ -82,3 +82,20 @@ test('bar KPI: warna menurut timegone dan garis TF di tiap bar Jasper Saya', { s
     assert.match(h, /class="js-p t-(ok|mid|bad)"/, 'persen berwarna menurut aturan yang sama');
   } finally { srv.close(); }
 });
+
+test('semua prioritas cocok dengan simulator dan bisa dipulihkan', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const buka = klik => dom(U + '&click=' + encodeURIComponent('[data-ke="sim"]' + klik) + '#jas', 390);
+    const hasil = await buka('');
+    const total = /Jika semua prioritas tercapai, estimasi insentif <b>([^<]+)/.exec(hasil);
+    assert.ok(total);
+    const kpi = html => html.split('id="simKpis"')[1].split('id="simControls"')[0];
+    assert.ok(kpi(hasil).includes('<b>' + total[1] + '</b>'));
+    assert.ok(hasil.includes('id="simUndo"'));
+    const pulih = await buka('|#simUndo');
+    assert.ok(!pulih.includes('id="simUndo"'));
+    assert.ok(kpi(pulih).includes('Sama dengan sekarang'));
+    assert.ok(kpi(await buka('|#simClear')).includes('Sama dengan sekarang'));
+  } finally { srv.close(); }
+});
