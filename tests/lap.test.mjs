@@ -206,3 +206,16 @@ test('Laporan harian grup: SKU Fokus dan NPD memakai total daftar per toko (sama
   const tanpaKunj = Object.assign({}, d, { kunj: null });
   assert.match(L.teks(L.blokHarian({ model: Object.assign({}, model, { dsrList: [tanpaKunj] }), hariIni: '2026-12-13' })), /- Andi: Fokus 3\/3, NPD 1\/1/, 'tanpa data kunjungan jatuh ke hitungan lama');
 });
+
+test('format gratis menghormati batas minggu, retur, dan cakupan akun',()=>{
+  const d={nama:'A',ss:{target:101,aktual:50},asrt:{target:12,aktual:7},eco:{pjp:5,tx:4},
+    transaksi:[['2026-11-15',500],['2026-11-16',80],['2026-11-17',-10]].map(([iso,g])=>({iso,g,o:'X'}))};
+  const model={sales:'1',dt:{nama:'DT'},hkLeft:2,lastUploadDate:'2026-11-17',dsrList:[d,{...d,nama:'B'}]};
+  const x={model,d};
+  const week=L.ringkas(x,'pekan',true);
+  assert.equal(week.filter(b=>b.t==='baris').length,1);
+  assert.equal(week.find(b=>b.t==='baris').v,M.rpFull(70));
+  assert.equal(L.ringkas(x,'pagi',true).find(b=>b.t==='baris').v,M.rpFull(26));
+  model.sales='';
+  assert.equal(L.ringkas(x,'pekan',true).find(b=>b.a==='Total tim').v,M.rpFull(140));
+});

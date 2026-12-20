@@ -68,3 +68,15 @@ test('Laporan: jenis Harian grup menyembunyikan pilihan salesman; Supervisor jug
     assert.match(ak, /Laporan · /);
   } finally { srv.close(); }
 });
+
+test('pagi dan mingguan memakai satu pratinjau Laporan tanpa mengirim pesan', {skip}, async()=>{
+  const srv=await startServer(PORT,'light');
+  try{
+    for(const [id,label] of [['pagi','Target per hari'],['pekan','Rekap mingguan']]){
+      const h=panel(await dom(U+'&jasNow=1'+klik('[data-format="'+id+'"]')+'#lap'));
+      assert.ok(h.includes(label)); assert.equal((h.match(/data-lwa/g)||[]).length,1);
+      assert.equal((h.match(/<canvas class="lap-img"/g)||[]).length,1);
+      assert.doesNotMatch(h,/NaN|undefined|Infinity/);
+    }
+  }finally{srv.close();}
+});

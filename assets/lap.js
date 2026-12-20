@@ -393,7 +393,45 @@
   }
 
   /* ---- tab ---- */
+  function ringkas(x, format, tim) {
+    const m = x.model, list = tim && !m.sales ? m.dsrList : [x.d];
+    const pagi = format === 'pagi', end = m.lastUploadDate;
+    const out = kepala(x, (pagi ? 'Briefing pagi' : 'Rekap mingguan') + (list.length === 1 ? ' · ' + list[0].nama : ' · Tim'));
+    if (!end) return out.concat({t:'catatan',a:'Tanggal DMS belum tersedia.'});
+    let start, total = 0;
+    if (pagi) {
+      if (!m.hkLeft || m.periodeLihat) return out.concat({t:'catatan',a:'Periode selesai.'});
+      out.push({t:'bagian',a:'Target per hari · ' + m.hkLeft + ' hari kerja tersisa'});
+    } else {
+      const date = new Date(end + 'T00:00:00Z');
+      date.setUTCDate(Math.max(1,date.getUTCDate() - (date.getUTCDay()+6)%7));
+      start = date.toISOString().slice(0,10);
+      out.push({t:'bagian',a:tgl(start)+' sampai '+tgl(end)});
+    }
+    for (const d of list) {
+      if (pagi) {
+        const perlu = (t,a) => Math.ceil(Math.max(0,t-a)/m.hkLeft);
+        const ss = perlu(d.ss.target,d.ss.aktual);
+        const items = [];
+        if (d.asrt.target) items.push(perlu(d.asrt.target,d.asrt.aktual)+' lines');
+        if (d.eco.pjp) items.push(perlu(d.eco.pjp,d.eco.tx)+' toko');
+        out.push({t:'baris',a:d.nama,v:!d.ss.target?'Tanpa target SSV':ss?M().rpFull(ss):'SSV tercapai',s:items.join(' · ')});
+      } else {
+        const nilai = new Map();
+        for (const r of d.transaksi) if (r.iso >= start && r.iso <= end) nilai.set(r.o,(nilai.get(r.o)||0)+r.g);
+        const omzet = [...nilai.values()].reduce((a,b)=>a+b,0);
+        total += omzet;
+        out.push({t:'baris',a:d.nama,v:M().rpFull(omzet),s:[...nilai.values()].filter(n=>n>0).length+' toko dengan omzet positif'});
+      }
+    }
+    if (!pagi) {
+      if (list.length>1) out.push({t:'baris',a:'Total tim',v:M().rpFull(total)});
+      out.push({t:'kaki',a:'Faktur berkode toko sejak Senin atau awal bulan, mana yang lebih baru.'});
+    }
+    return out;
+  }
   let MODE = '', BUKA = false;
+  const formats = new WeakMap();
   const IMG = {};   // file_id -> Image, foto before/after tugas selesai
   const S6 = { key: '', status: '', data: null, at: 0 };
   const fotoUrl = () => (window.APP_CONFIG && window.APP_CONFIG.FOTO_URL) || '';
@@ -440,16 +478,20 @@
       const sec = document.getElementById('dsrSec'); if (sec) sec.hidden = mode !== 'saya';   // pilih salesman hanya untuk laporan salesman
       if (!ctx.model.dsrList.length || !d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       const x = { model: ctx.model, d, rank: J.data('rank'), rankStatus: J.data('rank') ? 'ok' : J.status('rank'), hariIni: hariIni(), p6: S6.data, p6Status: S6.status, sekarang: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19) };
-      const on = isiOf(mode), fotos = mode === 'harian' ? grupHarian(x, on) : [{ id: '', nama: '', blok: pilih(mode === 'semua' ? blokSpv(x) : blokSales(x), on) }], blok = [].concat(...fotos.map(f => f.blok)), isi = teks(blok);
+      const fmt = mode === 'harian' ? '' : formats.get(ctx.model) || '';
+      const on = isiOf(mode), fotos = fmt ? [{id:'',nama:fmt,blok:ringkas(x,fmt,mode==='semua')}] : mode === 'harian' ? grupHarian(x, on) : [{ id: '', nama: '', blok: pilih(mode === 'semua' ? blokSpv(x) : blokSales(x), on) }], blok = [].concat(...fotos.map(f => f.blok)), isi = teks(blok);
       const daftar = ISI[mode], n = daftar.filter(i => on.has(i[0])).length;
       const nama = 'laporan-' + (mode === 'semua' ? 'supervisor' : mode === 'harian' ? 'harian-' + ctx.model.dt.nama : d.nama).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + (ctx.model.lastUploadDate || 'data') + '.png';
       const tombol = (m, t) => '<button type="button" class="chip" data-lm="' + m + '" aria-pressed="' + (mode === m) + '">' + t + '</button>';
-      el.innerHTML = '<section class="card st-top"><div class="st-h"><h2>Laporan</h2><p>' + ({ semua: 'Rekap semua salesman, untuk dikirim Supervisor', harian: 'Capaian harian seluruh salesman, untuk dibagikan ke grup', saya: 'Pilih nama di atas, lalu bagikan ke Supervisor' }[mode]) + '</p></div>' +
+      const jenis = mode === 'harian' ? '' : '<div class="chips lap-format" role="group" aria-label="Format laporan">' +
+        [['pagi','Briefing pagi'],['','Rekap sore'],['pekan','Mingguan']].filter(([id])=> id!=='pagi'||(ctx.model.hkLeft&&!ctx.model.periodeLihat)).map(([id,label])=>
+          '<button type="button" class="chip" data-format="'+id+'" aria-pressed="'+(fmt===id)+'">'+label+'</button>').join('')+'</div>';
+      el.innerHTML = '<section class="card st-top"><div class="st-h"><h2>Laporan</h2></div>' +
         (sales ? '' : '<div class="chips" role="group" aria-label="Jenis laporan">' + tombol('saya', 'Salesman') + tombol('semua', 'Supervisor') + tombol('harian', 'Harian grup') + '</div>') +
-        (sales ? '' : J.tokoBar()) +
-        '<details class="po-sl lap-isi"' + (BUKA ? ' open' : '') + '><summary><span class="po-sl-l">Isi laporan</span><b>' + (n === daftar.length ? 'Semua bagian' : n + ' dari ' + daftar.length + ' bagian') + '</b></summary><div class="po-sl-b"><ul class="po-sl-list">' +
+        jenis + (sales || fmt ? '' : J.tokoBar()) +
+        '<details class="po-sl lap-isi"' + (fmt ? ' hidden' : '') + (BUKA ? ' open' : '') + '><summary><span class="po-sl-l">Isi laporan</span><b>' + (n === daftar.length ? 'Semua bagian' : n + ' dari ' + daftar.length + ' bagian') + '</b></summary><div class="po-sl-b"><ul class="po-sl-list">' +
         daftar.map(i => '<li><label><input type="checkbox" data-lisi="' + i[0] + '"' + (on.has(i[0]) ? ' checked' : '') + '><span><b>' + i[1] + '</b></span></label></li>').join('') + '</ul></div></details>' +
-        '<div class="lap-act"><button type="button" class="btn main" data-lbagi>' + (fotos.length > 1 ? 'Bagikan ' + fotos.length + ' gambar' : 'Bagikan gambar') + '</button><button type="button" class="btn plain" data-lsalin>Salin teks</button></div></section>' +
+        '<div class="lap-act"><button type="button" class="btn main" data-lbagi>' + (fotos.length > 1 ? 'Bagikan ' + fotos.length + ' gambar' : 'Bagikan gambar') + '</button><button type="button" class="btn plain" data-lsalin>Salin teks</button><button type="button" class="btn plain" data-lwa>WhatsApp</button></div></section>' +
         '<section class="card st-top">' + fotos.map((f, i) => '<canvas class="lap-img" data-i="' + i + '" role="img" aria-label="Pratinjau gambar laporan' + (fotos.length > 1 ? ' ' + (i + 1) + ' dari ' + fotos.length : '') + '"></canvas>').join('') + '<details class="how"><summary>Versi teks</summary><pre class="lap-txt"></pre></details></section>';
       const cvs = [...el.querySelectorAll('canvas.lap-img')], pre = el.querySelector('.lap-txt');
       pre.textContent = isi;
@@ -457,6 +499,17 @@
       if (ctx.code) muatFoto(blok, ctx.code, ctx.model.dt.kode, lukisTab);
       J.ikatToko(el, () => { if (ctx.code) J.muat(ctx.code, 'rank', lukisTab); lukisTab(); });
       el.querySelectorAll('[data-lm]').forEach(b => { b.onclick = () => { MODE = b.dataset.lm; lukisTab(); }; });
+      el.querySelectorAll('[data-format]').forEach(b=>b.onclick=()=>{ formats.set(ctx.model,b.dataset.format); lukisTab(); });
+      el.querySelector('[data-lwa]').onclick=()=>{
+        const url='https://wa.me/?text='+encodeURIComponent(isi);
+        if(url.length>2000) {
+          const bukaTeks = () => { pre.parentElement.open = true; pre.scrollIntoView({block:'center'}); ctx.toast('Salin teks untuk WhatsApp'); };
+          if (!navigator.clipboard) return bukaTeks();
+          navigator.clipboard.writeText(isi).then(()=>ctx.toast('Laporan panjang disalin. Tempel di WhatsApp.'),bukaTeks);
+          return;
+        }
+        window.open(url,'_blank','noopener,noreferrer');
+      };
       const det = el.querySelector('.lap-isi'); det.ontoggle = () => { BUKA = det.open; };
       el.querySelectorAll('[data-lisi]').forEach(c => { c.onchange = () => {
         const s = new Set([...el.querySelectorAll('[data-lisi]:checked')].map(z => z.dataset.lisi));
@@ -469,7 +522,7 @@
         if (blobs.some(z => !z)) { ctx.toast('Gambar gagal dibuat'); return; }
         const nm = i => nama.replace(/\.png$/, fotos[i].nama ? '-' + fotos[i].nama + '.png' : '.png'), files = blobs.map((b, i) => new File([b], nm(i), { type: 'image/png' }));
         const unduh = () => { files.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }, i * 400)); ctx.toast(files.length > 1 ? files.length + ' gambar diunduh, lampirkan di WA' : 'Gambar diunduh, lampirkan di WA'); };
-        if (mode === 'semua' && peranSpv() && fotoUrl() && ctx.code) fetch(fotoUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'kirimLaporan', code: ctx.code, dt: ctx.model.dt.kode, ringkasan: isi.slice(0, 2000) }) }).catch(() => { /* rekap saja, gambar tetap dibagikan */ });
+        if (!fmt && mode === 'semua' && peranSpv() && fotoUrl() && ctx.code) fetch(fotoUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'kirimLaporan', code: ctx.code, dt: ctx.model.dt.kode, ringkasan: isi.slice(0, 2000) }) }).catch(() => { /* rekap saja, gambar tetap dibagikan */ });
         if (navigator.canShare && navigator.canShare({ files })) navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') unduh(); }); else unduh();
       });
     };
@@ -478,5 +531,5 @@
     if (ctx.code) { muatP6(ctx.code, ctx.model.dt.kode, lukisTab); }
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(lukisTab);
   }
-  window.MHLap = { blokHarian, grupHarian, tangga, blokSales, blokSpv, blokP6, blokTugas, teks, gambar, render, pilih, ISI };
+  window.MHLap = { ringkas, blokHarian, grupHarian, tangga, blokSales, blokSpv, blokP6, blokTugas, teks, gambar, render, pilih, ISI };
 })();
