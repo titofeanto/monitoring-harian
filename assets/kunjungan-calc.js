@@ -227,6 +227,21 @@
     return out;
   }
 
+  /**
+   * Barcode, stok DT, dan intransit satu basepack sebagai teks. Murni. barcode = [{sku, bc}]; stok = satu entri stokBp atau undefined.
+   * Barcode SKU yang stoknya ada atau sedang dikirim didahulukan; kalau tidak ada, semua barcode basepack. Paling banyak 3 ditampilkan.
+   */
+  function infoSku(barcode, stok, adaStok) {
+    const jalan = {};
+    ((stok && stok.rinci) || []).forEach(r => { if (r.ctn > 0 || Object.keys(r.it || {}).length) jalan[r.sku] = true; });
+    const semua = barcode || [], pakai = semua.filter(x => jalan[x.sku]), uniq = Array.from(new Set((pakai.length ? pakai : semua).map(x => x.bc)));
+    const n = v => v.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+    const bc = uniq.length ? uniq.slice(0, 3).join(', ') + (uniq.length > 3 ? ' (+' + (uniq.length - 3) + ' lain)' : '') : '';
+    if (!adaStok) return { bc, stok: '', it: '', eta: '' };
+    const ctn = ((stok && stok.skus) || []).reduce((a, z) => a + z.ctn, 0);
+    return { bc, stok: stok && stok.ada ? n(ctn) + ' karton' : 'kosong', it: stok && stok.itCtn > 0 ? n(stok.itCtn) + ' karton' : 'tidak ada', eta: stok && stok.itCtn > 0 ? stok.itEta : '' };
+  }
+
   const URUT = { gagal: 0, kritis: 1, kejar: 2, aman: 3 };
   /** Toko yang perlu dihubungi minggu ini: belum belanja minggu ini, paling berisiko gagal target dulu, lalu yang paling lama tidak belanja. */
   function perluDihubungi(list) {
@@ -238,5 +253,5 @@
     return r;
   }
 
-  window.MHKunjCalc = { kuartalSebelum, gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari, stokBp };
+  window.MHKunjCalc = { kuartalSebelum, gsRingkas, HARI, JENIS, JENIS_LBL, jenisOf, isoWeek, weeksOfMonth, geserBulan, geserHari, pasanganOf, terapkanPasangan, daftarUntuk, hitung, perluDihubungi, ringkas, hariWit, ruteHari, stokBp, infoSku };
 })();

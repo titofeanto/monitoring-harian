@@ -29,13 +29,21 @@
   function seg(p, v, label, cls) {
     return `<div class="st-seg two k6-yn" role="group" aria-label="${label}"><button type="button" data-k6n="${p}" data-v="1" aria-pressed="${v === true}">Ya</button><button type="button" data-k6n="${p}" data-v="0" aria-pressed="${v === false}">Tidak</button></div>`;
   }
+  const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tgl = iso => iso ? +iso.slice(8, 10) + ' ' + BLN[+iso.slice(5, 7) - 1] : '';
+  function infoBaris(M, bp) {
+    const mo = S.ctx.model, STK = mo.kunjStok, i = window.MHKunjCalc.infoSku((mo.kunjBarcode || {})[bp], STK && STK[bp], !!STK);
+    return `<small class="k6-i">${i.bc ? 'Barcode ' + M.esc(i.bc) : 'Barcode belum ada di Master Produk'}</small>` +
+      (STK ? `<small class="k6-i">Stok DT ${M.esc(i.stok)} · Intransit ${M.esc(i.it)}${i.eta ? ', ETA ' + M.esc(tgl(i.eta)) : ''}</small>` : '');
+  }
   function blokSku(M, p, label, desc, daftar, rec, d, bukti) {
     if (!daftar.length) {
       return `<div class="k6-p"><div class="k6-pt"><b>${label}</b><small>${M.esc(desc)}. Tidak ada daftar SKU KPI untuk kategori ini di toko ini</small></div>${seg(p, nVal(rec, d, p), label)}</div>`;
     }
     const set = skuSet(rec, d, bukti), r = window.MHP6Calc.skuLolos(daftar, Object.keys(set));
-    return `<div class="k6-p"><div class="k6-pt"><b>${label}</b><small>${M.esc(desc)}</small><em class="k6-n${r.lolos ? ' ok' : ''}">${r.ada} dari ${r.total}</em></div><div class="k6-sl">` +
-      daftar.map(s => `<button type="button" class="td-i k6-sku" data-k6s="${M.esc(s.bp)}" aria-pressed="${!!set[s.bp]}"><span class="td-c"></span><span class="td-t">${M.esc(s.nama || s.bp)}</span></button>`).join('') + '</div></div>';
+    const per = S.ctx.model.kunjStok ? '. Stok DT per ' + tgl(S.ctx.model.kunjStokTanggal) : '. Stok DT belum diupload';
+    return `<div class="k6-p"><div class="k6-pt"><b>${label}</b><small>${M.esc(desc + per)}</small><em class="k6-n${r.lolos ? ' ok' : ''}">${r.ada} dari ${r.total}</em></div><div class="k6-sl">` +
+      daftar.map(s => `<button type="button" class="td-i k6-sku" data-k6s="${M.esc(s.bp)}" aria-pressed="${!!set[s.bp]}"><span class="td-c"></span><span class="td-t">${M.esc(s.nama || s.bp)}${infoBaris(M, s.bp)}</span></button>`).join('') + '</div></div>';
   }
   function panelKategori(x, k, grp, M) {
     const kk = key(x.kode, k.k), rec = nilaiOf(x.kode, k.k), d = draft(kk), C = window.MHP6Calc;

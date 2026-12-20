@@ -140,7 +140,8 @@
         if (s0.ada) pn.push(`<div class="td-codes td-kd"${bk ? '' : ' hidden'}><small>Kode SKU yang stoknya ready di DT</small>${s0.skus.map(z => `<span><code>${esc(z.sku)}</code>${z.par ? ' ' + esc(z.par) : ''} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
         if (s0.itCtn > 0) pn.push(`<div class="td-codes td-itl"${bi ? '' : ' hidden'}><small>Shipment intransit (nomor, ETA, jumlah)</small>${s0.itShip.map(z => `<span><code>${esc(z.no)}</code> ETA ${esc(z.eta ? tgl(z.eta) : 'belum ada')} · ${esc(nf1(z.ctn))} karton</span>`).join('')}</div>`);
       }
-      return (m.length ? `<div class="td-mt">${m.join('')}</div>` : '') + pn.join('');
+      const bc = window.MHKunjCalc.infoSku((CTX.model.kunjBarcode || {})[i.bp], s0, !!STK).bc;
+      return `<div class="td-mt td-bc">${bc ? 'Barcode ' + esc(bc) : 'Barcode belum ada di Master Produk'}</div>` + (m.length ? `<div class="td-mt">${m.join('')}</div>` : '') + pn.join('');
     };
     const barisSku = (i, on, b, sd) => {
       const fk = i.jenis === 'FOKUS' && i.rp > 0 ? i.rp : 0, jv = i.jp ? i.jp.rp : 0, fg = fk && i.got ? 1 : 0, jg = jv && i.jp.got ? 1 : 0;

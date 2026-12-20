@@ -2389,6 +2389,8 @@ td>.tt-lnk{margin:-12px 0}
 .td-n{font-size:14px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
 .td-nm{border:0;background:none;padding:0;font:inherit;text-align:left;color:inherit}
 .td-mt{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:2px;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.td-bc,.k6-i{font-variant-numeric:tabular-nums}
+.k6-i{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--ink-2)}
 .td-ex{color:var(--ink-3)}
 button.td-lk{border:0;background:none;padding:6px 0;font:inherit;color:var(--ink-2);text-align:left;text-decoration:underline dotted;text-underline-offset:4px;cursor:pointer}
 .td-fg{font-style:normal;font-size:12px;font-weight:600;padding:0 6px;border-radius:6px;background:var(--surface-2);color:var(--ink-2)}

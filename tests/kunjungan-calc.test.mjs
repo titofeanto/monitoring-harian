@@ -148,3 +148,12 @@ test('Banded: bulan sebelumnya dalam kuartal yang sama diambil dari trend (item.
   assert.deepEqual(l.map(x => [x.bp, x.lalu]), [['b1', ['2026-10', '2026-11']], ['b2', ['2026-11']]], 'September (kuartal lain) dan Desember (bulan data, dari extract) tidak dihitung');
   assert.equal(r[0].kpi.MM.kurang[0].lalu, undefined);
 });
+
+test('infoSku: barcode SKU berstok didahulukan, maksimum 3, stok dan intransit sebagai teks', () => {
+  const bc = [{ sku: 'a', bc: '111' }, { sku: 'b', bc: '222' }];
+  const stok = { ada: true, skus: [{ ctn: 2.5 }], itCtn: 3, itEta: '2026-12-22', rinci: [{ sku: 'b', ctn: 2.5, it: {} }] };
+  assert.deepEqual(plain(C.infoSku(bc, stok, true)), { bc: '222', stok: '2,5 karton', it: '3 karton', eta: '2026-12-22' });
+  assert.deepEqual(plain(C.infoSku(bc, undefined, true)), { bc: '111, 222', stok: 'kosong', it: 'tidak ada', eta: '' });
+  assert.equal(C.infoSku(['1', '2', '3', '4'].map(x => ({ sku: x, bc: x })), undefined, false).bc, '1, 2, 3 (+1 lain)');
+  assert.equal(C.infoSku(undefined, undefined, false).bc, '');
+});
