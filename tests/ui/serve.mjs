@@ -12,7 +12,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const STUB = `<script>
 // Waktu tetap khusus skenario Jasper dengan data 17 November.
-if (new URLSearchParams(location.search).has('jasNow')) Date.now = () => Date.UTC(2026,10,18,3);
+if (new URLSearchParams(location.search).has('jasNow')) {
+  const Base = Date;
+  window.Date = class extends Base {
+    constructor(...a) { super(...(a.length ? a : [Base.UTC(2026,10,18,0)])); }
+    static now() { return Base.UTC(2026,10,18,0); }
+  };
+}
 Object.defineProperty(window, 'APP_CONFIG', { configurable: true, get() { return this.__cfg; }, set(v) { this.__cfg = Object.assign(v, { FOTO_URL: v.FOTO_URL || 'https://script.google.com/macros/s/TEST/exec' }); } });
 window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message))); window.addEventListener('unhandledrejection', e => window.__errs.push('promise: ' + (e.reason && e.reason.message || e.reason))); { const ce = console.error; console.error = function () { window.__errs.push(Array.prototype.join.call(arguments, ' ')); return ce.apply(console, arguments); }; }
 localStorage.setItem('mh_code', 'demo'); localStorage.removeItem('mh_gs_cache'); localStorage.removeItem('mh_gs_tab');
@@ -35,7 +41,23 @@ const SDF = u => /[?&]view=sstd(&|$)/.test(String(u)) ? (SDX ? of('/tests/ui/fix
 const FETCH0 = (u, o) => String(u).includes('sku-lmt-spm.json') ? of('/tests/ui/fixtures/dummy-sku.json') : !String(u).includes('script.google.com') ? of(u, o) : P6X && /[?&]view=p6img/.test(String(u)) ? of('/tests/ui/fixtures/dummy-p6img.json') : P6X && /[?&]view=p6&/.test(String(u)) ? of('/tests/ui/fixtures/' + (P6X === 'kunj' ? 'dummy-p6-kunj' : 'dummy-p6') + '.json') : MULTI && (MULTI === 'hadir' ? /[?&]view=hadir/ : /[?&]view=(rank|hadir)/).test(String(u)) ? of('/tests/ui/fixtures/dummy-' + /view=(rank|hadir)/.exec(String(u))[1] + '.json') : MHP && !/[?&]dt=/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ mode: 'pusat', dts: [{ kode: 'D01', nama: 'DT Uji A' }, { kode: 'D02', nama: 'DT Uji B' }] }))) : of(FX);
 // Tulis brief taktis (Distribusi SKU): simpanTaktis dan hapusTaktis dijawab sukses tanpa menyentuh server.
 const TKF = (u, o) => o && o.method === 'POST' && typeof o.body === 'string' && (o.body.indexOf('"simpanTaktis"') >= 0 || o.body.indexOf('"hapusTaktis"') >= 0) ? Promise.resolve(new Response(JSON.stringify({ ok: true, id: 'T1', kode: 3 }))) : null;
-window.fetch = (u, o) => TKF(u, o) || P6F(u, o) || BRF(u, o) || SDF(u) || FETCH0(u, o);
+// Arsip sintetis hanya untuk pengujian Agenda.
+function agendaFixture(u) {
+  if (!new URLSearchParams(location.search).has('agDemo') || !String(u).includes('script.google.com') || String(u).includes('view=')) return null;
+  return of('/tests/ui/fixtures/dummy-mh.json').then(r=>r.json()).then(p=>{
+    p.arsip=['2026-10'];
+    if (new URL(String(u)).searchParams.get('periode')==='2026-10') {
+      p.periodeLihat=p.config.periode='2026-10';
+      p.tabs.DMS_EXTRACT.slice(1).forEach((r,i)=>{
+        r[9]=r[9].replace('2026-11','2026-10');
+        r[3]=Math.round(r[3]*1.15);
+        if(i%29===0)r[7]='SKU-DEMO';
+      });
+    }
+    return new Response(JSON.stringify(p));
+  });
+}
+window.fetch = (u, o) => agendaFixture(u) || TKF(u, o) || P6F(u, o) || BRF(u, o) || SDF(u) || FETCH0(u, o);
 // ?click=<selector>[|<selector>|key:Escape...]: ketuk elemen itu (berurutan) setelah halaman terisi, untuk memotret modal, laci menu dsb.
 // Langkah "key:Nama" mengirim tombol itu ke elemen yang sedang fokus ("key:ctrl+k" atau "key:meta+k" dengan pengubah). Langkah "type:teks" mengisi kolom yang sedang fokus. Langkah "swipe:x0,x1" menggeser jari mendatar dari x0 ke x1 (y 400).
 const CLICK = new URLSearchParams(location.search).get('click');

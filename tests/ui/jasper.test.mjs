@@ -99,3 +99,20 @@ test('semua prioritas cocok dengan simulator dan bisa dipulihkan', { skip }, asy
     assert.ok(kpi(await buka('|#simClear')).includes('Sama dengan sekarang'));
   } finally { srv.close(); }
 });
+
+test('agenda: checklist, perbandingan arsip, riwayat dan pembatasan tim', {skip}, async()=>{
+  const srv=await startServer(PORT,'light');
+  try{
+    const show=async (steps,base=U+'&agDemo=1')=>panel(await dom(base+'&click='+encodeURIComponent(steps)+'#jas'));
+    const check=await show('[data-pane="1"]|.ag-check input|[data-pane="0"]|[data-pane="1"]');
+    assert.match(check,/1 \/\s*\d+ selesai/);
+    const peluang=await show('[data-pane="2"]|[data-archive]');
+    assert.match(peluang,/Perbandingan 14 hari kerja/);
+    assert.match(peluang,/SKU belum berulang/);
+    const history=await show('[data-pane="3"]|[data-month="12"]');
+    assert.match(history,/2 dari 12 bulan/);
+    assert.match(await show('[data-pane="4"]'),/Insentif berisiko/);
+    const sales=await show('[data-pane="1"]','/index.html?fx=dummy-kunj-sales&jasNow=1');
+    assert.match(sales,/Perlu perhatian/); assert.doesNotMatch(sales,/data-pane="4"/);
+  }finally{srv.close();}
+});

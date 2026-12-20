@@ -263,6 +263,7 @@
       if (!x.d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       const v = hitung(x);
       el.innerHTML = html(x, { rank: ST.data.rank ? 'ok' : ST.rank, hadir: ST.data.hadir ? 'ok' : ST.hadir }, v);
+      window.MHAgenda?.mount(el, ctx, x, v);
       el.querySelectorAll('[data-ke]').forEach(b => { b.onclick = () => {
         if (b.dataset.ke === 'sim' && v.langkah.length) ctx.coba(skenario(ctx.M, v.langkah));
         ctx.buka(b.dataset.ke);

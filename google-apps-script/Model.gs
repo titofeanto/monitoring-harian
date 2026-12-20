@@ -139,9 +139,11 @@ function buildModel(payload, now) {
      di rekap kuartal SS (bulan berjalan tetap dihitung live dari DMS_EXTRACT di bawah). */
   const tH = table(T.HASIL_PERHITUNGAN);
   const hCol = n => tH.col(n);
-  const histByPeriode = {};
+  const histByPeriode = {}, riwayat = {};
   tH.rows.forEach(r => {
     const per = str(at(r, hCol('periode'))), k = kodeOf(at(r, hCol('kode_dsr'))); if (!per || !k) return;
+    const baca = n => str(at(r,hCol(n))) === '' ? null : num(at(r,hCol(n)));
+    (riwayat[k] ||= {})[per] = { inc:baca('insentif_total'), target:baca('ss_target'), eco:baca('ach_eco'), asrt:baca('ach_asrt') };
     (histByPeriode[per] = histByPeriode[per] || {})[k] = {
       bw: num(at(r, hCol('ss_bw_aktual'))), pc: num(at(r, hCol('ss_pc_aktual'))), hc: num(at(r, hCol('ss_hc_aktual'))), fo: num(at(r, hCol('ss_fo_aktual'))),
       total: num(at(r, hCol('ss_aktual'))), disimpanPada: str(at(r, hCol('disimpan_pada'))),
@@ -518,6 +520,11 @@ function buildModel(payload, now) {
   }
 
   /* Model per DSR */
+  const perSales = new Map();
+  for (const tx of txAll) {
+    if (!perSales.has(tx.dk)) perSales.set(tx.dk, []);
+    perSales.get(tx.dk).push(tx);
+  }
   const dsrList = active.map(d => {
     const k = d.kode, t = tgtSs(k), a = ssAct[k] || zero(), m = ssMid[k] || zero(), q = iq[k], as = asrt[k];
     const sum = o => BU.reduce((s, b) => s + (+o[b] || 0), 0);
@@ -541,6 +548,11 @@ function buildModel(payload, now) {
       bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
       kuartal: kuartalFor(k),
       lines,
+      transaksi: perSales.get(k) || [],
+      histori: Array.from({length:12}, (_,i) => {
+        const per = shiftPeriode(periode, -1-i), h = histByPeriode[per]?.[k];
+        return { per, total:h ? h.total : null, ...riwayat[k]?.[per] };
+      }),
       hari: hariFor(k),
       // Tanggal tanpa baris DMS tidak dianggap penjualan nol.
       harian: Object.entries(ssByDay[k] || {}).map(([day, nilai]) => ({ day: +day, nilai })),

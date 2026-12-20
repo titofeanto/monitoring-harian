@@ -144,9 +144,11 @@ function buildModel(payload, now) {
      di rekap kuartal SS (bulan berjalan tetap dihitung live dari DMS_EXTRACT di bawah). */
   const tH = table(T.HASIL_PERHITUNGAN);
   const hCol = n => tH.col(n);
-  const histByPeriode = {};
+  const histByPeriode = {}, riwayat = {};
   tH.rows.forEach(r => {
     const per = str(at(r, hCol('periode'))), k = kodeOf(at(r, hCol('kode_dsr'))); if (!per || !k) return;
+    const baca = n => str(at(r,hCol(n))) === '' ? null : num(at(r,hCol(n)));
+    (riwayat[k] ||= {})[per] = { inc:baca('insentif_total'), target:baca('ss_target'), eco:baca('ach_eco'), asrt:baca('ach_asrt') };
     (histByPeriode[per] = histByPeriode[per] || {})[k] = {
       bw: num(at(r, hCol('ss_bw_aktual'))), pc: num(at(r, hCol('ss_pc_aktual'))), hc: num(at(r, hCol('ss_hc_aktual'))), fo: num(at(r, hCol('ss_fo_aktual'))),
       total: num(at(r, hCol('ss_aktual'))), disimpanPada: str(at(r, hCol('disimpan_pada'))),
@@ -523,6 +525,11 @@ function buildModel(payload, now) {
   }
 
   /* Model per DSR */
+  const perSales = new Map();
+  for (const tx of txAll) {
+    if (!perSales.has(tx.dk)) perSales.set(tx.dk, []);
+    perSales.get(tx.dk).push(tx);
+  }
   const dsrList = active.map(d => {
     const k = d.kode, t = tgtSs(k), a = ssAct[k] || zero(), m = ssMid[k] || zero(), q = iq[k], as = asrt[k];
     const sum = o => BU.reduce((s, b) => s + (+o[b] || 0), 0);
@@ -546,6 +553,11 @@ function buildModel(payload, now) {
       bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
       kuartal: kuartalFor(k),
       lines,
+      transaksi: perSales.get(k) || [],
+      histori: Array.from({length:12}, (_,i) => {
+        const per = shiftPeriode(periode, -1-i), h = histByPeriode[per]?.[k];
+        return { per, total:h ? h.total : null, ...riwayat[k]?.[per] };
+      }),
       hari: hariFor(k),
       // Tanggal tanpa baris DMS tidak dianggap penjualan nol.
       harian: Object.entries(ssByDay[k] || {}).map(([day, nilai]) => ({ day: +day, nilai })),
@@ -1077,7 +1089,7 @@ if (typeof module !== 'undefined') {
         ssT: sum(o => o.x.ss.target), ssA: sum(o => o.x.ss.aktual),
         asT: sum(o => o.x.asrt.target), asA: sum(o => o.x.asrt.aktual),
         ecoP: sum(o => o.x.eco.pjp), ecoT: sum(o => o.x.eco.tx),
-        inc: sum(o => o.c.total), nDsr: cs.length,
+        inc: sum(o => o.c.total), nDsr: cs.length, lag: cs.filter(o => o.x.ss.target > 0 && o.c.ach.ss < m.hkRun / m.hkTotal).length,
         bands: ['GREEN', 'AMBER', 'RED'].map(b => cs.filter(o => o.c.band === b).length),
         warn: m.warn.length, tf: m.hkTotal ? m.hkRun / m.hkTotal : 0,
       };
@@ -1090,7 +1102,7 @@ if (typeof module !== 'undefined') {
     $('tOverview').innerHTML = rows.map(r => r.err
         ? `<div class="rk"><div class="rk-h"><span class="si neg">${svg('warn')}</span><div class="it-i"><div class="nm">${M.esc(r.d.nama)}</div><div class="sk">Gagal dimuat: ${M.esc(r.err)}</div></div></div></div>`
         : dsrCard({ nama: r.d.nama, attr: ` data-dt="${r.i}" role="button" tabindex="0"`,
-            sub: `${r.nDsr} DSR · timegone ${pct(r.tf)} · ${M.rpFull(r.inc)}${r.warn ? ' · ada data perlu dicek' : ''}`,
+            sub: `${r.nDsr} DSR · ${r.lag} di bawah laju SSV · timegone ${pct(r.tf)} · ${M.rpFull(r.inc)}${r.warn ? ' · ada data perlu dicek' : ''}`,
             tagHtml: band(r), tf: r.tf, ss: ach(r.ssA, r.ssT), ssA: r.ssA, ssT: r.ssT, as: ach(r.asA, r.asT), asA: r.asA, asT: r.asT, eco: ach(r.ecoT, r.ecoP), ecoA: r.ecoT, ecoT: r.ecoP })).join('')
       + dsrCard({ nama: 'Total semua DT', cur: true, pin: true, tf: tfAll, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
     applySort($('tOverview'));
@@ -1190,7 +1202,7 @@ if (typeof module !== 'undefined') {
 
   function renderDsrChips() {
     $('dsrChips').innerHTML = MODEL.dsrList.map((d, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === CUR}">${M.esc(d.nama)}</button>`).join('');
-    document.querySelectorAll('#dsrChips .chip').forEach(b => b.onclick = () => { CUR = +b.dataset.i; document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderAll(); });
+    document.querySelectorAll('#dsrChips .chip').forEach(b => b.onclick = () => { CUR = +b.dataset.i; b.scrollIntoView({block:'nearest',inline:'nearest'}); document.querySelectorAll('#dsrChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderAll(); });
   }
 
   /* tabs: hanya item menu (.side-i). Tombol lipat kelompok menu juga punya aria-controls dan bukan tab. */
@@ -1269,7 +1281,13 @@ if (typeof module !== 'undefined') {
   function renderJasper() {
     if (!CURTAB || CURTAB.id !== 'tab-jas' || !MODEL || (PUSAT && VIEW === 'all')) return;
     let code = ''; try { code = localStorage.getItem(LS_CODE) || ''; } catch (e) { /* mode privat */ }
-    window.MHJasper.render($('p-jas'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), coba: plan => {
+    window.MHJasper.render($('p-jas'), { M, model: MODEL, d: () => MODEL.dsrList[CUR], code: code || $('codeInput').value.trim(), arsip: async per => {
+      const url = new URL(apiUrl(code || AUTH_CODE, MODEL.dt.kode));
+      url.searchParams.set('periode',per);
+      const res = await fetch(url), raw = await res.json();
+      if (!res.ok || raw.periodeLihat !== per || raw.dt?.kode !== MODEL.dt.kode) throw Error('Arsip tidak cocok');
+      return M.buildModel(raw);
+    }, coba: plan => {
       const s = SIM[CUR];
       if (!sebelumPrioritas.has(s)) sebelumPrioritas.set(s, { ...s, picks: new Set(s.picks) });
       Object.assign(s, plan);
