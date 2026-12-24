@@ -2902,6 +2902,26 @@ const poNum_ = v => { const n = numOrNull_(v); return n === null ? 0 : n; };
 const poFin_ = v => typeof v === 'number' ? isFinite(v) && v >= 0 : (typeof v === 'string' && v.trim() !== '' && isFinite(+v) && +v >= 0);
 const poTxt_ = (v, max) => str_(v).slice(0, max || 200);
 
+function idmKeluargaSku_(rows, needed) {
+  const header = rows[0] || [];
+  const skuCol = rankColIdx_(header, ['SKUCode']);
+  const parent = rankColIdx_(header, ['parent_sku']);
+  const pack = rankColIdx_(header, ['LEVEL-9', 'basepack']);
+  const barcode = rankColIdx_(header, ['barcode']);
+  const result = Object.create(null);
+  const code = value => {
+    const id = String(value == null ? '' : value).trim();
+    return /^(0+|-+|#?N\/A|NULL|LAINNYA|UNKNOWN)$/i.test(id) ? '' : id;
+  };
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i], sku = code(row[skuCol]);
+    if (!sku || !needed.has(sku)) continue;
+    const entry = [code(row[parent]), code(row[pack]), code(row[barcode])];
+    if (entry[0] || entry[1]) result[sku] = entry;
+  }
+  return result;
+}
+
 function respondPoIdm_(me, reg, dtWanted, hal) {
   const sc = poIdmScope_(me, reg, dtWanted);
   if (sc.error) return sc;
@@ -2979,6 +2999,19 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
   const out = { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
     po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode, intransit: intransit };
   if (hal === 'stok' && itemAktif.length) { try { Object.assign(out, idmRingkasData_(ss, reg, sc, tutupAbs)); } catch (err) { out.ringkasError = String(err); } }
+  if (hal === 'stok' && itemAktif.length) {
+    try {
+      const dt = reg.find(r => r.peran === 'dt' && r.dt_kode === sc.dt_kode);
+      const master = SpreadsheetApp.openById(dt.sheet_id).getSheetByName('MASTER_PRODUK');
+      const needed = new Set(Object.keys(skuBc));
+      stok.forEach(row => needed.add(String(row[0])));
+      if (intransit) intransit.rows.forEach(row => needed.add(String(row[1])));
+      out.keluargaSku = idmKeluargaSku_(master.getDataRange().getValues(), needed);
+      if (!Object.keys(out.keluargaSku).length) out.keluargaError = true;
+    } catch (err) {
+      out.keluargaError = true;
+    }
+  }
   return out;
 }
 

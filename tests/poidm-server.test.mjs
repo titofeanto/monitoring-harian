@@ -430,3 +430,12 @@ test('PO revisi: revisi_dari tersimpan dan terbaca; PO lama tidak bisa dikonfirm
   const g = get(ctx, { code: SRG, view: 'poidm' });
   assert.deepEqual(['RHBQ90031', 'RHBQ90032'].map(n => g.po.find(p => p.no_po === n).revisi_dari), ['', '']);
 });
+
+test('IDM: baca parent dan LEVEL-9 hanya untuk SKU relevan, abaikan kode kosong', () => {
+  const ctx = server();
+  const result = ctx.idmKeluargaSku_([
+    ['SKUCode', 'LEVEL-9', 'parent_sku', 'barcode'],
+    [123, 'BP1', 77, '00123'], [124, '0', '-', '00124'], [125, 'BP1', 77, '00125']
+  ], new Set(['123', '124']));
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { '123': ['77', 'BP1', '00123'] });
+});

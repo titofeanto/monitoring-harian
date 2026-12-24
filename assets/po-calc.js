@@ -463,6 +463,25 @@
     const stokSku = {}, isiSku = {};
     (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
     const hier = hierBaca(data), IT = itPeta(data), isiK = isiPerSku(data);
+    // Kandidat lintas barcode hanya untuk ditinjau. Satu SKU bisa terkait beberapa PLU.
+    const keluarga = data.keluargaSku || {};
+    const tersedia = Object.keys(keluarga).filter(k => stokSku[k] > 0 || IT[k] > 0);
+    function alternatif(skus, bcs) {
+      const asal = skus.map(k => keluarga[k]).filter(Boolean);
+      if (!asal.length) return [];
+      const hasil = [];
+      for (const sku of tersedia) {
+        const [parent, pack, masterBc] = keluarga[sku];
+        const barcode = String(skuBc[sku] || masterBc || '');
+        if (!barcode || bcs.includes(barcode) || skus.includes(sku)) continue;
+        const samaParent = parent && asal.some(a => a[0] === parent);
+        const samaPack = pack && asal.some(a => a[1] === pack);
+        if (!samaParent && !samaPack) continue;
+        hasil.push({ sku, barcode, dasar: samaParent ? 'Parent SKU ' + parent : 'Basepack ' + pack,
+          stokPcs: stokSku[sku] || 0, isi: isiK[sku] || 0, itCtn: IT[sku] || 0 });
+      }
+      return hasil;
+    }
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
       // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT
@@ -479,6 +498,7 @@
       const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
         jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '',
         bu: h.h[0], cat: h.h[1], brand: h.h[2], hierDari: h.dari, itCtn, itPcs, wcStok: null };
+      r.alternatif = alternatif(skus, bcs);
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
       else if (!(jualMgg > 0)) r.alasan = stokPcs + itPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';

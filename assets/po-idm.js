@@ -811,12 +811,21 @@
       (ada ? '<button type="button" class="btn plain sm" data-act="st-reset">Hapus filter</button>' : '') + '</div>';
   }
   const stRows = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => (!S.sk || r.kat === S.sk) && (!q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0)); };
+  function catatanAlternatif(r) {
+    return r.alternatif.map(a => {
+      const stok = a.isi ? Math.floor(a.stokPcs / a.isi) + ' ctn ' + (a.stokPcs % a.isi) + ' pcs' : a.stokPcs + ' pcs';
+      return a.dasar + ' · SKU ' + a.sku + ' · ' + a.barcode + ' · stok ' + stok +
+        (a.itCtn ? ' · intransit ' + f1(a.itCtn) + ' ctn' : '');
+    });
+  }
   function stRow(r) {
     const stok = !r.skus.length ? '–' : !r.isi ? nf(r.stokPcs) + ' pcs' : f1(r.stokPcs / r.isi) + ' ctn', jual = r.jualMgg > 0 ? (r.jualCtnMgg == null ? f1(r.jualMgg) + ' pcs' : f1(r.jualCtnMgg) + ' ctn') : '';
     const cukup = r.wc == null ? '' : 'Cukup ' + f1(r.wc) + ' mgg' + (r.itCtn > 0 && r.wcStok != null ? ', stok saja ' + f1(r.wcStok) : '');
     const kal = r.kat === 'kosong' ? 'Habis' + (jual ? '. Jual ' + jual + '/minggu' : '') : r.kat === 'cek' ? (r.alasan || 'Belum bisa dihitung') : cukup + (jual ? ' · jual ' + jual + '/minggu' : '');
     return '<li class="st-row po-st"><b class="po-r-no">' + esc(r.deskripsi || '–') + '</b><span class="po-r-s ' + (r.kat === 'kosong' || r.kat === 'kritis' ? 'bad' : r.kat === 'waspada' || r.kat === 'cek' ? 'warn' : '') + '">' + esc(kal) + '</span>' +
-      '<span class="po-r-x">PLU ' + esc(r.plu) + ' · stok ' + stok + (r.itCtn > 0 ? ' + ' + nf(r.itCtn) + ' ctn intransit' : '') + (r.status !== 'Y' ? ' · status ' + esc(r.status || 'kosong') : '') + (r.alasan && r.kat !== 'cek' ? ' · ' + esc(r.alasan) : '') + '</span></li>';
+      '<span class="po-r-x">PLU ' + esc(r.plu) + ' · stok ' + stok + (r.itCtn > 0 ? ' + ' + nf(r.itCtn) + ' ctn intransit' : '') + (r.status !== 'Y' ? ' · status ' + esc(r.status || 'kosong') : '') + (r.alasan && r.kat !== 'cek' ? ' · ' + esc(r.alasan) : '') + '</span>' +
+      (r.alternatif.length ? '<span class="po-r-x"><strong>Cek barcode lain sebelum order</strong> · belum dihitung<br>' +
+        catatanAlternatif(r).map(esc).join('<br>') + '</span>' : '') + '</li>';
   }
   const stDasar = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => !q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0); };
   const stPilih = rows => rows.some(r => r.kat === S.sk) ? S.sk : C.KAT_STOK.find(k => rows.some(r => r.kat === k)) || '';
@@ -856,6 +865,7 @@
       '<section class="card po-top" id="stFp"' + (S.fp ? '' : ' hidden') + '><div class="st-seg" role="group" aria-label="Status item IDM">' + st.map(x => '<button type="button" data-st="' + x[0] + '" aria-pressed="' + (S.st === x[0]) + '">' + x[1] + ' <small>' + x[2] + '</small></button>').join('') + '</div>' + slicerHtml() + '</section>' +
       ringkasKartu(cnt('kosong') + cnt('kritis'), 'dari ' + base.length + ' PLU perlu dijaga', (DATA.intransit ? 'Stok DT + intransit dihitung' : 'Stok DT') + ' habis atau cukup di bawah 3 minggu. Jual rata-rata ' + rentang(DATA.jualPeriode) + ', semua toko.',
         K.map(k => ({ k, l: KAT_ST[k], n: cnt(k) })), stPilih(base), 'data-sk', ingat()) +
+      (DATA.keluargaError || !DATA.keluargaSku ? '<p class="po-msg">Data parent SKU dan basepack belum tersedia. Cek barcode lain secara manual.</p>' : '') +
       '<div id="stList">' + stListHtml() + '</div>' +
       fold('omzet', 'Omzet per BU', omzetSub(), ringkasHtml(), false, 'po-flat') +
       fold('it-stok', 'Intransit', itSub(), itHtml(), !!(S.it || S.msg.it), 'po-flat') +
@@ -870,8 +880,8 @@
   function eksporStok() {
     const q = S.sq.trim().toLowerCase(), rows = stBase().filter(r => !q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0);
     if (!rows.length) { toast('Tidak ada PLU pada filter ini'); return; }
-    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Intransit ctn', 'Cukup (minggu)', 'Cukup stok saja (minggu)', 'Kondisi', 'Catatan']]
-      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.itCtn || 0, r.wc, r.wcStok, KAT_ST[r.kat], r.alasan])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 11, 10, 12, 14, 26]]]);
+    unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Intransit ctn', 'Cukup (minggu)', 'Cukup stok saja (minggu)', 'Kondisi', 'Catatan', 'Barcode lain (belum dihitung)']]
+      .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.itCtn || 0, r.wc, r.wcStok, KAT_ST[r.kat], r.alasan, catatanAlternatif(r).join(' | ')])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 11, 10, 12, 14, 26, 65]]]);
   }
   async function onItem(file) {
     S.msg.item = null; S.item = null;

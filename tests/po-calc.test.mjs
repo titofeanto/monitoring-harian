@@ -443,3 +443,21 @@ test('daftarBaris: harga DT memuat tanggal mulai berlaku (baris harga terbaru ya
   assert.deepEqual([a.hrg_dt, a.mulai], [1000, '2026-11-15'], 'tarik 2026-12-01: baris 15 Nov berlaku, baris 20 Des belum');
   assert.equal(n.mulai, '');
 });
+
+test('IDM: barcode lain satu parent atau basepack ditinjau sekali tanpa menambah stok PLU', () => {
+  const data = base({
+    itemAktif: [['20117107', 'Bango 920g', 'Y', '', '', '8999999578282']],
+    skuBc: { A: '8999999578282', B: '8999999638054', C: '333', D: '444', E: '555' },
+    stok: [['A', 0, 0, 0, 6], ['B', 77, 0, 3, 12], ['E', 4, 0, 0, 12]],
+    keluargaSku: { A: ['P', 'BP'], B: ['P', 'BP'], C: ['Q', 'BP'], D: ['P', 'X'], E: ['', ''], F: ['P', '', '666'] },
+    jualMgg: { A: 6, B: 50 },
+    intransit: { shipments: [['on'], ['off', '', '', '', '', '', true]],
+      rows: [['on', 'C', 5], ['off', 'D', 7], ['on', 'F', 2]] }
+  });
+  const [r] = plain(C.stokAktif(data));
+  assert.deepEqual([r.kat, r.stokPcs, r.itCtn, r.jualMgg], ['kosong', 0, 0, 6]);
+  assert.deepEqual(r.alternatif.map(a => [a.sku, a.dasar, a.stokPcs, a.itCtn]),
+    [['B', 'Parent SKU P', 927, 0], ['C', 'Basepack BP', 0, 5], ['F', 'Parent SKU P', 0, 2]]);
+  data.skuBc.B = data.skuBc.A;
+  assert.equal(C.stokAktif(data)[0].alternatif.some(a => a.sku === 'B'), false);
+});
