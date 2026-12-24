@@ -407,3 +407,20 @@ test('Stock SKU aktif: tombol Excel di toolbar (bukan hanya di header) dan file 
     assert.match(d, /File Excel diunduh/); assert.ok(!/id="__errs"/.test(d));
   } finally { srv.close(); }
 });
+
+test('IDM barcode alternatif: 8 menjadi 10, pintasan, pencarian barcode lain', { skip }, async () => {
+  const server = await startServer(8879, 'light');
+  const url = '/idm-stok.html?fx=dummy-idm-alt';
+  try {
+    const full = await dom(8879, url + click('#stLagi'));
+    assert.equal((full.match(/class="st-row po-st"/g) || []).length, 10);
+    assert.doesNotMatch(full, /id="stLagi"|id="__errs"/);
+    const alt = await dom(8879, url + click('#stAlt'));
+    assert.match(text(alt), /Kembali ke daftar stok/);
+    assert.match(text(alt), /77 ctn 3 pcs/);
+    assert.equal((alt.match(/class="st-row po-st"/g) || []).length, 1);
+    const search = await dom(8879, url + click('#stQ|type:8999999638054'));
+    assert.match(text(search), /Hasil pencarian · 1/);
+    assert.match(text(search), /PLU 20117107 · stok 0 ctn/);
+  } finally { server.close(); }
+});

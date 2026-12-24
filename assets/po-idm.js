@@ -7,7 +7,7 @@
   const U = window.MHUtil, esc = U.esc, P = window.MHPoParse, C = window.MHPoCalc;
   // Tiga halaman IDM berbagi skrip dan data ini: <body data-hal="po|stok|barkos">
   const HAL = ['stok', 'barkos'].indexOf(document.body.dataset.hal) >= 0 ? document.body.dataset.hal : 'po';
-  const S = { tab: HAL, st: 'Y', sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), kat: '', nk: 5, bk_k: '', nb: 8, ns: 8, fp: false, nm: 4, jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
+  const S = { tab: HAL, st: 'Y', altOnly: false, sk: '', sq: '', item: null, sbu: new Set(), scat: new Set(), sbr: new Set(), rk: new Set(), go: {}, itemUp: false, em: {}, emk: 'aam', emp: false, f: 'semua', q: '', open: new Set(), more: 60, conf: '', busy: '', msg: {}, up: null, bk: null, map: null, hrg: null, dt: '', tg: new Set(), pick: new Set(), sl: { tg: false, po: false, jn: false, bl: false, sbu: false, scat: false, sbr: false }, slq: { tg: '', po: '', jn: '', bl: '', sbu: '', scat: '', sbr: '' }, um: new Set(), kat: '', nk: 5, bk_k: '', nb: 8, ns: 8, fp: false, nm: 4, jn: new Set(), bl: new Set(), hideNu: true, it: null, itOpen: false };
   let DATA = null, VIEW = null, SUM = null, BK = [], BKFULL = [], POBY = {}, STK = [], BKP = {}, TREN = null, CODE = '', REKAP = null, BEDA = [], LS = { detail: [], rekap: [] }, RJ = [];
 
   /* ---------- format ---------- */
@@ -810,7 +810,24 @@
     return '<div class="po-fbar st-fb">' + slicer('sbu', 'BU', slItems.sbu(), S.sbu, 'Semua', '') + slicer('scat', 'Kategori', slItems.scat(), S.scat, 'Semua', '') + slicer('sbr', 'Brand', slItems.sbr(), S.sbr, 'Semua', '') +
       (ada ? '<button type="button" class="btn plain sm" data-act="st-reset">Hapus filter</button>' : '') + '</div>';
   }
-  const stRows = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => (!S.sk || r.kat === S.sk) && (!q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0)); };
+  function renderStok() {
+    const list = $('stList');
+    if (list) list.innerHTML = stListHtml();
+  }
+  function stokLain(a) {
+    const ctn = a.isi ? Math.trunc(a.stokPcs / a.isi) : 0;
+    const pcs = a.stokPcs - ctn * a.isi;
+    const stok = [ctn && nf(ctn) + ' ctn', pcs && nf(pcs) + ' pcs'].filter(Boolean).join(' ');
+    return [stok, a.itCtn && f1(a.itCtn) + ' ctn intransit'].filter(Boolean).join(' · ');
+  }
+  function detailBarcode(r) {
+    if (!r.alternatif.length) return '';
+    const jumlah = r.alternatif.length === 1 ? stokLain(r.alternatif[0]) : r.alternatif.length + ' SKU';
+    return '<details class="st-alt"><summary>Barcode lain · ' + jumlah + '</summary>' +
+      r.alternatif.map(a => '<div>' + esc(a.dasar) + '<br>SKU ' + esc(a.sku) + ' · ' + esc(a.barcode) +
+        (r.alternatif.length > 1 ? '<br>' + stokLain(a) : '') + '</div>').join('') +
+      '<div>Belum masuk hitungan stok PLU.</div></details>';
+  }
   function catatanAlternatif(r) {
     return r.alternatif.map(a => {
       const stok = a.isi ? Math.floor(a.stokPcs / a.isi) + ' ctn ' + (a.stokPcs % a.isi) + ' pcs' : a.stokPcs + ' pcs';
@@ -824,16 +841,25 @@
     const kal = r.kat === 'kosong' ? 'Habis' + (jual ? '. Jual ' + jual + '/minggu' : '') : r.kat === 'cek' ? (r.alasan || 'Belum bisa dihitung') : cukup + (jual ? ' · jual ' + jual + '/minggu' : '');
     return '<li class="st-row po-st"><b class="po-r-no">' + esc(r.deskripsi || '–') + '</b><span class="po-r-s ' + (r.kat === 'kosong' || r.kat === 'kritis' ? 'bad' : r.kat === 'waspada' || r.kat === 'cek' ? 'warn' : '') + '">' + esc(kal) + '</span>' +
       '<span class="po-r-x">PLU ' + esc(r.plu) + ' · stok ' + stok + (r.itCtn > 0 ? ' + ' + nf(r.itCtn) + ' ctn intransit' : '') + (r.status !== 'Y' ? ' · status ' + esc(r.status || 'kosong') : '') + (r.alasan && r.kat !== 'cek' ? ' · ' + esc(r.alasan) : '') + '</span>' +
-      (r.alternatif.length ? '<span class="po-r-x"><strong>Cek barcode lain sebelum order</strong> · belum dihitung<br>' +
-        catatanAlternatif(r).map(esc).join('<br>') + '</span>' : '') + '</li>';
+      detailBarcode(r) + '</li>';
   }
-  const stDasar = () => { const q = S.sq.trim().toLowerCase(); return stBase().filter(r => !q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0); };
+  function stDasar() {
+    const q = S.sq.trim().toLowerCase();
+    return stBase().filter(r => !q || [r.plu, r.deskripsi, r.barcode, r.supplier, r.brand,
+      ...r.alternatif.flatMap(a => [a.barcode, a.sku])].join(' ').toLowerCase().includes(q));
+  }
   const stPilih = rows => rows.some(r => r.kat === S.sk) ? S.sk : C.KAT_STOK.find(k => rows.some(r => r.kat === k)) || '';
   /* Hanya satu kondisi yang tampil (dipilih di ringkasan); pencarian menampilkan semua yang cocok. */
   function stListHtml() {
     const all = stDasar(); if (!all.length) return '<div class="card"><p class="empty">Tidak ada PLU yang cocok dengan filter.</p></div>';
-    const cari = !!S.sq.trim(), pilih = cari ? '' : stPilih(all), rows = cari ? all : all.filter(r => r.kat === pilih), shown = rows.slice(0, S.ns);
-    return '<section class="po-grp"><div class="po-grp-h"><h2>' + (cari ? 'Hasil pencarian' : KAT_ST[pilih]) + ' · ' + rows.length + '</h2>' + (cari ? '' : '<span class="po-k">' + KAT_SUB[pilih] + '</span>') + '</div><ul class="po-list">' + shown.map(stRow).join('') + '</ul>' + lagiBtn('stLagi', rows.length - shown.length, 8) + '</section>';
+    const cari = !!S.sq.trim(), pilih = stPilih(all);
+    const alt = !cari && S.altOnly && all.some(r => r.alternatif.length);
+    const rows = cari ? all : all.filter(r => alt ? r.alternatif.length : r.kat === pilih);
+    const shown = rows.slice(0, S.ns);
+    const count = all.filter(r => r.alternatif.length).length;
+    const shortcut = count && !cari ? '<button type="button" class="po-link" id="stAlt">' +
+      (alt ? 'Kembali ke daftar stok' : 'Barcode lain (' + count + ' PLU)') + '</button>' : '';
+    return shortcut + '<section class="po-grp"><div class="po-grp-h"><h2>' + (cari ? 'Hasil pencarian' : alt ? 'Barcode lain' : KAT_ST[pilih]) + ' · ' + rows.length + '</h2>' + (cari || alt ? '' : '<span class="po-k">' + KAT_SUB[pilih] + '</span>') + '</div><ul class="po-list">' + shown.map(stRow).join('') + '</ul>' + lagiBtn('stLagi', rows.length - shown.length, 8) + '</section>';
   }
   function itemCard() {
     const m = S.item, busy = S.busy === 'item', n = DATA.itemAktif.length;
@@ -878,7 +904,7 @@
   }
   /** Excel mengikuti filter status, BU, kategori, brand, dan pencarian; semua kondisi ikut (kolom Kondisi untuk menyaring di Excel), tidak hanya chip yang dipilih. */
   function eksporStok() {
-    const q = S.sq.trim().toLowerCase(), rows = stBase().filter(r => !q || (r.plu + ' ' + r.deskripsi + ' ' + r.barcode + ' ' + r.supplier + ' ' + r.brand).toLowerCase().indexOf(q) >= 0);
+    const rows = stDasar().filter(r => !S.altOnly || r.alternatif.length);
     if (!rows.length) { toast('Tidak ada PLU pada filter ini'); return; }
     unduh('Stock-SKU-Aktif-IDM', [['Stock SKU aktif', [['PLU', 'Deskripsi', 'Status', 'Supplier', 'FRAC', 'Barcode', 'SKU DT', 'Isi', 'Stok pcs', 'Stok ctn', 'BU', 'Kategori', 'Brand', 'Jual pcs/minggu', 'Jual ctn/minggu', 'Intransit ctn', 'Cukup (minggu)', 'Cukup stok saja (minggu)', 'Kondisi', 'Catatan', 'Barcode lain (belum dihitung)']]
       .concat(rows.map(r => [r.plu, r.deskripsi, r.status, r.supplier, r.frac, r.barcode, r.skus.join(', '), r.isi || '', r.stokPcs, r.stokCtn, r.bu, r.cat, r.brand, r.jualMgg, r.jualCtnMgg, r.itCtn || 0, r.wc, r.wcStok, KAT_ST[r.kat], r.alasan, catatanAlternatif(r).join(' | ')])).concat([[], ['Jual per minggu: rata-rata ' + rentang(DATA.jualPeriode)]]), [10, 40, 7, 30, 9, 15, 14, 6, 9, 9, 18, 18, 14, 11, 11, 11, 10, 12, 14, 26, 65]]]);
@@ -1251,12 +1277,18 @@
     const ek = t.closest('[data-emk]'); if (ek) { S.emk = ek.dataset.emk; emRender(); const n = document.querySelector('[data-emk="' + S.emk + '"]'); if (n) n.focus({ preventScroll: true }); return; }
     if (t.closest('.bk-pv>summary')) { S.emp = !t.closest('.bk-pv').open; return; }
     const sc = t.closest('[data-st]'); if (sc) { S.st = sc.dataset.st; S.ns = 8; render(); const n = document.querySelector('[data-st="' + S.st + '"]'); if (n) n.focus(); return; }
-    const kc = t.closest('[data-sk]'); if (kc) { S.sk = kc.dataset.sk; S.ns = 8; render(); const n = document.querySelector('[data-sk="' + kc.dataset.sk + '"]'); if (n) n.focus(); return; }
+    const kc = t.closest('[data-sk]'); if (kc) { S.altOnly = false; S.sq = ''; S.sk = kc.dataset.sk; S.ns = 8; render(); const n = document.querySelector('[data-sk="' + kc.dataset.sk + '"]'); if (n) n.focus(); return; }
     const fc = t.closest('#poFilter [data-f]'); if (fc) { S.f = fc.dataset.f; S.more = 60; render(); const n = document.querySelector('#poFilter [data-f="' + S.f + '"]'); if (n) n.focus(); return; }
     const dt = t.closest('#poDt [data-dt]'); if (dt && DATA && dt.dataset.dt !== DATA.dt.kode) { S.dt = dt.dataset.dt; S.open.clear(); S.up = null; window.MHFresh.set({ fetch: 'wait', text: 'Memuat DT…' }); reload(); return; }
     if (t.id === 'poMore') { S.more += 60; renderList(); return; }
     if (t.id === 'poNormal') { S.nk += 5; renderList(); return; }
     if (t.id === 'bkLagi') { S.nb += 8; render(); return; }
+    if (t.id === 'stAlt') {
+      S.altOnly = !S.altOnly;
+      S.ns = 8;
+      renderStok();
+      return;
+    }
     if (t.id === 'stLagi') { S.ns += 8; renderStok(); return; }
     const kp = t.closest('[data-kp]'); if (kp) { S.kat = kp.dataset.kp; S.nk = 5; S.open.clear(); S.conf = ''; renderList(); const n = document.querySelector('[data-kp="' + kp.dataset.kp + '"]'); if (n) n.focus({ preventScroll: true }); return; }
     const kb = t.closest('[data-bk]'); if (kb) { S.bk_k = kb.dataset.bk; S.nb = 8; render(); const n = document.querySelector('[data-bk="' + S.bk_k + '"]'); if (n) n.focus({ preventScroll: true }); return; }
@@ -1269,7 +1301,7 @@
   document.addEventListener('toggle', e => { if (e.target.id === 'itSl') S.itOpen = e.target.open; const k = e.target.dataset && e.target.dataset.sl; if (k && e.target.classList.contains('po-sl')) S.sl[k] = e.target.open; }, true);
   document.addEventListener('input', e => {
     if (e.target.id === 'poQ') { S.q = e.target.value; S.more = 60; renderList(); }
-    else if (e.target.id === 'stQ') { S.sq = e.target.value; S.go = {}; renderStok(); }
+    else if (e.target.id === 'stQ') { S.altOnly = false; S.sq = e.target.value; S.ns = 8; S.go = {}; renderStok(); }
     else if (e.target.classList && e.target.classList.contains('po-slq')) {
       const k = e.target.dataset.sl, q = e.target.value.trim().toLowerCase(); S.slq[k] = e.target.value;
       document.querySelectorAll('#sl-' + k + ' .po-sl-list li').forEach(li => { li.hidden = !!q && li.dataset.t.indexOf(q) < 0; });

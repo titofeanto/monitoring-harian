@@ -466,18 +466,26 @@
     // Kandidat lintas barcode hanya untuk ditinjau. Satu SKU bisa terkait beberapa PLU.
     const keluarga = data.keluargaSku || {};
     const tersedia = Object.keys(keluarga).filter(k => stokSku[k] > 0 || IT[k] > 0);
-    function alternatif(skus, bcs) {
+    function alternatif(skus, bcs, plu) {
       const asal = skus.map(k => keluarga[k]).filter(Boolean);
-      if (!asal.length) return [];
+      // Referensi gudang Bango 920 g untuk ditinjau, tanpa mengubah mapping IDM 950 g.
+      const cekBango = plu === '20117107' && bcs.includes('8999999578282');
+      const kandidat = new Set(asal.length ? tersedia : []);
+      if (cekBango) {
+        for (const sku of bcSku['8999999638054'] || []) {
+          if (stokSku[sku] > 0 || IT[sku] > 0) kandidat.add(sku);
+        }
+      }
       const hasil = [];
-      for (const sku of tersedia) {
-        const [parent, pack, masterBc] = keluarga[sku];
+      for (const sku of kandidat) {
+        const [parent, pack, masterBc] = keluarga[sku] || [];
         const barcode = String(skuBc[sku] || masterBc || '');
         if (!barcode || bcs.includes(barcode) || skus.includes(sku)) continue;
         const samaParent = parent && asal.some(a => a[0] === parent);
         const samaPack = pack && asal.some(a => a[1] === pack);
-        if (!samaParent && !samaPack) continue;
-        hasil.push({ sku, barcode, dasar: samaParent ? 'Parent SKU ' + parent : 'Basepack ' + pack,
+        const manual = cekBango && barcode === '8999999638054';
+        if (!samaParent && !samaPack && !manual) continue;
+        hasil.push({ sku, barcode, dasar: samaParent ? 'Parent SKU ' + parent : samaPack ? 'Basepack ' + pack : 'Bango 920 g · konfirmasi ke IDM',
           stokPcs: stokSku[sku] || 0, isi: isiK[sku] || 0, itCtn: IT[sku] || 0 });
       }
       return hasil;
@@ -498,7 +506,7 @@
       const r = { plu, deskripsi, status, frac, supplier, barcode: bcCocok, skus, isi, stokPcs, stokCtn: isi ? Math.floor(stokPcs / isi) : null,
         jualMgg: Math.round(jualMgg * 10) / 10, jualCtnMgg: isi ? Math.round(jualMgg / isi * 10) / 10 : null, wc: null, kat: 'cek', alasan: '',
         bu: h.h[0], cat: h.h[1], brand: h.h[2], hierDari: h.dari, itCtn, itPcs, wcStok: null };
-      r.alternatif = alternatif(skus, bcs);
+      r.alternatif = alternatif(skus, bcs, plu);
       if (!bcs.length) r.alasan = 'Barcode kosong';
       else if (!skus.length) r.alasan = 'Barcode tidak cocok ke SKU DT';
       else if (!(jualMgg > 0)) r.alasan = stokPcs + itPcs > 0 ? 'Belum ada data jual' : 'Belum ada data jual dan stok';
