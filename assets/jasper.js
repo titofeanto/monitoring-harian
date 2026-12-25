@@ -153,13 +153,13 @@
       <span>Data ${tglData(model)} · ${v.sisa} hari kerja tersisa</span></div>
       ${pita(v.maks ? v.c.total / v.maks : 0)}
       <div class="jp-stats"><div>Proyeksi akhir bulan<b>${v.proyeksi ? rf(v.proyeksi.total) : '–'}</b></div>
-      <div>Tambahan sesuai laju<b>${v.proyeksi ? rf(v.proyeksi.total - v.c.total) : '–'}</b></div>
+      <div>Potensi tambahan<b>${v.proyeksi ? rf(v.proyeksi.total - v.c.total) : '–'}</b></div>
       <div>Batas teoritis<b>${rf(v.maks)}</b></div></div>
-      <details class="jp-note"><summary>Cara membaca angka dan risiko</summary>
+      <details class="jp-note"><summary>Dasar perhitungan</summary>
       <p>Proyeksi mengikuti rata-rata omzet, lines dan toko transaksi selama ${model.hkRun} hari kerja. Insentif SKU tetap. Proyeksi tersedia setelah hari kerja pertama dan sebelum periode berakhir.</p>
       <p>Batas teoritis memakai tarif tertinggi setiap komponen, semua peluang SKU di simulator dan syarat bonus saat ini. Angka ini belum tentu bisa dicapai.</p>
       <p>Aman bila capaian minimal sama dengan persentase waktu berjalan, tertinggal jika mencapai 90% hingga kurang dari 100% patokan itu, kritis jika di bawah 90%. Banded memakai waktu kuartal.</p></details></section>`;
-    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2><p>Sesuai laju, lalu potensi insentif</p></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
+    h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
       '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="sim">' + (v.langkah.length ? 'Coba semua prioritas' : 'Buka Simulator') + '</button>' +
       (v.langkah.length ? '<p class="js-a">Jika semua prioritas tercapai, estimasi insentif <b>' + rf(hasil.total) + '</b> (+' + rf(hasil.total - v.c.total) + '). Tanpa SKU tambahan.</p>' : '') + '</section>';
     h += aktivitas(d, model, rp, v.sisa);

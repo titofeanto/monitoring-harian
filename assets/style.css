@@ -2858,3 +2858,25 @@ body[data-page="mon"] #p-ring #tOverview{display:block;max-width:none}
   .ov-labels div{display:grid;grid-template-columns:1fr 74px minmax(145px,34%);gap:12px;text-align:right}
   .ov-labels div span:first-child{text-align:left}
 }
+
+/* Jasper Saya — preview */
+#p-jas .js-top{padding:0;overflow:hidden}
+#p-jas .jp-head{padding:18px 20px;background:var(--shell-2);color:var(--shell-ink-2);margin:0}
+#p-jas .jp-head strong{color:var(--shell-ink);letter-spacing:-.04em}
+#p-jas .js-top>.js-bar{margin:0;height:3px;border-radius:0}
+#p-jas .jp-stats{margin:0;gap:0}
+#p-jas .jp-stats div{padding:16px 20px;border-bottom:1px solid var(--line)}
+#p-jas .jp-stats div+div{border-left:1px solid var(--line)}
+#p-jas .jp-note{padding:0 20px}
+#p-jas .jp-note summary{color:var(--ink-2);font-weight:500}
+#p-jas .js-do li{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+#p-jas .js-do li:before{display:none}
+#p-jas .js-g{color:var(--ink);font-weight:600}
+#p-jas .js-n b{font-weight:600}
+@media(max-width:740px){
+ #p-jas .jp-stats{grid-template-columns:1fr 1fr}
+ #p-jas .jp-stats div{display:block;padding:14px;font-size:12px}
+ #p-jas .jp-stats b{text-align:left;font-size:17px}
+ #p-jas .jp-stats div:last-child{grid-column:1/-1;display:flex;border-left:0;padding:10px 14px}
+ #p-jas .jp-stats div:last-child b{font-size:14px;margin:0}
+}
