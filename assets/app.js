@@ -1454,6 +1454,40 @@ if (typeof module !== 'undefined') {
   }
 
   /* Rincian pencapaian per DSR: SS per BU, assortment, toko, norms SKU */
+  function belanjaMingguan(d) {
+    const K = window.MHKunjCalc, ym = MODEL.periode, cut = MODEL.lastUploadDate;
+    if (!K || !cut || !ym || !d.toko.length) return null;
+    const weeks = K.weeksOfMonth(ym), sales = new Map();
+    for (const t of d.transaksi) {
+      if (t.iso.slice(0,7) !== ym || t.iso > cut) continue;
+      if (!sales.has(t.o)) sales.set(t.o, new Map());
+      const amounts = sales.get(t.o), w = K.isoWeek(t.iso);
+      amounts.set(w, (amounts.get(w) || 0) + t.g);
+    }
+    const rows = d.toko.map(o => {
+      const cells = weeks.map(({w,from,to,kerja},i) => {
+        const net = sales.get(o.kode)?.get(w) || 0;
+        const state = net > 0 ? 'ok' : !kerja || from > cut ? 'lib' : to > cut ? 'bad' : 'abs';
+        const span = +from.slice(-2) + (from === to ? '' : '–' + +to.slice(-2));
+        const value = from > cut ? 'Belum tiba' : net ? rpFullLocal(net) : !kerja ? 'Libur' : state === 'bad' ? 'Belum order' : 'Tidak order';
+        return {state,span,value,label:'W'+(i+1)};
+      });
+      return {o,cells,n:cells.filter(c=>c.state==='ok').length,gap:cells.filter(c=>c.state==='abs').length};
+    }).sort((a,b)=>b.gap-a.gap || a.n-b.n || String(a.o.nama).localeCompare(String(b.o.nama)));
+    const tx = rows.filter(r=>r.o.omset>0);
+    const count = n=>tx.filter(r=>n===3 ? r.n>=3 : r.n===n).length;
+    const html = `<div class="shopweek" style="--weeks:${weeks.length}">
+      <h3>Belanja per minggu</h3>
+      <div class="shopweek-key"><span><i class="hd-c ok"></i>Order</span><span><i class="hd-c abs"></i>Kosong</span><span><i class="hd-c bad"></i>Belum order</span></div>
+      <div class="shopweek-axis"><span>${M.esc(MODEL.bulan)}</span>${weeks.map((_,i)=>'<span>W'+(i+1)+'</span>').join('')}</div>
+      ${rows.map(({o,cells,n})=>`<details><summary><span>${M.esc(o.nama || o.kode)}</span>
+        ${cells.map(c=>`<i class="hd-c ${c.state}" aria-label="${c.label} ${c.value}"></i>`).join('')}</summary>
+        <div class="shopweek-meta">${M.esc(o.kode)} · ${n} minggu belanja</div>
+        ${cells.map(c=>`<div class="shopweek-info"><i class="hd-c ${c.state}"></i>${c.label} · ${c.span}<span>${c.value}</span></div>`).join('')}
+      </details>`).join('')}</div>`;
+    return {html, count};
+  }
+
   function detailTables(d) {
     const tf = MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : 0;
     const ssRows = M.BU.filter(b => d.ss.bu[b].t || d.ss.bu[b].a).map(b => {
@@ -1476,11 +1510,11 @@ if (typeof module !== 'undefined') {
     const q = d.sku.iq, r = (x, lbl) => `<tr><td>${lbl}</td><td class="n">${idn.format(x.ach)}</td><td class="n">${idn.format(x.tot)}</td><td class="n">${barCell(x.tot ? x.ach / x.tot : NaN)}</td></tr>`;
     const norms = `<h2 style="margin-top:14px">Norms SKU dan SKU Fokus</h2><div class="scroll"><table><thead><tr><th>Kelompok</th><th class="n">Tercapai</th><th class="n">Target</th><th class="n">Capaian</th></tr></thead><tbody>
       ${r(q.pastiLaku, 'Pasti Laku (Everbilled + Redlines)')}${r(q.pastiUntung, 'Pasti Untung (Width + NPD)')}${r(q.npdReg, 'NPD Regular')}${r(q.bigBets, 'NPD Thematic (Big Bets)')}${r(q.fokus, 'SKU Fokus')}</tbody></table></div>`;
-    const tx = d.toko.filter(o => o.omset > 0), fr = k => tx.filter(o => o.freq === k).length;
+    const weekly = belanjaMingguan(d);
     const toko = `<h2 style="margin-top:14px">Toko</h2><div class="kpis">
       <div class="kpi"><div class="l">ECO</div><div class="v">${d.eco.tx} / ${d.eco.pjp}</div><div class="s">${pct(d.eco.pjp ? d.eco.tx / d.eco.pjp : NaN)} toko transaksi</div></div>
       <div class="kpi"><div class="l">Billed Productive</div><div class="v">${d.bp.aktual} / ${d.bp.target}</div><div class="s">${pct(d.bp.target ? d.bp.aktual / d.bp.target : NaN)}</div></div>
-      <div class="kpi"><div class="l">Frekuensi belanja</div><div class="v">${fr('weekly')} · ${fr('biweekly')} · ${fr('monthly')}</div><div class="s">weekly · biweekly · monthly</div></div></div>`;
+      <div class="kpi"><div class="l">Frekuensi belanja</div><div class="v">${weekly ? [3,2,1].map(weekly.count).join(' · ') : '—'}</div><div class="s">≥3 minggu · 2 minggu · 1 minggu</div></div></div>${weekly?.html || ''}`;
     return ss + asrt + toko + norms;
   }
 
@@ -1514,7 +1548,7 @@ if (typeof module !== 'undefined') {
   }
   function barCell(ach) {
     const v = isFinite(ach) ? Math.max(0, Math.min(1, ach)) : 0;
-    const color = ach >= 1 ? 'var(--success)' : ach >= .8 ? 'var(--warn)' : 'var(--bad)';
+    const color = ach >= 1 ? 'var(--signal-ok)' : ach >= .8 ? 'var(--signal-warn)' : 'var(--signal-bad)';
     return `<div class="prow"><span class="pct">${pct(ach)}</span><div class="ptrack"><span class="pfill" style="width:${(v * 100).toFixed(0)}%;background:${color}"></span></div></div>`;
   }
   function breakdownTable(d, base, cur) {

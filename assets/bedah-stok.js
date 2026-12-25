@@ -4,7 +4,7 @@
   const root = $('bedah');
   const M = () => window.MHStok;
   const st = { on: false, chan: 'all', win: '13', brand: '', q: '', only: true, g: 'brand', drill: null, sort: 'butuh', dir: -1 };
-  const COL = { habis: 'var(--minus)', kritis: 'color-mix(in srgb,var(--minus) 60%,var(--surface))', menipis: 'var(--amb)', aman: 'var(--ink-3)', slow: 'var(--line)' };
+  const COL = { habis: 'var(--signal-bad)', kritis: 'var(--signal-critical)', menipis: 'var(--signal-warn)', aman: 'var(--signal-ok)', slow: 'var(--line)' };
   const NAMA = { habis: 'Habis', kritis: 'Kritis', menipis: 'Menipis', aman: 'Aman', slow: 'Tanpa penjualan' };
   const f1 = n => (Math.round(n * 10) / 10).toLocaleString('id-ID');
   const f0 = n => Math.round(n).toLocaleString('id-ID');

@@ -219,8 +219,8 @@ test('Ringkasan akun salesman: Total DT memakai total seluruh DSR dari server, b
     const h = await dom(8895, '', 390, '', 'dummy-kunj-sales');
     assert.match(h, /Posisi Anda dan Total DT/);
     assert.match(h, /6 DSR di DT ini/, 'kartu Total DT');
-    assert.match(h, /<span>capaian SS Anda<small>/, 'angka utama di atas = milik salesman itu sendiri');
-    assert.doesNotMatch(h, /capaian SS DT|Total 6 DSR di DT ini\./, 'bukan total DT');
+    assert.match(h, /<div>Penjualan SS Anda<b>/, 'angka utama di atas = milik salesman itu sendiri');
+    assert.doesNotMatch(h, /Penjualan SS DT|Total 6 DSR di DT ini\./, 'bukan total DT');
     assert.match(h, /<td>Total DT<\/td>/, 'baris Total di Omset Harian = seluruh DT');
     assert.doesNotMatch(h, /Insentif 6 DSR/, 'insentif DT tidak ditampilkan ke salesman');
   } finally { srv.close(); }

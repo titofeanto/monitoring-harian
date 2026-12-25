@@ -70,3 +70,13 @@ test('Rekap penyetaraan kuartal: kolom Selisih, Perlu dikejar ke 95 persen, Inse
     assert.match(h, /hanya membayar batas bawah SS/); assert.match(h, /minimal 95 %/);
   } finally { srv.close(); }
 });
+
+test('belanja per toko membedakan libur, kosong, berjalan, dan minggu mendatang', {skip},async()=>{
+  const srv=await startServer(8865,'light');
+  try {
+    const h=await dom(8865,'/index.html?fx=dummy-mh&multi=1&jasNow=1'+click('[data-lk="Toko"] summary|.shopweek details:nth-of-type(2) summary')+'#ring');
+    const rows=h.split('class="shopweek-axis"')[1].split('</details>');
+    assert.ok(rows[0].includes('W1 Libur') && rows[0].includes('W4 Belum order'));
+    assert.ok(rows[1].includes('<details open') && rows[1].includes('W2 Tidak order') && rows[1].includes('W4 Rp') && rows[1].includes('W5 Belum tiba'));
+  }finally{srv.close();}
+});
