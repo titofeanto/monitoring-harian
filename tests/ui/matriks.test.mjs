@@ -48,7 +48,7 @@ test('Matriks SKU KPI: ganti flag, isi sel qty dan persen, urut lewat judul SKU,
     const q = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-k button')));
     assert.match(q, /data-mxsku="[^"]+" aria-pressed="true"/, 'urut kolom SKU');
     assert.match(q, /class="mx-info[^"]*"[^>]*>.*toko sudah beli.*Stok DT belum diunggah/, 'ketuk judul SKU memunculkan info stok');
-    const k = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('#mxKur')));
+    const k = panel(await dom(8987, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-options>summary|#mxKur')));
     assert.match(k, /id="mxMeta">\d+ toko, \d+ SKU/); assert.ok(!/__errs/.test(k));
   } finally { srv.close(); }
 });
@@ -69,11 +69,11 @@ test('Matriks SKU KPI: pilih SKU dan kategori lewat dropdown centang, kolom dan 
     assert.match(sem, /id="sl-sku"[^>]*><summary><span class="po-sl-l">SKU<\/span><b>Semua<\/b>/, 'bawaan: semua SKU');
     const semua = (sem.match(/<th class="mx-k"/g) || []).length;
     assert.ok(semua > 1, 'fixture punya beberapa SKU: ' + semua);
-    const satu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="sku"]')));   // SKU pertama di daftar
+    const satu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-options>summary|#sl-sku>summary|[data-slc="sku"]')));   // SKU pertama di daftar
     assert.equal((satu.match(/<th class="mx-k"/g) || []).length, 1, 'satu SKU terpilih = satu kolom');
     assert.match(satu, /id="sl-sku"[\s\S]*?<b>[^<]+<\/b><\/summary>/); assert.doesNotMatch(satu, /id="sl-sku"[^>]*><summary><span class="po-sl-l">SKU<\/span><b>Semua<\/b>/);
     assert.match(satu, /<td class="mx-t[^"]*">\d\/1<\/td>/, 'ringkasan toko dari satu SKU');
-    const bu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="bu"]')));
+    const bu = panel(await dom(8988, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-options>summary|#sl-bu>summary|[data-slc="bu"]')));
     assert.ok(/id="sl-bu"/.test(sem) ? (bu.match(/<th class="mx-k"/g) || []).length <= semua : true, 'kategori membatasi kolom');
     assert.ok(!/__errs/.test(satu));
   } finally { srv.close(); }
@@ -87,7 +87,7 @@ test('Matriks SKU KPI: Divisi (Home Care, Personal Care, ...) dan Category (Oral
     assert.doesNotMatch(p, /po-sl-l">Kategori</);
     assert.match(p, /<small>(Home Care|Personal Care|Beauty &amp; Wellbeing)[^<]* · (Oral Care|Skin Cleansing|Deodorants|Body Care|Face Care|Fabric Cleaning)<\/small>/, 'SKU di dropdown menyebut divisi dan category');
     const semua = (p.match(/<th class="mx-k"/g) || []).length;
-    const c = panel(await dom(8934, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('[data-slc="cat"]')));
+    const c = panel(await dom(8934, click('#tab-matriks') + encodeURIComponent('|') + encodeURIComponent('.mx-options>summary|#sl-cat>summary|[data-slc="cat"]')));
     assert.ok((c.match(/<th class="mx-k"/g) || []).length < semua, 'satu category membatasi kolom');
     assert.match(c, /id="sl-cat"[\s\S]*?<b>[^<]+<\/b><\/summary>/); assert.ok(!/__errs/.test(c));
   } finally { srv.close(); }

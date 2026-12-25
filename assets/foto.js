@@ -43,19 +43,27 @@
   const qTulis = a => { try { localStorage.setItem(LS_Q, JSON.stringify(a)); return true; } catch (e) { return false; } };
   async function qKirim() {
     if (sedangKirim || !DATA || !navigator.onLine) return;
+    const code = CODE, dt = DT;
+    if (DATA.dt.kode !== dt) return;
+    const aktif = () => code === CODE && dt === DT;
     sedangKirim = true;
     try {
-      let a = qBaca().filter(x => x.code === CODE), sisa = qBaca().filter(x => x.code !== CODE), n = 0;
-      for (const it of a) {
+      let n = 0;
+      for (const it of qBaca().filter(x => x.code === code && x.dt === dt)) {
+        if (!aktif()) break;
+        if (!qBaca().some(x => C.qVersi(x, it))) continue;
         try {
           const r = await kirim({ action: 'unggahFoto', toko: it.toko, jenis: it.jenis, salesman: it.salesman, foto: it.foto });
-          if (r.ok) n++; else if (r.error === 'bad_toko' || r.error === 'bad_request') { toast(r.message || 'Satu foto ditolak server.'); } else sisa.push(it);
-        } catch (e) { sisa.push(it); }
+          if (r.ok) n++;
+          else if (r.error === 'bad_toko' || r.error === 'bad_request') toast(r.message || 'Satu foto ditolak server.');
+          else continue;
+          qTulis(C.qSelesai(qBaca(), it));
+        } catch (e) { /* tetap di antrean */ }
       }
-      qTulis(sisa);
-      if (n) { toast(n + ' foto tertunda terkirim.'); await muat(true); }
-    } finally { sedangKirim = false; render(); }
+      if (n && aktif()) { toast(n + ' foto tertunda terkirim.'); await muat(true); }
+    } finally { sedangKirim = false; if (aktif()) render(); else qKirim(); }
   }
+
 
   /* ---- foto: kecilkan di HP ---- */
   const kecilkan = f => window.MHKecil.kecilkan(f);   // assets/kecilkan.js
@@ -63,7 +71,7 @@
   /* ---- tampilan ---- */
   const chipState = s => '<span class="fo-s ' + s + '">' + esc(C.LABEL[s]) + '</span>';
   function renderKirim() {
-    const rows = C.urutToko(DATA.toko, DATA.foto, jenisList(), DATA.senin, S.q), tertunda = qBaca().filter(x => x.code === CODE);
+    const rows = C.urutToko(DATA.toko, DATA.foto, jenisList(), DATA.senin, S.q), tertunda = qBaca().filter(x => x.code === CODE && x.dt === DT);
     $('foSub').textContent = DATA.toko.length + ' toko di daftar SBA App' + (DATA.dt && DATA.dt.nama ? ' · ' + DATA.dt.nama : '') + (tertunda.length ? ' · ' + tertunda.length + ' foto menunggu sinyal' : '');
     $('foList').innerHTML = rows.length ? rows.map(r => '<li><button type="button" class="fo-i" data-toko="' + esc(r.t.id) + '"><span class="fo-n"><b>' + esc(r.t.nama) + '</b><small>' + esc(r.t.area + (r.t.channel ? ' · ' + r.t.channel : '')) + '</small></span>' +
       '<span class="fo-st">' + jenisList().map((j, i) => '<span><em>' + esc(j.label) + '</em>' + chipState(r.st[i]) + '</span>').join('') + '</span></button></li>').join('')
@@ -116,13 +124,16 @@
       if (!e.target.closest('#foSend') || !hasil) return;
       const nama = $('foNama').value.trim();
       if (!nama) { $('foErr').textContent = 'Isi nama salesman dulu (di atas daftar toko).'; return; }
+      const item = { code: CODE, dt: DT, toko: t.id, jenis: pilih, salesman: nama, foto: hasil };
+      const lama = qBaca().find(x => C.qSama(x, item));
       const send = $('foSend'); send.disabled = true; send.textContent = 'Mengirim…';
       try {
         const r = await kirim({ action: 'unggahFoto', toko: t.id, jenis: pilih, salesman: nama, foto: hasil });
         if (r.error) { $('foErr').textContent = r.message || ('Gagal: ' + r.error); send.disabled = false; send.textContent = 'Kirim foto'; return; }
+        if (lama) qTulis(C.qSelesai(qBaca(), lama));
         dlg.close(); toast(labelJ(pilih) + ' terkirim. Menunggu dicek Supervisor.'); await muat(true);
       } catch (err) {
-        const q = C.qTambah(qBaca(), { code: CODE, dt: DT, toko: t.id, jenis: pilih, salesman: nama, foto: hasil }, MAX_Q);
+        const q = C.qTambah(qBaca(), item, MAX_Q);
         if (q.penuh || !qTulis(q.list)) { $('foErr').textContent = 'Tidak ada sinyal dan antrean di HP penuh. Kirim dulu foto yang tertunda.'; send.disabled = false; send.textContent = 'Kirim foto'; return; }
         dlg.close(); toast('Belum ada sinyal. Foto tersimpan di HP dan dikirim otomatis nanti.'); render();
       }
@@ -213,7 +224,7 @@
   $('foNama').addEventListener('input', e => { try { localStorage.setItem(LS_NAMA, e.target.value.trim()); } catch (er) { /* mode privat */ } });
   $('foList').addEventListener('click', e => { const b = e.target.closest('[data-toko]'); if (b) dlgKirim(b.dataset.toko); });
   $('foCekList').addEventListener('click', e => { const b = e.target.closest('[data-cek]'); if (b) { const [t, j] = b.dataset.cek.split('|'); dlgCek(t, j); } });
-  $('dtChips').addEventListener('click', e => { const b = e.target.closest('[data-dt]'); if (!b) return; DT = b.dataset.dt; muat(); });
+  $('dtChips').addEventListener('click', e => { const b = e.target.closest('[data-dt]'); if (!b) return; DT = b.dataset.dt; muat().then(qKirim); });
   $('loginForm').addEventListener('submit', e => { e.preventDefault(); const code = $('codeInput').value.trim(); if (!code) { $('loginErr').textContent = 'Isi kode akses dulu.'; return; } $('loginErr').textContent = ''; login(code, false); });
   $('logoutBtn').addEventListener('click', () => { try { localStorage.removeItem(LS_CODE); localStorage.removeItem(CACHE_KEY); localStorage.removeItem(LS_Q); } catch (e) { /* mode privat */ } location.reload(); });
   let refreshing = false;

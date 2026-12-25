@@ -61,7 +61,7 @@
     h += '<div class="panel"><h2>Rincian <span class="chips" id="bdTabs" style="margin-left:4px">' +
       [['brand', 'Brand'], ['sku', 'SKU'], ['status', 'Status']].map(t => '<button type="button" data-g="' + t[0] + '" aria-pressed="' + (st.g === t[0]) + '">' + t[1] + '</button>').join('') +
       '</span><span class="crumb" id="bdCrumb"></span><span style="margin-left:auto"><button class="btn plain" id="bdCsv" type="button">Unduh CSV</button></span></h2>' +
-      '<div class="tw"><table id="bdTbl"></table></div>' +
+      '<div class="tw"><table id="bdTbl"></table></div><button type="button" id="bdMore" class="btn plain more" hidden></button>' +
       '<p class="note">Klik baris brand atau status untuk turun ke daftar SKU. Klik judul kolom untuk mengurutkan. Cover = stok (karton) ÷ rata-rata jual per minggu. ' +
       (meta.hasJual ? 'Trend sampai ' + meta.trendTo + '. ' : '') + 'Stok per ' + m.esc(meta.tanggal) + ' · ' + m.esc(meta.dtNama) + '.</p></div>';
     $('bdBody').innerHTML = h;
@@ -89,20 +89,28 @@
   /* ---- tabel ---- */
   const covTxt = c => c == null ? '–' : f1(c);
   const covCls = c => c == null ? '' : c < 1 ? 'neg' : c < 2 ? '' : 'pos';
-  function table() {
+  function selectedItems() {
+    if (!st.drill) return view;
+    const {k,v} = st.drill;
+    return view.filter(i => (k === 'brand' ? i.brand : i.ana) === v);
+  }
+  function table(limit = 300) {
     const t = $('bdTbl'), e = M().esc;
     let head, data;
+    const more = $('bdMore'); more.hidden = true;
     if (st.drill || st.g === 'sku') {
-      let list = view;
-      if (st.drill) list = view.filter(i => st.drill.k === 'brand' ? i.brand === st.drill.v : i.ana === st.drill.v);
-      $('bdCrumb').innerHTML = st.drill ? '<a id="bdBack">Semua</a> › ' + e(st.drill.k === 'brand' ? st.drill.v : NAMA[st.drill.v] || 'Habis') : '';
+      const list = selectedItems();
+      $('bdCrumb').innerHTML = st.drill ? '<button type="button" class="lnk" id="bdBack">Semua</button> › ' + e(st.drill.k === 'brand' ? st.drill.v : NAMA[st.drill.v] || 'Habis') : '';
       head = [['nama', 'SKU'], ['ke', 'Stok (krt)'], ['rpp', 'Jual / mgg'], ['cover', 'Cover (mgg)'], ['ana', 'Status'], ['yoy', 'vs thn lalu'], ['butuh', 'Kurang 2 mgg']];
+      more.hidden = list.length <= limit;
+      more.textContent = 'Tampilkan ' + Math.min(300, list.length-limit) + ' SKU lagi';
+      more.onclick = () => table(limit+300);
       const key = st.sort, d = st.dir;
       data = list.slice().sort((a, b) => {
         const va = key === 'ana' ? M().ANA[a.ana][2] : key === 'nama' ? a.nama : a[key], vb = key === 'ana' ? M().ANA[b.ana][2] : key === 'nama' ? b.nama : b[key];
         if (key === 'nama') return d * String(va).localeCompare(String(vb));
         return d * ((va == null ? -1e9 : va) - (vb == null ? -1e9 : vb));
-      }).slice(0, 300).map(i => '<tr><td>' + e(i.nama) + '<span class="sub">' + e(i.brand) + ' · ' + e(i.bc) + '</span></td><td>' + f1(i.ke) + '</td><td>' + (i.rpp > 0 ? f1(i.rpp) : '–') +
+      }).slice(0, limit).map(i => '<tr><td>' + e(i.nama) + '<span class="sub">' + e(i.brand) + ' · ' + e(i.bc) + '</span></td><td>' + f1(i.ke) + '</td><td>' + (i.rpp > 0 ? f1(i.rpp) : '–') +
         '</td><td class="' + covCls(i.cover) + '">' + covTxt(i.cover) + '</td><td><span class="tag ' + (M().ANA[i.ana][1]) + '">' + M().ANA[i.ana][0] + '</span></td><td class="' + (i.yoy < 0 ? 'neg' : i.yoy > 0 ? 'pos' : '') + '">' + pc(i.yoy) + '</td><td>' + (i.butuh > 0 ? '<b>' + f0(i.butuh) + '</b>' : '–') + '</td></tr>');
     } else {
       $('bdCrumb').innerHTML = '';
@@ -121,7 +129,7 @@
   function csv() {
     const e = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
     const out = [['Brand', 'SKU', 'Barcode', 'Stok karton', 'Jual per minggu (karton)', 'Cover minggu', 'Status', 'Kurang untuk 2 minggu (karton)'].map(e).join(',')];
-    view.forEach(i => out.push([i.brand, i.nama, i.bc, f1(i.ke), i.rpp > 0 ? f1(i.rpp) : '', i.cover == null ? '' : f1(i.cover), M().ANA[i.ana][0], i.butuh || 0].map(e).join(',')));
+    selectedItems().forEach(i => out.push([i.brand, i.nama, i.bc, f1(i.ke), i.rpp > 0 ? f1(i.rpp) : '', i.cover == null ? '' : f1(i.cover), M().ANA[i.ana][0], i.butuh || 0].map(e).join(',')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + out.join('\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = 'bedah-stok.csv'; document.body.appendChild(a); a.click(); a.remove();

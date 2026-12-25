@@ -70,7 +70,7 @@
     };
     const aktif = (po || []).filter(p => p.status !== 'batal' && p.status !== 'dikirim');
     // Yang sudah dikonfirmasi tetapi belum terkirim menahan stok (yang sudah terkirim sudah keluar dari stok DT).
-    aktif.filter(p => p.status === 'dikonfirmasi' || p.status === 'tanggal_dipilih' || p.status === 'sebagian').forEach(p => hitung(p, (b, sku) => { const a = Math.max(0, (b.qty_konfirm == null ? 0 : b.qty_konfirm) - (b.terkirim || 0)); if (sku in sisa) sisa[sku] = Math.max(0, sisa[sku] - a); return a; }));
+    aktif.filter(p => p.status === 'dikonfirmasi' || p.status === 'tanggal_dipilih' || p.status === 'sebagian').forEach(p => hitung(p, (b, sku) => { const a = b.tutup ? 0 : Math.max(0, (b.qty_konfirm ?? 0) - barisInfo(b).terkirim); if (sku in sisa) sisa[sku] = Math.max(0, sisa[sku] - a); return a; }));
     aktif.filter(p => p.status === 'diterima').sort(dahulu).forEach(p => hitung(p, (b, sku) => { const a = Math.min(b.qty, Math.max(0, sisa[sku] || 0)); sisa[sku] = (sisa[sku] || 0) - a; return a; }));
     return out;
   }

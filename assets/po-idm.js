@@ -135,13 +135,13 @@
       (u.warnings.length ? '<details class="how po-how"><summary>Peringatan pembacaan (' + u.warnings.length + ')</summary><ul class="po-ul">' + u.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '') + '</div>';
   }
   function upBtn(show) {
+    if (HAL === 'stok') return; // Ekspor mengikuti daftar dan filter PLU.
     const H = { po: ['poZipBtn', 'Unggah PO', 'Zip atau PDF PO, maks 20 MB per file. Boleh beberapa file sekaligus; PO yang sudah ada dilewati.', 'zip', 'up'],
-      barkos: ['poBkBtn', 'Update Barkos', 'File Feedback Barkos (.xlsx, maks 30 MB).', 'bk', 'up'], stok: ['stXlBtn', 'Excel', 'Unduh daftar PLU yang tampil.', '', 'down'] }[HAL];
+      barkos: ['poBkBtn', 'Update Barkos', 'File Feedback Barkos (.xlsx, maks 30 MB).', 'bk', 'up'] }[HAL];
     let b = $(H[0]);
     if (!b) {
       const top = document.querySelector('header.top'); if (!top || !show) return;
       b = document.createElement('button'); b.type = 'button'; b.id = H[0]; b.className = 'po-upb'; b.title = H[2];
-      if (HAL === 'stok') b.dataset.act = 'st-x';
       top.insertBefore(b, top.querySelector('.sync-wrap'));
     }
     const busy = !!H[3] && S.busy === H[3];
@@ -310,9 +310,9 @@
     if (!perlu(p)) return '';
     if (p.status === 'digantikan') return b('ganti-salin', 'Salin WA');
     if (p.status === 'expired_belum') return b('buka-row', 'Jawab');
-    if (p.status === 'lengkap') return b('kirim-row', 'Kirim ' + nf(p.lines.reduce((s, l) => s + (+l.qty_ctn || 0), 0)) + ' ctn', 1);
+    if (p.status === 'lengkap') return b('kirim-row', 'Tinjau ' + nf(p.lines.reduce((s, l) => s + (+l.qty_ctn || 0), 0)) + ' ctn');
     const sedia = p.status === 'kurang' ? stokKirim(p) : 0;
-    if (sedia > 0) return b('isi-stok', 'Kirim ' + nf(sedia) + ' ctn', 1);
+    if (sedia > 0) return b('isi-stok', 'Tinjau ' + nf(sedia) + ' ctn');
     return p.jenis === 'cek' ? b('buka-row', 'Pilih jenis') : b('buka-row', 'Buka');
   }
   function jenisPilih(p) {

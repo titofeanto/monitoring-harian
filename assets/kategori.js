@@ -208,7 +208,8 @@
   function render() {
     if (!DATA) return;
     const p = $('ktPanel'), sc = p.querySelector('.kt-pv'), keep = sc ? [sc.scrollLeft, sc.scrollTop] : null;
-    $('ktHead').innerHTML = headHtml();
+    $('ktHead').hidden = $('ktFilters').hidden = S.tab === 'logika';
+    if (S.tab !== 'logika') $('ktHead').innerHTML = headHtml();
     $('ktFilters').innerHTML = filtersHtml();
     setTabs();
     if (!storesOn().length && S.tab !== 'logika') p.innerHTML = noToko();
@@ -222,6 +223,7 @@
   }
   function empty(d) {
     DATA = null;
+    $('ktHead').hidden = false;
     $('ktHead').innerHTML = '<p class="kt-empty">Belum ada data kategori</p>';
     $('ktFilters').innerHTML = ''; $('ktTabs').hidden = true;
     $('ktPanel').innerHTML = '<section class="card kt-card"><h2>Data Kategori belum diisi</h2><p class="hint">' + esc(d.message || 'Isi tab GS_KAT_BULAN, GS_KAT_MINGGU, dan GS_KAT_PRODUK di Sheet pusat.') + '</p>' +

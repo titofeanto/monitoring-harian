@@ -10,9 +10,7 @@
 
   /** KPI Ranking satu salesman, hanya dari DT-nya sendiri dan bulan yang sama. */
   function kpiOf(x, kode) {
-    const r = x.rank, t = r && r.total;
-    if (!t || (r.bulan && x.model.periode && r.bulan !== x.model.periode)) return null;
-    const row = (t.rows || []).concat(t.belumCukup || []).find(z => String(z.kode) === String(kode) && (!z.dt_kode || !x.model.dt.kode || String(z.dt_kode) === String(x.model.dt.kode)));
+    const row = window.MHUtil.rankRow(x.rank,kode,x.model.periode,x.model.dt.kode);
     return row ? row.kpi : null;
   }
   const kpi = (k, id) => k && k[id] && !k[id].tanpaData && k[id].n ? k[id] : null;
@@ -301,15 +299,16 @@
     /* ---- gambar 3: Weekly FOP ---- */
     const f3 = judul('Monitoring Harian · Weekly FOP', dtNama + ' · minggu ' + pekan(data));
     const KC = window.MHKunjCalc, fp = L.map(d => { const kj = d.kunj || null, r = kj && KC ? KC.ringkas(kj) : null, blm = kj ? (KC && KC.perluDihubungi ? KC.perluDihubungi(kj) : kj.filter(z => !z.mingguIni)).filter(z => !z.mingguIni) : []; return { d, r, blm }; });
+    const targetWeeks = fp.find(z => z.d.kunj?.[0]?.target)?.d.kunj[0].target || 3;
     const ada = fp.filter(z => z.r), jum = f => ada.reduce((n, z) => n + f(z.r), 0);
     if (!ada.length) f3.push(...g('fop', [{ t: 'catatan', a: 'Data kunjungan toko belum ada.' }]));
-    else f3.push(...g('fop', [{ t: 'tabel', kolom: ['Salesman', 'Toko', 'Mgg ini', '3 mgg', 'Kejar', 'Wajib'], w: [300, 130, 150, 130, 130, 128], tebal: [4, 5],
+    else f3.push(...g('fop', [{ t: 'tabel', kolom: ['Salesman', 'Toko', 'Mgg ini', targetWeeks + ' mgg', 'Kejar', 'Wajib'], w: [300, 130, 150, 130, 130, 128], tebal: [4, 5],
       baris: ada.map(z => { const r = z.r, nama = z.blm.slice(0, 4).map(q => q.nama), lain = z.blm.length - nama.length;
         return { c: [z.d.nama, nf.format(r.toko), nf.format(r.mingguIni), nf.format(r.aman), nf.format(r.kejar + r.kritis), nf.format(r.kritis)], merah: r.toko && r.mingguIni < r.toko * 0.5 ? [2] : [], tebal: [4, 5],
           s: z.blm.length ? 'Belum order: ' + nama.join(', ') + (lain > 0 ? ' +' + nf.format(lain) : '') : '' }; }),
       total: { c: ['Total DT', nf.format(jum(r => r.toko)), nf.format(jum(r => r.mingguIni)), nf.format(jum(r => r.aman)), nf.format(jum(r => r.kejar + r.kritis)), nf.format(jum(r => r.kritis))] },
-      tx: r => (r.c[0] === 'Total DT' ? '*' + r.c[0] + '*' : '- ' + r.c[0]) + ': ' + r.c[2] + ' dari ' + r.c[1] + ' toko order minggu ini, ' + r.c[3] + ' sudah 3 minggu, ' + r.c[5] + ' wajib order tiap minggu' + (r.s ? '\n  ' + r.s : '') }]));
-    f3.push({ t: 'kaki', a: 'FOP = toko order di 3 minggu berbeda per bulan (Senin sampai Minggu). Kejar = belum 3 minggu. Wajib = harus order di setiap minggu tersisa.' });
+      tx: r => (r.c[0] === 'Total DT' ? '*' + r.c[0] + '*' : '- ' + r.c[0]) + ': ' + r.c[2] + ' dari ' + r.c[1] + ' toko order minggu ini, ' + r.c[3] + ' sudah ' + targetWeeks + ' minggu, ' + r.c[5] + ' wajib order tiap minggu' + (r.s ? '\n  ' + r.s : '') }]));
+    f3.push({ t: 'kaki', a: 'Target order ' + targetWeeks + ' minggu berbeda per bulan (Senin sampai Minggu). Kejar = masih bisa mencapai target. Wajib = harus order di setiap minggu tersisa.' });
 
     return [{ id: 'ssv', nama: 'omset', blok: f1 }, { id: 'asrt', nama: 'assortment-eco', blok: f2 }, { id: 'fop', nama: 'weekly-fop', blok: f3 }];
   }

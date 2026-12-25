@@ -15,11 +15,11 @@
       const factor = a>0 ? (t-a)*m.hkRun/(a*v.sisa) : Infinity;
       if (factor>1.001) list.push([name, name==='Omzet'?'Kejar toko dengan omzet turun':name==='Assortment'?'Cek SKU yang belum dibeli ulang':'Buka toko PJP tanpa transaksi',isFinite(factor)?pct(factor)+' dari laju':'Belum bergerak']);
     }
-    const fop = (d.kunj||[]).filter(o=>o.minggu<o.target && !o.mingguIni);
+    const fop = (d.kunj||[]).filter(o=>o.status!=='gagal' && o.minggu<o.target && !o.mingguIni);
     if(v.sisa && fop.length) list.push(['Weekly FOP','Prioritaskan order minggu ini',fop.length+' toko']);
     if (v.hadir && v.hadir.ok < v.hadir.tot) list.push(['Kehadiran','Periksa jam dan lokasi kunjungan pertama',(v.hadir.tot-v.hadir.ok)+' hari']);
     if(v.sisa && d.eco.tx>=d.eco.pjp && d.bp.aktual<d.bp.target) list.push(['Cakupan toko','Periksa target BP dan daftar PJP','Sisa ECO habis']);
-    if (v.sisa && d.lines.length) list.push(['Peluang SKU','Periksa kebutuhan di Tambah Insentifku',d.lines.length+' baris']);
+    if (v.sisa && d.lines.length) list.push(['Peluang SKU','Buka Simulator insentif di Jasper Saya',d.lines.length+' baris']);
     return list;
   }
   function cutoff(m,n) {
@@ -103,7 +103,7 @@
         const reasons=[];
         if(o.asrt.avg3>0 && !o.asrt.now) reasons.push('Pernah belanja, belum order');
         if(o.asrt.avg3>o.asrt.now) reasons.push('Kurang '+Math.ceil(o.asrt.avg3-o.asrt.now)+' SKU dari rerata');
-        if(!o.mingguIni && o.minggu<o.target) reasons.push('Kejar FOP');
+        if(o.status!=='gagal' && !o.mingguIni && o.minggu<o.target) reasons.push('Kejar FOP');
         if(skuToko.has(o.kode)) reasons.push('Peluang SKU');
         return [o.nama,reasons.join(' · '),o.pjp,reasons.length];
       }).filter(r=>r[3]).sort((a,b)=>b[3]-a[3]);

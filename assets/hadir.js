@@ -72,7 +72,7 @@
         const r = cell[id + '|' + dy.iso];
         if (!r) { abs++; return { st: 'abs' }; }
         const late = r[3] > BATAS, geo0 = !r[4];
-        if (!late && !geo0) { ok++; return { st: 'ok', jam: r[3], n: r[5] }; }
+        if (r[3] && !late && !geo0) { ok++; return { st: 'ok', jam: r[3], n: r[5] }; }
         bad++; return { st: 'bad', jam: r[3], n: r[5], late, geo0 };
       });
       const tot = ok + bad + abs;
@@ -116,7 +116,7 @@
         const dy = V.days[i];
         if (c.st === 'lib') h += '<td class="lib">·</td>';
         else if (c.st === 'abs') h += '<td class="abs" title="' + esc(dy.iso) + ': tidak ada kunjungan"></td>';
-        else h += '<td class="' + c.st + '" title="' + esc(dy.iso + ' · ' + c.n + ' kunjungan' + (c.geo0 ? ' · geo code 0' : '') + (c.late ? ' · lewat 09.00' : '')) + '">' + esc(c.jam) + (c.geo0 ? '<sup>geo</sup>' : '') + '</td>';
+        else h += '<td class="' + c.st + '" title="' + esc(dy.iso + ' · ' + c.n + ' kunjungan' + (c.geo0 ? ' · geo code 0' : '') + (c.late ? ' · lewat 09.00' : '')) + '">' + esc(c.jam || '–') + (c.geo0 ? '<sup>geo</sup>' : '') + '</td>';
       });
       h += '</tr>';
     });
@@ -125,7 +125,7 @@
       const op = S.open.has(s.id), soal = s.cs.map((c, i) => ({ c, dy: V.days[i] })).filter(x => x.c.st === 'bad' || x.c.st === 'abs');
       return '<li><button type="button" class="hd-r" data-hd="' + esc(s.id) + '" aria-expanded="' + op + '"><span class="hd-n"><b>' + esc(s.nama || s.id) + '</b><small>' + (soal.length ? soal.length + ' hari perlu dicek' : 'Semua hari tepat waktu') + '</small></span><span class="hd-p' + (s.pct != null && s.pct < 0.7 ? ' neg' : '') + '">' + (s.pct == null ? '–' : Math.round(s.pct * 100) + '%') + '</span>' +
         '<span class="hd-s" aria-hidden="true">' + s.cs.map((c, i) => '<i class="hd-c ' + c.st + (i && dow(V.days[i].iso) === 1 ? ' sn' : '') + '"></i>').join('') + '</span></button>' +
-        (op ? (soal.length ? '<ul class="hd-d">' + soal.map(x => '<li><span>' + HARI[dow(x.dy.iso)] + ', ' + x.dy.d + ' ' + BLS[+x.dy.iso.slice(5, 7)] + '</span><b>' + (x.c.st === 'abs' ? 'Tidak ada kunjungan' : esc(x.c.jam) + (x.c.geo0 ? ', geo 0' : ', lewat 09.00')) + '</b></li>').join('') + '</ul>' : '<p class="kt-empty">Semua hari tepat waktu</p>') : '') + '</li>';
+        (op ? (soal.length ? '<ul class="hd-d">' + soal.map(x => '<li><span>' + HARI[dow(x.dy.iso)] + ', ' + x.dy.d + ' ' + BLS[+x.dy.iso.slice(5, 7)] + '</span><b>' + (x.c.st === 'abs' ? 'Tidak ada kunjungan' : !x.c.jam ? 'Jam belum tersedia' : esc(x.c.jam) + (x.c.geo0 ? ', geo 0' : ', lewat 09.00')) + '</b></li>').join('') + '</ul>' : '<p class="kt-empty">Semua hari tepat waktu</p>') : '') + '</li>';
     }).join('') + '</ul>';
     const tabel = viewOf() === 'tabel';
     document.querySelectorAll('#hdView [data-view]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === viewOf())));

@@ -95,3 +95,10 @@ test('Banded: beli bulan lalu dalam kuartal = tercapai dengan penanda bulan; bel
   assert.deepEqual([m.tokos[0].tercapai, m.tokos[0].missing], [2, 1]);
   assert.deepEqual(m.skus.map(k => k.sudah), [1, 1, 0]);
 });
+
+test('jumlah pembeli dan kolom SKU mengikuti toko yang lolos saringan', () => {
+  const m = X.susun(DSR,'FOKUS',{q:'Toko B'});
+  assert.deepEqual(plain(m.skus.map(s=>[s.bp,s.punya,s.sudah])),[['b1',1,1],['b2',1,0]]);
+  assert.equal(X.susun(DSR,'FOKUS',{q:'toko fiktif',kurang:true}).matched,0);
+  assert.equal(X.susun(DSR,'FOKUS',{sm:'AKBAR'}).skus[0].sudah,0);
+});

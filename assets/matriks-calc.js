@@ -38,18 +38,23 @@
         if (row.sel[i.bp] || (fbu.size && !fbu.has(i.bu || '')) || (fcat.size && !fcat.has(i.cat || '')) || (fsku.size && !fsku.has(i.bp))) return;
         const c = sel(j, i); row.sel[i.bp] = c; row.n++; if (c.st === 'tercapai') row.tercapai++; else if (c.st === 'masuk') row.masuk++;
         let s = idx[i.bp]; if (!s) { s = idx[i.bp] = { bp: i.bp, nama: i.nama, bu: i.bu || '', punya: 0, sudah: 0 }; skus.push(s); }
-        s.punya++; if (c.qty > 0 || c.lalu) s.sudah++;
       });
       if (!row.n) return;   // tidak ada SKU terpilih di daftar toko ini
       row.missing = row.n - row.tercapai;
       tokos.push(row);
     }));
     const q = String(saring.q || '').trim().toLowerCase();
-    let out = tokos.filter(t => (!saring.sm || t.sm === saring.sm) && (!saring.ch || t.ch === saring.ch) && (!q || (t.nama + ' ' + t.kode).toLowerCase().indexOf(q) >= 0) && (!saring.kurang || t.missing > 0));
+    let out = tokos.filter(t => (!saring.sm || t.sm === saring.sm) && (!saring.ch || t.ch === saring.ch) && (!q || (t.nama + ' ' + t.kode).toLowerCase().indexOf(q) >= 0));
+    const matched = out.length;
+    if (saring.kurang) out = out.filter(t => t.missing > 0);
+    for (const t of out) for (const [bp,c] of Object.entries(t.sel)) {
+      idx[bp].punya++;
+      if (c.qty > 0 || c.lalu) idx[bp].sudah++;
+    }
     const bawaan = (a, b) => b.missing - a.missing || a.nama.localeCompare(b.nama);
     out = out.sort(opsi.urut === 'nama' ? (a, b) => a.nama.localeCompare(b.nama)
       : opsi.urut === 'sku' && opsi.bp ? (a, b) => ((a.sel[opsi.bp] ? RANK[a.sel[opsi.bp].st] : 3) - (b.sel[opsi.bp] ? RANK[b.sel[opsi.bp].st] : 3)) || bawaan(a, b) : bawaan);
-    return { skus, tokos: out };
+    return { skus: skus.filter(s=>s.punya), tokos: out, matched };
   }
 
   /** Pilihan saringan untuk satu flag: salesman, channel toko, divisi (bu), category SKU (Oral Care, Skin Cleansing, ...), dan daftar SKU (urut kemunculan). */

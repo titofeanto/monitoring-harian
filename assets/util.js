@@ -193,7 +193,13 @@
     tema: ['Tiap SKU tematik tercapai menambah insentif SKU bila syarat ECO terpenuhi', 'insentif SKU'],
   };
   const jalur = k => JALUR[k] ? JALUR[k][0] + '. Membantu <b>' + JALUR[k][1] + '</b>' : '';
-  function isiJalur() { [].forEach.call(document.querySelectorAll('[data-jalur]'), el => { el.innerHTML = '<span>' + jalur(el.dataset.jalur) + '</span><a href="index.html#jas">Jasper Saya</a>'; }); }
+  function isiJalur() {
+    document.querySelectorAll('[data-jalur]').forEach(el => {
+      const k = el.dataset.jalur;
+      if (!JALUR[k]) return;
+      el.innerHTML = '<details><summary>Kaitan dengan Jasper</summary><span>' + jalur(k) + '</span></details><a href="index.html#jas">Jasper Saya</a>';
+    });
+  }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', isiJalur); else isiJalur(); }
 
   /* Varian toko untuk Banded dan Weekly FOP: 'pilihan' = toko pilihan HO (bawaan), 'semua' = semua outlet aktif. Salesman selalu semua outlet (diatur server). */
@@ -219,5 +225,15 @@
   };
   window.MHToko = MHToko;
 
-  window.MHUtil = { JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, tfKuartal, liburSet, toneTF, tfMark, tgBar };
+  // Kode salesman dapat berulang di DT lain. Data lama tanpa DT harus unik.
+  function rankRow(data,kode,periode,dt) {
+    const t = data?.total;
+    if (!t || (periode && data.bulan && data.bulan !== periode)) return null;
+    const rows = [...(t.rows || []), ...(t.belumCukup || [])].filter(r => String(r.kode) === String(kode));
+    const exact = dt ? rows.filter(r => String(r.dt_kode) === String(dt)) : rows;
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
+    return rows.length === 1 && !rows[0].dt_kode ? rows[0] : null;
+  }
+
+  window.MHUtil = { rankRow, JALUR, jalur, isObj, needObj, esc, isMedal, stIcon, stOf, stLegend, numOf, sortTable, toneOf, kpiTone, ring, barThin, barItem, kpiRow, tf, tfSet, tfKuartal, liburSet, toneTF, tfMark, tgBar };
 })();

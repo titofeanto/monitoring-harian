@@ -105,3 +105,15 @@ test('skenario gabungan memakai kebutuhan maksimum tiap tindakan, tanpa pembulat
   const s = J.skenario(M,[{id:'ss',need:1234567},{id:'eco',need:4},{id:'eco',need:2},{id:'asrt',need:7}]);
   assert.deepEqual([s.ss,s.eco,s.asrt,s.picks.size],[1234567,4,7,0]);
 });
+
+test('Jasper dan Laporan memakai DT dan periode yang sama untuk kode salesman kembar', () => {
+  const window={};
+  for (const f of ['util','jasper']) vm.runInNewContext(fs.readFileSync(new URL('../assets/'+f+'.js',import.meta.url),'utf8'),{window});
+  const rank={bulan:'2026-11',total:{rows:[{kode:'101',dt_kode:'A'}],belumCukup:[{kode:'101',dt_kode:'B'}]}};
+  const get = window.MHJasper.rankOf;
+  assert.equal(get(rank,'101','2026-11','B').dt_kode,'B');
+  assert.equal(get(rank,'101','2026-11','C'),null);
+  assert.equal(get(rank,'101','2026-10','A'),null);
+  assert.equal(get(rank,'101','2026-11'),null);
+  assert.equal(window.MHJasper.hadirOf({dts:[{kode:'A'}],rows:[['A','101','2026-11-03','08:00',1]]},'B',{kode:'101'},'2026-11'),null);
+});

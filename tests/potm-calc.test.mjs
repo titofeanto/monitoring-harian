@@ -97,3 +97,14 @@ test('nilai loss memakai harga terkunci baris bila ada, selain itu harga daftar'
   assert.equal(f('111', 2, {}), 200000);
   assert.equal(f('111', 2), 200000);
 });
+
+test('alokasi melepas baris ditutup dan mengurangi riwayat kirim', () => {
+  const po = [
+    { no_po:'A', status:'sebagian', baris:[
+      { no:1, barcode:'111', qty:8, qty_konfirm:8, terkirim:2, tutup:true },
+      { no:2, barcode:'111', qty:3, qty_konfirm:3, kirim:[{ qty:1 }] }
+    ] },
+    { no_po:'B', status:'diterima', baris:[{ no:1, barcode:'111', qty:10 }] }
+  ];
+  assert.equal(C.alokasi(po, { S:10 }, { '111':{ sku:'S' } }).B.alok, 8);
+});

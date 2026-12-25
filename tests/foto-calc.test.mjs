@@ -45,3 +45,11 @@ test('qTambah: item baru menggantikan yang sama, batas penuh', () => {
   r = C.qTambah(r.list, { dt: 'D', toko: 'c', jenis: 'banded', foto: '4' }, 2); assert.equal(r.penuh, true);
   assert.equal(r.list.length, 2);
 });
+
+test('foto baru dan akun lain tetap ada saat unggahan lama selesai', () => {
+  const old = { code:'A', dt:'D', toko:'T', jenis:'rak', foto:'lama' };
+  const other = { ...old, code:'B' }, next = { ...old, foto:'baru' };
+  const q = C.qTambah([old, other], next, 5).list;
+  assert.deepEqual(plain(C.qSelesai(q, old)), [other, next]);
+  assert.deepEqual(plain(C.qSelesai(q, next)), [other]);
+});

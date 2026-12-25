@@ -88,6 +88,12 @@ if (CLICK) { const steps = CLICK.split('|'); let i = 0, n = 0; const t = setInte
     else if(++n>40)clearInterval(t);
     return;
   }
+  if(st.startsWith('scroll:')){
+    const target=document.querySelector(st.slice(7));
+    if(target && target.getClientRects().length){target.scrollIntoView({block:'center',behavior:'instant'});i++;n=0;}
+    else if(++n>40)clearInterval(t);
+    return;
+  }
   const el = document.querySelector(st);
   if (el && el.getClientRects().length) { if (el.tagName === 'INPUT' && el.focus) el.focus(); el.click(); i++; n = 0; } else if (++n > 40) clearInterval(t);
 }, 200); }

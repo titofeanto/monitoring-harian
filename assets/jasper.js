@@ -13,7 +13,7 @@
   /** Kehadiran satu salesman pada satu bulan: aturan sama dengan halaman Kehadiran. null bila salesman tidak ada di data. */
   function hadirOf(data, dt, d, periode, dtNama) {
     if (!data || !Array.isArray(data.rows)) return null;
-    const D = data.dts || [], ada = D.find(z => z.kode === dt) || D.find(z => dtNama && norm(z.nama) === norm(dtNama)) || (D.length === 1 ? D[0] : null);
+    const D = data.dts || [], ada = D.find(z => z.kode === dt) || D.find(z => dtNama && norm(z.nama) === norm(dtNama));
     if (ada) dt = ada.kode;
     const rows = data.rows.filter(r => r[0] === dt && String(r[2]).slice(0, 7) === periode);
     if (!rows.length) return null;
@@ -34,11 +34,7 @@
     });
     return { ok, tot, pct: tot ? ok / tot : null };
   }
-  const rankOf = (data, kode, periode) => {
-    const t = data && data.total; if (!t) return null;
-    if (periode && data.bulan && data.bulan !== periode) return null;
-    return (t.rows || []).concat(t.belumCukup || []).find(r => String(r.kode) === String(kode)) || null;
-  };
+  const rankOf = (data,kode,periode,dt) => data ? U.rankRow(data,kode,periode,dt) : null;
 
   /** Pemilih toko yang dihitung untuk Banded dan Weekly FOP (Supervisor, DT, Pusat). Salesman tidak melihatnya: server memakai semua outlet. */
   const tokoBar = () => '<div class="st-seg rkx-tk" role="group" aria-label="Toko yang dihitung">' + ['pilihan', 'semua'].map(v => '<button type="button" data-toko="' + v + '" aria-pressed="' + (window.MHToko.get() === v) + '">' + window.MHToko.label(v) + '</button>').join('') + '</div>';
@@ -72,7 +68,7 @@
       ? 'Semua komponen sudah JUARA.' : 'Belum ada langkah tambahan yang menghasilkan insentif di simulator.';
     const q = d.sku.iq, sisaSs = Math.max(0, d.ss.target - d.ss.aktual), tx = d.toko.filter(o => o.omset > 0), belum = Math.max(0, d.eco.pjp - d.eco.tx);
     const rata = tx.length ? tx.reduce((n, o) => n + o.omset, 0) / tx.length : 0;
-    return { c, maks, proyeksi, kosong, sisa, langkah, q, sisaSs, belum, rata, hadir: hadirOf(x.hadir, model.dt.kode, d, model.periode, model.dt.nama), k: (rankOf(x.rank, d.kode, model.periode) || {}).kpi || null };
+    return { c, maks, proyeksi, kosong, sisa, langkah, q, sisaSs, belum, rata, hadir: hadirOf(x.hadir, model.dt.kode, d, model.periode, model.dt.nama), k: (rankOf(x.rank, d.kode, model.periode, model.dt.kode) || {}).kpi || null };
   }
 
   /* pita: bar netral (insentif lawan batas atas, bukan KPI). pitaKpi: bar KPI dengan warna dan garis menurut timegone (aturan semua bar). */
@@ -169,19 +165,19 @@
     if (periods.every(p=>cache.has(p))) load();
   }
 
-  function aktivitas(d, model, rp, aktif) {
-    const h = "";
-    if (!aktif) return h;
+  function aktivitas(d, model, rp, aktif, v) {
+    if (!aktif) return '';
     const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][new Date(Date.now()+9*3600e3).getUTCDay()];
     const toko = prioritas(d, hari);
-    if (!toko.length) return h;
-    return h + `<section class="card st-top"><div class="st-h"><h2>Toko prioritas</h2><p>Rata-rata belanja per bulan · di luar bulan berjalan</p></div>
+    if (!toko.length && !v.belum) return '';
+    return `<section class="card st-top"><div class="st-h"><h2>Toko prioritas</h2><p>Rata-rata belanja per bulan · di luar bulan berjalan</p></div>
       <div class="jp-load"><button type="button" class="btn plain" data-belanja>Lihat rata-rata belanja</button></div>
       <ol class="js-do">${toko.map(({o,belum,l}) => `<li><span class="js-n"><b>${esc(o.nama || o.kode)}</b>
         <small>${esc(o.pjp || 'Tanpa jadwal')} · ${belum ? 'Kejar transaksi' : 'Lengkapi SKU'}</small>
         ${l ? '<small>' + esc(l.sku) + ' · kurang ' + nf.format(l.need) + ' pcs</small>' : ''}
         <span hidden class="jp-buy" data-belanja-toko="${esc(o.kode)}"></span></span></li>`).join('')}</ol>
-      <button class="btn plain js-go" type="button" data-ke="fruit">Lihat daftar toko</button></section>`;
+      ${v.belum ? `<button class="btn plain js-go" type="button" data-ke="fruit">Lihat ${nf.format(v.belum)} toko PJP belum transaksi</button>
+      ${v.rata > 0 ? '<p class="js-a">Rata-rata toko yang sudah order bulan ini ' + rp(v.rata) + '</p>' : ''}` : ''}</section>`;
   }
 
   function html(x, st, v = hitung(x)) {
@@ -206,8 +202,7 @@
       '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="manual">Simulator insentif →</button>' +
       (v.langkah.length ? '<button type="button" class="btn plain js-go" data-ke="sim">Coba semua prioritas</button>' : '') +
       (v.langkah.length ? '<p class="js-a">Jika semua prioritas tercapai, estimasi insentif <b>' + rf(hasil.total) + '</b> (+' + rf(hasil.total - v.c.total) + '). Tanpa SKU tambahan.</p>' : '') + '</section>';
-    h += aktivitas(d, model, rp, v.sisa);
-    if (v.sisa && v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
+    h += aktivitas(d, model, rp, v.sisa, v);
     /* ---- Jasper ---- */
     const ssA = v.c.ach.ss, pl = v.q.pastiLaku, pu = v.q.pastiUntung, pupl = pl.tot + pu.tot, pa = pl.ach + pu.ach, fk = v.q.fokus, kw = d.kuartal, rkw = window.MonitoringHarian && window.MonitoringHarian.kuartalRingkas ? window.MonitoringHarian.kuartalRingkas(kw, model.rules, model.hkLeft, d.kode) : null, kA = kw.lengkap && kw.totalTarget ? kw.totalAktual / kw.totalTarget : null;
     h += '<section class="card st-top"><div class="st-h"><h2>Jasper</h2><p>Yang langsung menjadi insentif</p></div><ul class="js-list">' +

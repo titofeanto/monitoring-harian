@@ -37,10 +37,13 @@
     return out.sort((a, b) => String(a.f.pada).localeCompare(String(b.f.pada)));
   }
   /** Antrean kirim di HP: satu item per toko+jenis (yang baru menggantikan), paling banyak max. Mengembalikan {list, penuh}. */
+  const qSama = (x, y) => x.code === y.code && x.dt === y.dt && x.toko === y.toko && x.jenis === y.jenis;
+  const qVersi = (x, y) => qSama(x, y) && x.foto === y.foto && x.salesman === y.salesman;
+  const qSelesai = (list, item) => list.filter(x => !qVersi(x, item));
   function qTambah(list, item, max) {
-    const rest = list.filter(x => !(x.toko === item.toko && x.jenis === item.jenis && x.dt === item.dt));
+    const rest = list.filter(x => !qSama(x, item));
     if (rest.length >= max) return { list: list, penuh: true };
     return { list: rest.concat([item]), penuh: false };
   }
-  window.MHFotoCalc = { ORDER, LABEL, fitSize, stateOf, urutToko, antrean, qTambah };
+  window.MHFotoCalc = { ORDER, LABEL, fitSize, stateOf, urutToko, antrean, qTambah, qSama, qVersi, qSelesai };
 })();

@@ -1641,29 +1641,42 @@ if (typeof module !== 'undefined') {
       paintSim();
     });
 
+    renderSimLines(d,s);
+    BELUM.q = ''; $('belumQ').value = ''; renderBelum();
+  }
+
+  function renderSimLines(d,s,limit=40) {
+    const more = $('simMoreLines');
+    more.hidden = d.lines.length <= limit;
+    if (!more.hidden) {
+      more.textContent = 'Tampilkan ' + Math.min(40,d.lines.length-limit) + ' SKU lagi';
+      more.onclick = () => renderSimLines(d,s,limit+40);
+    }
     if (!d.lines.length) {
       $('tLines').innerHTML = '<li class="empty">Tidak ada SKU berinsentif yang nyaris capai untuk DSR ini.</li>';
     } else {
-      $('tLines').innerHTML = d.lines.slice(0, 40).map((l, i) => `<li class="bk-row"><label><input type="checkbox" class="bk-ck" data-i="${i}" ${s.picks.has(i) ? 'checked' : ''} aria-label="Coba kejar ${M.esc(l.sku)} di ${M.esc(l.toko)}"><span class="bk-i"><b>${M.esc(l.sku)}</b><small>${M.esc(l.toko)} · ${M.CODE_TO_CAT[l.c]}</small></span><span class="bk-s">kurang ${idn.format(l.need)} pcs</span></label></li>`).join('');
+      $('tLines').innerHTML = d.lines.slice(0, limit).map((l, i) => `<li class="bk-row"><label><input type="checkbox" class="bk-ck" data-i="${i}" ${s.picks.has(i) ? 'checked' : ''} aria-label="Coba kejar ${M.esc(l.sku)} di ${M.esc(l.toko)}"><span class="bk-i"><b>${M.esc(l.sku)}</b><small>${M.esc(l.toko)} · ${M.CODE_TO_CAT[l.c]}</small></span><span class="bk-s">kurang ${idn.format(l.need)} pcs</span></label></li>`).join('');
       document.querySelectorAll('#tLines input[type=checkbox]').forEach(c => c.onchange = () => { const i = +c.dataset.i; c.checked ? s.picks.add(i) : s.picks.delete(i); paintSim(); });
     }
 
-    BELUM.q = ''; $('belumQ').value = ''; renderBelum();
-
   }
 
-
-  /* Toko PJP belum transaksi: cari nama atau channel, daftar dibatasi 100 baris supaya tetap ringan. */
   const BELUM = { q: '' };
-  function renderBelum() {
+  function renderBelum(limit=100) {
     const d = MODEL.dsrList[CUR], q = BELUM.q.trim().toLowerCase();
     $('belumTb').hidden = !d.belum.length;
     $('belumClr').hidden = !q;
     const list = q ? d.belum.filter(o => (o.toko_nama + ' ' + (o.ch || '') + ' ' + (o.pjp_hari || '')).toLowerCase().includes(q)) : d.belum;
     $('belumMeta').textContent = list.length === d.belum.length ? idn.format(d.belum.length) + ' toko' : idn.format(list.length) + ' dari ' + idn.format(d.belum.length) + ' toko';
+    const more = $('simMoreStores');
+    more.hidden = list.length <= limit;
+    if (!more.hidden) {
+      more.textContent = 'Tampilkan ' + Math.min(100,list.length-limit) + ' toko lagi';
+      more.onclick = () => renderBelum(limit+100);
+    }
     $('tBelum').innerHTML = !d.belum.length ? '<li class="empty">Tidak ada toko PJP yang belum transaksi untuk DSR ini.</li>'
       : !list.length ? '<li class="empty">Tidak ada toko yang cocok dengan pencarian.</li>'
-      : list.slice(0, 100).map(o => `<li class="bk-row"><div><span class="bk-i"><b>${M.esc(o.toko_nama)}</b><small>${M.esc(o.ch || '–')}</small></span><span class="bk-s">${M.esc(o.pjp_hari || '–')}</span></div></li>`).join('');
+      : list.slice(0, limit).map(o => `<li class="bk-row"><div><span class="bk-i"><b>${M.esc(o.toko_nama)}</b><small>${M.esc(o.ch || '–')}</small></span><span class="bk-s">${M.esc(o.pjp_hari || '–')}</span></div></li>`).join('');
   }
   $('belumQ').addEventListener('input', e => { BELUM.q = e.target.value; renderBelum(); });
   $('belumClr').addEventListener('click', () => { BELUM.q = ''; $('belumQ').value = ''; renderBelum(); $('belumQ').focus(); });
