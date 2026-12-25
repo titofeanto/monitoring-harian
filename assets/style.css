@@ -2976,3 +2976,11 @@ body .wk:is(.ok,.miss,.now){color:#18181B;border-color:transparent;box-shadow:no
 body .wk.ok,body[data-page="gs"] .wk.ok{background:var(--signal-ok);color:#18181B}
 body .wk.miss{background:var(--signal-bad)}
 body .wk.now,body[data-page="gs"] .wk.now{background:var(--signal-warn);box-shadow:none}
+
+#kjSearchScope,.kj-caption{color:var(--ink-2);font-size:13px}
+#kjCh[hidden],#kjSel[hidden]{display:none}
+.kj-dash>summary .kj-dt{flex:1;gap:7px}
+.kj-dash>summary .kj-dt .kj-amount{display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:var(--ink);font-size:14px}
+.kj-amount em{font-style:normal;color:var(--ink-2)}
+.kj-amount strong{font-weight:600;white-space:nowrap}
+.kj-caption{margin-top:14px}

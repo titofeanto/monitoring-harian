@@ -241,7 +241,7 @@ test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp 
     assert.match(p, /data-sflag="COTC"[^>]*><span class="kj-fh"><b>COTC<\/b><span>\d+\/\d+ SKU masuk · \d+%<\/span>/, 'flag tanpa Rp: hanya jumlah SKU');
     assert.equal((p.match(/class="kj-seg"/g) || []).length, 4, 'bar total + 3 flag');
     assert.match(p, /id="kjHr"/, 'filter hari PJP');
-    const q = panel(await jalan('[data-sflag="COTC"]'));
+    const q = panel(await jalan('.kj-dash>summary|[data-sflag="COTC"]'));
     assert.match(q, /data-sflag="COTC" aria-pressed="true"/, 'ketuk flag di ringkasan');
     assert.match(q, /data-slc="flag" value="COTC" checked/, 'sama dengan dropdown Flag di filter');
     assert.match(q, /data-sflag="">Tampilkan semua flag<\/button>/, "ada tombol lepas filter flag");
@@ -260,16 +260,16 @@ test('To-do kunjungan: hapus semua centang lewat dua tahap konfirmasi, Batal mem
     const a = await jalan('');
     assert.match(a, /data-hps="1" aria-label="Hapus semua 2 centang">Hapus<\/button>/, 'tombol awal dengan jumlah centang');
     assert.doesNotMatch(a, /kj-hps/, 'belum ada konfirmasi');
-    const b = await jalan('[data-hps="1"]');
-    assert.match(b, /Hapus semua <b>2<\/b> centang\?/, 'konfirmasi pertama');
+    const b = await jalan('.kj-dash>summary|[data-hps="1"]');
+    assert.match(b, /Hapus semua <b>2<\/b> centang di seluruh toko\?/, 'konfirmasi pertama');
     assert.match(b, /data-hps="2">Lanjut/);
     assert.doesNotMatch(b, /data-hps="do"/, 'belum bisa menghapus di tahap 1');
-    const c = await jalan('[data-hps="1"]|[data-hps="2"]');
+    const c = await jalan('.kj-dash>summary|[data-hps="1"]|[data-hps="2"]');
     assert.match(c, /<b>Yakin\?<\/b>/, 'konfirmasi kedua');
     assert.match(c, /data-hps="do">Ya, hapus semua/);
-    const n = await jalan('[data-hps="1"]|[data-hps="2"]|[data-hps="0"]');
+    const n = await jalan('.kj-dash>summary|[data-hps="1"]|[data-hps="2"]|[data-hps="0"]');
     assert.match(n, /data-hps="1"[^>]*>Hapus<\/button>/, 'Batal kembali ke tombol awal, centang utuh');
-    const d = await jalan('[data-hps="1"]|[data-hps="2"]|[data-hps="do"]');
+    const d = await jalan('.kj-dash>summary|[data-hps="1"]|[data-hps="2"]|[data-hps="do"]');
     assert.doesNotMatch(d, /data-hps/, 'tanpa centang tombol hilang');
     assert.match(d, /0\/4 tugas · 0 SKU dicentang/, 'semua centang terhapus');
     assert.doesNotMatch(d, /data-td="tugas~stok"[^>]*aria-pressed="true"/);
@@ -293,4 +293,32 @@ test('Kunjungan Toko: Flag dan Kategori memakai dropdown centang beberapa, koson
     const c = await jalan('.kj-filter>summary|#sl-flag>summary|[data-slc="flag"][value="COTC"]|[data-slall="flag"]|[data-slnone="flag"]');
     assert.match(c, /id="sl-flag"[^>]*><summary><span class="po-sl-l">Flag<\/span><b>Semua<\/b>/, 'Kosongkan kembali ke Semua');
   } finally { srv.close(); fs.rmSync(prof, { recursive: true, force: true }); }
+});
+
+test('rekap mengikuti rute, hasil kosong dan pemulihan pencarian', {skip}, async () => {
+  const srv = await startServer(8890, 'light');
+  try {
+    const show = async steps => panel(await dom(8890, '&hari=Jumat' + click('#tab-kunj|' + steps),390,'','dummy-kunj-sales'));
+    const kosong = await show('#kjQ|type:ZZZTIDAKADA');
+    assert.match(kosong, /id="tdRekap" hidden/);
+    assert.match(kosong, /id="kjTiles" hidden/);
+    const pulih = await show('#kjQ|type:ZZZTIDAKADA|#kjClr');
+    assert.match(pulih, /data-kf="hari" aria-pressed="true"/);
+    assert.match(pulih, /Order minggu ini<\/div><div class="v">2 \/ 4</);
+    assert.match(pulih, /<details class="kj-dash">/);
+  } finally { srv.close(); }
+});
+
+test('pencarian menjangkau toko dalam dan luar rute sekaligus, nominal rute terpisah', {skip}, async () => {
+  const srv = await startServer(8890,'light');
+  try {
+    const show = async steps => panel(await dom(8890,'&hari=Jumat'+click('#tab-kunj|#kjQ|type:ma'+steps),390,'','dummy-kunj-sales'));
+    const h = await show('');
+    assert.match(h,/Toko Permata/);
+    assert.match(h,/Mini Makmur/);
+    assert.match(h,/Hasil pencarian ·/);
+    const r = await show('|#kjClr');
+    assert.match(r,/Semua toko · 12<\/em><strong>Rp 27\.000/);
+    assert.match(r,/Rute Jumat · 4 toko<\/em><strong>Rp 7\.000/);
+  } finally {srv.close();}
 });
