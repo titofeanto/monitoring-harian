@@ -2880,3 +2880,13 @@ body[data-page="mon"] #p-ring #tOverview{display:block;max-width:none}
  #p-jas .jp-stats div:last-child{grid-column:1/-1;display:flex;border-left:0;padding:10px 14px}
  #p-jas .jp-stats div:last-child b{font-size:14px;margin:0}
 }
+
+.lap-preview{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.lap-preview h2{font-size:17px;margin:0}
+.lap-preview [role=group]{display:flex;padding:3px;background:var(--surface-2);border-radius:12px}
+.lap-preview button{font:inherit;font-size:13px;border:none;background:none;color:var(--ink-2);min-height:40px;border-radius:9px;cursor:pointer;padding:0 14px}
+.lap-preview button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-s);font-weight:600}
+#p-lap .lap-img[hidden],#p-lap .lap-txt[hidden]{display:none}
+#p-lap .lap-txt{font:14px/1.6 var(--body);color:var(--ink);border-top:1px solid var(--line);padding-top:14px}
+#p-lap .lap-options{margin-bottom:12px}
+#p-lap .lap-options label:last-child:nth-child(3){grid-column:1/-1}

@@ -54,7 +54,7 @@ test('laporan salesman: penjualan, Banded dan FOP terhadap target, SKU Fokus, DT
 
 test('salesman tanpa faktur hari itu, Ranking gagal, data lama', () => {
   const t = L.teks(L.blokSales(x({ d: budi, rank: null, rankStatus: 'gagal', hariIni: '2026-11-19' })));
-  assert.match(t, /Toko belanja hari ini: 0/);
+  assert.match(t, /Toko belanja 17 Nov 2026: 0/);
   assert.match(t, /Banded.*belum ada/);
   assert.match(t, /bukan hari ini/);
   assert.ok(!/NaN|undefined/.test(t), t);
@@ -93,7 +93,7 @@ const P6 = { hari_ini: '2026-12-02', kategori: [{ k: 'sabun', label: 'Skin Clean
 
 test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasnya', () => {
   const t = L.teks(L.blokSpv(x({ p6: P6, p6Status: 'ok', sekarang: '2026-12-02T16:00:00' })));
-  assert.match(t, /Penilaian 6P hari ini: 1 toko/);
+  assert.match(t, /Penilaian 6P 2 Des 2026: 1 toko/);
   assert.match(t, /SUPER SATU: 4,5\/6 \(2 dari 2 kategori dinilai, 1 kategori 6\/6\)/);
   assert.match(t, /- Skin Cleansing 3\/6: Price, Placement, Promo\. Kendala: Perlu nego dengan PIC toko/);
   assert.match(t, /Tugas perombakan: 1 selesai, 1 terlambat, 0 berjalan/);
@@ -107,12 +107,12 @@ test('laporan Supervisor: 6P per toko dan tugas hari ini; salesman hanya tugasny
 });
 
 test('laporan salesman: MTD dan hari ini dengan tanda OK atau Kurang; alasan Banded dan FOP kosong jelas', () => {
-  const m2 = Object.assign({}, model, { hkLeft: 10 });
+  const m2 = Object.assign({}, model, { hkLeft: 10, hkBeforeData: model.hkTotal - 10, hkThroughData: model.hkTotal - 9 });
   const ok = L.teks(L.blokSales(x({ model: m2 })));
   assert.match(ok, /Bulan berjalan \(MTD\)/); assert.match(ok, /\*Hari ini\*/);
   // Andi: target 1 Jt, kemarin 100 rb -> kebutuhan (1 Jt - 100 rb)/10 = 90 rb; hari ini 250 rb -> OK
   assert.match(ok, /Status: OK \(Di atas kebutuhan harian\)/); assert.match(ok, /Kebutuhan hari ini Rp 90\.000/);
-  const kurang = L.teks(L.blokSales(x({ model: Object.assign({}, model, { hkLeft: 1 }) })));
+  const kurang = L.teks(L.blokSales(x({ model: Object.assign({}, model, { hkLeft: 1, hkBeforeData: model.hkTotal - 1, hkThroughData: model.hkTotal }) })));
   assert.match(kurang, /Status: Kurang Rp 650\.000/);                  // kebutuhan 900 rb, omset 250 rb
   const tanpa = L.teks(L.blokSales(x({ rank: { bulan: '2026-11', total: { belumCukup: [], rows: [] } } })));
   assert.match(tanpa, /Banded: belum ada \(salesman belum punya toko di data bulan ini\)/);
@@ -218,4 +218,18 @@ test('format gratis menghormati batas minggu, retur, dan cakupan akun',()=>{
   assert.equal(L.ringkas(x,'pagi',true).find(b=>b.t==='baris').v,M.rpFull(26));
   model.sales='';
   assert.equal(L.ringkas(x,'pekan',true).find(b=>b.a==='Total tim').v,M.rpFull(140));
+});
+
+test('Rekap tanggal data mempertahankan kebutuhan awal meskipun dibuka setelah tutup bulan', () => {
+  const laporan = L.teks(L.blokSales(x({model:{...model,hkLeft:0},hariIni:'2026-12-01'})));
+  assert.match(laporan, /Laju hari kerja: 56 %/);
+  assert.match(laporan, /Kebutuhan 17 Nov 2026 Rp 75\.000/);
+  assert.doesNotMatch(laporan, /Toko belanja hari ini|SKU Fokus terdistribusi hari ini/);
+});
+
+test('Rekap mingguan membandingkan hari yang setara termasuk retur', () => {
+  const d = {...andi,transaksi:[['2026-11-09',100],['2026-11-10',100],['2026-11-11',500],['2026-11-16',260],['2026-11-17',-10]].map(([iso,g])=>({o:'A',iso,g}))};
+  const laporan = L.teks(L.ringkas(x({d}),'pekan',false));
+  assert.match(laporan,/9 Nov 2026 – 10 Nov 2026/);
+  assert.match(laporan,/\+25 %/);
 });

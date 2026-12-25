@@ -582,6 +582,8 @@ function buildModel(payload, now) {
     dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     bpKunciPeta: Object.keys(bpSkuList).reduce((o, bp) => { const par = Object.keys(bpParCount[bp] || {}).sort((a, b) => bpParCount[bp][b] - bpParCount[bp][a] || (a < b ? -1 : 1)); o[bp] = par.concat(bpSkuList[bp].filter(k => par.indexOf(k) < 0)); return o; }, {}),
+    hkBeforeData: lastUploadDate ? hkCount(periode, lastDay - 1) : null,
+    hkThroughData: lastUploadDate ? hkCount(periode, lastDay) : null,
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjTrend: Object.keys(Object.values(trendOut).reduce((o, x) => Object.assign(o, x), {})).sort(), kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     kunjBarcode: base2bc,
     builtAt: payload.builtAt || '',

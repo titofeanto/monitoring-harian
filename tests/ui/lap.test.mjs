@@ -20,8 +20,8 @@ test('laporan salesman, ganti nama, rekap Supervisor, gambar jadi', { skip }, as
   try {
     const all = await dom(U + '#lap'), h = panel(all);
     assert.ok(!/id="__errs"/.test(all));
-    assert.match(h, /Laporan · Salesman Timika 1/); assert.match(h, /Toko belanja hari ini: \d+/);
-    assert.match(h, /Banded: \d+ % \(10 dari 10 toko|Banded: 100 %/); assert.match(h, /SKU Fokus terdistribusi hari ini/);
+    assert.match(h, /Laporan · Salesman Timika 1/); assert.match(h, /Toko belanja 17 Nov 2026: \d+/);
+    assert.match(h, /Banded: \d+ % \(10 dari 10 toko|Banded: 100 %/); assert.match(h, /SKU Fokus terdistribusi 17 Nov 2026/);
     assert.ok(+/data-tinggi="(\d+)"/.exec(h)[1] > 600);
     assert.ok(!/NaN|undefined|Infinity/.test(h));
     const b = panel(await dom(U + klik('#dsrPicker summary|#dsrChips [data-i="2"]') + '#lap'));
@@ -47,7 +47,7 @@ test('Supervisor: bagian 6P dan tugas dengan foto rak dan before/after', { skip 
   try {
     const h = panel(await dom(U + '&p6=1' + klik('select:lapScope:semua') + '#lap'));
     const txt = /<pre class="lap-txt">([\s\S]*?)<\/pre>/.exec(h)[1];
-    assert.match(txt, /Penilaian 6P hari ini: 1 toko/); assert.match(txt, /Tugas perombakan: 1 selesai/);
+    assert.match(txt, /Penilaian 6P (?:hari ini|\d+ \w+ \d{4}): 1 toko/); assert.match(txt, /Tugas perombakan: 1 selesai/);
     assert.ok(+/data-tinggi="(\d+)"/.exec(h)[1] > 2000, 'foto grid dan before/after menambah tinggi');
   } finally { srv.close(); }
 });
@@ -79,4 +79,15 @@ test('pagi dan mingguan memakai satu pratinjau Laporan tanpa mengirim pesan', {s
       assert.doesNotMatch(h,/NaN|undefined|Infinity/);
     }
   }finally{srv.close();}
+});
+
+test('Ringkas menampilkan teks tanpa daftar toko dan mempertahankan tombol berbagi', {skip}, async () => {
+  const srv = await startServer(PORT,'light');
+  try {
+    const h = panel(await dom(U + klik('select:lapLength:ringkas|[data-preview="teks"]') + '#lap'));
+    assert.match(h,/data-preview="teks" aria-pressed="true"/);
+    assert.match(h,/Rata-rata per toko positif/);
+    assert.doesNotMatch(h,/Swalayan Cahaya/);
+    assert.equal((h.match(/data-lwa/g)||[]).length,1);
+  } finally { srv.close(); }
 });
