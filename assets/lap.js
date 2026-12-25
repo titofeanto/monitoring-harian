@@ -339,7 +339,7 @@
   /** Dua lintasan: lintasan pertama mengukur tinggi, kedua menggambar, jadi daftar panjang tidak pernah terpotong. */
   function lukis(g, blok, gambar) {
     let y = 0;
-    const tulis = (t, s, x, yy, warna, kanan) => { huruf(g, s); if (!gambar) return; g.fillStyle = warna; g.textAlign = kanan ? 'right' : 'left'; g.fillText(t, x, yy); };
+    const tulis = (t, s, x, yy, warna, kanan, lebar = W - 2 * PAD) => { huruf(g, s); if (!gambar) return; g.fillStyle = warna; g.textAlign = kanan ? 'right' : 'left'; g.fillText(t, x, yy, lebar); };
     const paragraf = (t, s, lebar, warna, tinggi) => { huruf(g, s); bungkus(g, t, lebar).forEach(l => { y += tinggi; tulis(l, s, PAD, y, warna); }); };
     blok.forEach(b => {
       if (b.t === 'judul') {
@@ -396,15 +396,15 @@
       } else if (b.t === 'tabel') {
         const X = [PAD]; b.w.forEach(w => X.push(X[X.length - 1] + w)); const n = b.w.length;
         y += 8; huruf(g, 'kecil'); y += 40;
-        b.kolom.forEach((k, i) => tulis(k, 'kecil', i ? X[i + 1] - 12 : PAD, y, C.ink2, !!i));
+        b.kolom.forEach((k, i) => tulis(k, 'kecil', i ? X[i + 1] - 12 : PAD, y, C.ink2, !!i, b.w[i] - 20));
         y += 14; if (gambar) { g.fillStyle = C.line; g.fillRect(PAD, y, W - 2 * PAD, 2); }
         b.baris.concat(b.total ? [Object.assign({ tot: true }, b.total)] : []).forEach(r => {
-          huruf(g, r.tot ? 'selb' : 'selb'); const nm = bungkus(g, r.c[0], b.w[0] - 16), sub = r.s ? (huruf(g, 'kecil'), bungkus(g, r.s, W - 2 * PAD)) : [];
+          huruf(g, 'selb'); const nm = bungkus(g, r.c[0], b.w[0] - 16), sub = r.s ? (huruf(g, 'kecil'), bungkus(g, r.s, W - 2 * PAD)) : [];
           const h = 16 + nm.length * 42 + sub.length * 38 + 12;
           if (gambar && (r.tot || r.hl)) { g.fillStyle = '#F4F4F5'; g.fillRect(PAD - 12, y + 6, W - 2 * PAD + 24, h - 6); if (r.hl) { g.fillStyle = C.amb; g.fillRect(PAD - 12, y + 6, 5, h - 6); } }
           let yy = y + 8 + 36;
           nm.forEach((t, i) => { tulis(t, 'selb', PAD, yy + i * 42, C.ink); });
-          for (let i = 1; i < n; i++) { const teb = (r.tebal || b.tebal) ? (r.tebal || b.tebal).indexOf(i) >= 0 : (i === 3 || (i === 5 && n === 6)), mer = r.merah ? r.merah.indexOf(i) >= 0 : ((i === 3 && r.bad) || (i === 5 && r.badC)); tulis(r.c[i], teb ? 'selb' : 'sel', X[i + 1] - 12, yy, mer ? C.bad : C.ink, true); }
+          for (let i = 1; i < n; i++) { const teb = (r.tebal || b.tebal) ? (r.tebal || b.tebal).indexOf(i) >= 0 : (i === 3 || (i === 5 && n === 6)), mer = r.merah ? r.merah.indexOf(i) >= 0 : ((i === 3 && r.bad) || (i === 5 && r.badC)); tulis(r.c[i], teb ? 'selb' : 'sel', X[i + 1] - 12, yy, mer ? C.bad : C.ink, true, b.w[i] - 20); }
           yy += (nm.length - 1) * 42; sub.forEach(t => { yy += 38; tulis(t, 'kecil', PAD, yy, C.ink2); });
           y += h; if (gambar && !r.tot) { g.fillStyle = C.line; g.fillRect(PAD, y, W - 2 * PAD, 1); }
         });
