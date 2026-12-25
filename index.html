@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="Jendela Jasper">
 <title>Jendela Jasper</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=202612210001">
+<link rel="stylesheet" href="assets/style.css?v=202612250001">
 <script src="assets/boot.js?v=202612142000"></script>
 </head>
 <body data-page="mon" class="jj">
@@ -103,7 +103,19 @@
       <section class="card st-top" id="ringTop" aria-label="Capaian SS"></section>
       <div class="card">
         <div class="card-head"><div class="ch-t"><h2 id="ovTitle"><span id="ovTitleTxt">Semua DSR</span></h2></div></div>
-        <div class="tb-meta"><span></span><label class="sortsel">Urut: <select data-sortlist="tOverview" aria-label="Urutkan daftar"><option value="">Bawaan</option><option value="nama">Nama A-Z</option><option value="ssh">SS tertinggi</option><option value="ssl">SS terendah</option><option value="asl">Assortment terendah</option><option value="ecol">ECO terendah</option></select></label></div>
+        <div class="ov-tools">
+          <div id="ovMetric" role="group" aria-label="Indikator">
+            <button type="button" data-metric="ss" aria-pressed="true">Penjualan</button>
+            <button type="button" data-metric="as" aria-pressed="false">Assortment</button>
+            <button type="button" data-metric="eco" aria-pressed="false">ECO</button>
+          </div>
+          <select class="ov-sort" data-sortlist="tOverview" aria-label="Urutkan daftar">
+            <option value="">Bawaan</option><option value="high">Capaian tertinggi</option>
+            <option value="low">Capaian terendah</option><option value="nama">Nama A-Z</option>
+          </select>
+        </div>
+        <div id="ovPace"></div>
+        <div class="ov-labels"><span id="ovName">Nama DSR</span><div><span>Progres</span><span>Capaian</span><span>Aktual / Target</span></div></div>
         <div class="rk-list" id="tOverview"></div>
       </div>
       <div class="tab" id="ringDetail"></div>
@@ -204,6 +216,6 @@
 <script src="assets/matriks.js?v=202612200600"></script>
 <script src="assets/kunjungan.js?v=202612201100"></script>
 <script src="assets/kunjungan-6p.js?v=202612201100"></script>
-<script src="assets/app.js?v=202612210001"></script>
+<script src="assets/app.js?v=202612250001"></script>
 </body>
 </html>

@@ -2809,3 +2809,52 @@ body.fab-on{padding-bottom:env(safe-area-inset-bottom,0px)}
 .mx .mx-n :is(b,small){white-space:normal;overflow-wrap:anywhere}
 .mx thead .mx-k{min-width:46px;width:46px;height:190px}
 .mx .mx-k button span{width:168px}
+
+/* Ringkasan JJ */
+#ringTop{display:grid;grid-template-columns:1.25fr 1fr 1fr;padding:0;overflow:hidden;font-size:14px;font-variant-numeric:tabular-nums}
+#ringTop>div{padding:20px;min-width:0;position:relative}
+#ringTop>div:first-child{background:var(--shell-2);color:var(--shell-ink)}
+#ringTop>div:last-child{border-left:1px solid var(--line)}
+#ringTop b{display:block;font-size:clamp(20px,2.2vw,31px);letter-spacing:-.04em;line-height:1.25;margin:6px 0;overflow-wrap:anywhere}
+#ringTop small,#ovPace{color:var(--ink-2);font-size:12px}
+#ringTop>div:first-child small{color:var(--shell-ink-2)}
+#ringTop i{position:absolute;bottom:0;left:0;height:3px;background:var(--amb)}
+.ov-tools,#ovPace{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0}
+#ovMetric{display:flex;background:var(--surface-2);border-radius:12px;padding:3px}
+#ovMetric button,.ov-sort{font:inherit;font-size:13px;padding:8px 14px;min-height:40px;color:var(--ink-2);background:none;border:0;border-radius:9px;cursor:pointer}
+#ovMetric button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-s);font-weight:600}
+.ov-sort{border:1px solid var(--line);color:var(--ink);padding:6px 10px}
+#ovPace span:first-child{border-left:2px solid var(--amb);padding-left:8px}
+body[data-page="mon"] #p-ring #tOverview{display:block;max-width:none}
+#tOverview .ov-value{display:none;align-items:center;grid-template-columns:1fr 74px minmax(145px,34%);gap:12px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink-2)}
+#tOverview[data-metric=ss] [data-kpi=ss],#tOverview[data-metric=as] [data-kpi=as],#tOverview[data-metric=eco] [data-kpi=eco]{display:grid}
+.ov-value b{color:var(--ink);font-size:15px}
+.ov-track{position:relative;background:var(--line);height:9px;border-radius:3px}
+.ov-track i{display:block;height:100%;background:var(--ink);border-radius:inherit}
+.ov-track i.behind{background:var(--ink-3)}
+.ov-track .tf-m{background:var(--amb)}
+#tOverview .rp-more{grid-column:1/-1}
+#tOverview .rk-h{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#tOverview .rk-h .it-i{flex:1 1 150px}
+@media(min-width:960px){
+  #tOverview>.rk{display:grid;grid-template-columns:minmax(225px,35%) minmax(0,1fr);column-gap:22px;align-items:center}
+  #tOverview .rp-more>summary{min-height:28px}
+}
+@media(max-width:959px){
+  #ringTop{grid-template-columns:1fr 1fr;font-size:13px}
+  #ringTop>div{padding:14px}
+  #ringTop>div:first-child{grid-column:1/-1}
+  #ringTop>div:first-child b{font-size:28px}
+  #ovMetric{width:100%}
+  #ovMetric button{flex:1;padding:6px 4px}
+  #tOverview .ov-value{grid-template-columns:1fr auto;gap:8px;margin-top:6px}
+  .ov-track{grid-column:1/-1;grid-row:2}
+  .ov-value b{grid-column:2;grid-row:1}
+  .ov-value span:last-child{text-align:left;grid-column:1;grid-row:1}
+}
+.ov-labels{display:none}
+@media(min-width:960px){
+  .ov-labels{display:grid;grid-template-columns:minmax(225px,35%) minmax(0,1fr);gap:22px;color:var(--ink-2);font-size:12px;padding:6px 0 10px}
+  .ov-labels div{display:grid;grid-template-columns:1fr 74px minmax(145px,34%);gap:12px;text-align:right}
+  .ov-labels div span:first-child{text-align:left}
+}

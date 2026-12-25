@@ -1025,6 +1025,21 @@ if (typeof module !== 'undefined') {
   const tone = (v, tf) => { const t = isFinite(tf) && tf > 0 ? Math.min(1, tf) : 1; return !isFinite(v) ? '' : v >= t ? 'okc' : v >= 0.9 * t ? 'amb' : 'neg'; };
   /* Kartu satu DSR (atau satu DT): ikon status, nama, skor dan insentif, lalu tiga angka capaian. */
   const buRows = bu => M.BU.filter(b => bu[b] && (bu[b].t || bu[b].a)).map(b => ({ name: M.BU_LONG[b], t: bu[b].t, a: bu[b].a }));
+  function overviewBars(o) {
+    const metrics = [
+      ['ss', o.ss, o.ssA, o.ssT, rp],
+      ['as', o.as, o.asA, o.asT, x => idn1.format(x)],
+      ['eco', o.eco, o.ecoA, o.ecoT, x => idn.format(x)]
+    ];
+    return metrics.map(([key, ratio, actual, target, format]) => {
+      const width = isFinite(ratio) ? Math.max(0, Math.min(100, ratio * 100)) : 0;
+      return `<div class="ov-value" data-kpi="${key}">
+        <span class="ov-track" aria-hidden="true"><i class="${ratio < o.tf ? 'behind' : ''}" style="width:${width}%"></i>${window.MHUtil.tfMark(o.tf)}</span>
+        <b>${pct(ratio)}</b><span>${format(actual)} / ${target ? format(target) : '–'}</span>
+      </div>`;
+    }).join('');
+  }
+
   function dsrCard(o) {
     const ic = o.band === 'GREEN' ? ['ok', 'check'] : o.band === 'AMBER' ? ['warn', 'warn'] : o.band === 'RED' ? ['neg', 'down'] : ['plus', 'chart'];
     const tag = o.band ? `<span class="tag ${o.band === 'GREEN' ? 'g' : o.band === 'AMBER' ? 'a' : 'r'}">${o.band.charAt(0) + o.band.slice(1).toLowerCase()}</span>` : (o.tagHtml || '');
@@ -1038,7 +1053,7 @@ if (typeof module !== 'undefined') {
     const tiles = [['SS', o.ss], ['Assortment', o.as], ['ECO', o.eco]].map(([l, v]) => `<span class="rp-t" data-tone="${U.toneOf(v, tone(v, o.tf))}">${l}<b>${isFinite(v) ? Math.round(v * 100) + '%' : '–'}</b></span>`).join('');
     const sk = ` data-nm="${M.esc(String(o.nama).toLowerCase())}" data-ss="${isFinite(o.ss) ? o.ss : ''}" data-as="${isFinite(o.as) ? o.as : ''}" data-eco="${isFinite(o.eco) ? o.eco : ''}"${o.pin ? ' data-pin="1"' : ''}`;
     return `<div class="rk${o.cur ? ' is-cur' : ''}"${sk}${o.attr || ''}><div class="rk-h"><span class="si ${ic[0]}">${svg(ic[1])}</span><div class="it-i"><div class="nm">${M.esc(o.nama)}</div><div class="sk">${o.sub}</div></div>${tag}</div>
-      <div class="rp-k">${tiles}</div>
+      ${o.overview ? overviewBars(o) : '<div class="rp-k">' + tiles + '</div>'}
       <details class="rp-more"><summary>Rincian target dan sisa</summary><div class="kpi-list dsr-k">${cells}</div></details></div>`;
   }
 
@@ -1048,13 +1063,15 @@ if (typeof module !== 'undefined') {
   const sortBar = id => `<div class="tb-meta"><span></span><label class="sortsel">Urut: <select data-sortlist="${id}" aria-label="Urutkan daftar"><option value="">Bawaan</option><option value="nama">Nama A-Z</option><option value="ssh">SS tertinggi</option><option value="ssl">SS terendah</option><option value="asl">Assortment terendah</option><option value="ecol">ECO terendah</option></select></label></div>`;
   function applySort(list) {
     if (!list) return;
-    const sel = document.querySelector(`select[data-sortlist="${list.id}"]`), sp = SORTS[sel ? sel.value : ''];
+    const sel = document.querySelector(`select[data-sortlist="${list.id}"]`);
+    const order = sel ? sel.value : '';
+    const sp = order === 'high' || order === 'low' ? [list.dataset.metric, order === 'high' ? -1 : 1] : SORTS[order];
     const cards = [...list.children].filter(c => c.classList.contains('rk'));
     cards.forEach((c, i) => { if (c.dataset.o == null) c.dataset.o = i; });
     const body = cards.filter(c => !c.dataset.pin), pinned = cards.filter(c => c.dataset.pin);
     body.sort((a, b) => {
       if (!sp) return a.dataset.o - b.dataset.o;
-      const x = a.dataset[sp[0]], y = b.dataset[sp[0]];
+      const x = a.dataset[sp[0]] || '', y = b.dataset[sp[0]] || '';
       const c = sp[0] === 'nm' ? x.localeCompare(y, 'id') : ((x === '') - (y === '') || sp[1] * (parseFloat(x) - parseFloat(y)));
       return c || a.dataset.o - b.dataset.o;
     });
@@ -1062,11 +1079,33 @@ if (typeof module !== 'undefined') {
   }
   document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select[data-sortlist]'); if (sel) applySort($(sel.dataset.sortlist)); });
 
-  /* Satu angka utama di atas: capaian SS, dengan garis timegone bila per DT. */
+  const overview = $('tOverview');
+  overview.dataset.metric = 'ss';
+  $('ovMetric').addEventListener('click', event => {
+    const button = event.target.closest('[data-metric]');
+    if (!button) return;
+    overview.dataset.metric = button.dataset.metric;
+    for (const item of $('ovMetric').children) item.setAttribute('aria-pressed', String(item === button));
+    applySort(overview);
+  });
+
   function ringTop(a, t, inc, n, tf, sendiri) {
-    const p = t ? a / t : NaN, w = Math.max(0, Math.min(1, isFinite(p) ? p : 0)) * 100;
-    $('ringTop').innerHTML = '<p class="st-big"><b>' + (isFinite(p) ? Math.round(p * 100) + '%' : '–') + '</b><span>capaian SS' + (sendiri ? ' Anda' : '') + '<small>' + rp(a) + ' dari ' + rp(t) + (t > a ? ', kurang ' + rp(t - a) : '') + (sendiri ? '. Insentif ' + M.rpFull(inc) + '.' : '. Insentif ' + n + ' DSR ' + M.rpFull(inc) + '.') + '</small></span></p>' +
-      '<div class="tg-bar" data-tf="1" data-tone="' + window.MHUtil.toneTF(p, isFinite(tf) ? tf : window.MHUtil.tf()) + '" role="img" aria-label="Capaian SS ' + pct(p) + (isFinite(tf) ? ', timegone ' + pct(tf) : '') + '"><i style="width:' + w.toFixed(0) + '%"></i>' + window.MHUtil.tfMark(isFinite(tf) ? tf : window.MHUtil.tf()) + '</div>' + (isFinite(tf) ? '<p class="tg-l">Garis = timegone ' + pct(tf) + '</p>' : '');
+    const ratio = t ? a / t : NaN;
+    const all = PUSAT && VIEW === 'all';
+    const days = !all && MODEL.hkTotal > 0 ? Math.max(0, MODEL.hkTotal - MODEL.hkRun) : null;
+    const gap = Math.max(0, t - a);
+    const width = t ? Math.max(0, Math.min(100, ratio * 100)) : 0;
+    const daily = days > 0 && t > 0 ? rp(gap / days) : '–';
+    const average = days !== null && MODEL.hkRun > 0 ? 'Rata-rata ' + rp(a / MODEL.hkRun) : '';
+    const incentive = 'Insentif ' + (sendiri ? '' : n + ' DSR ') + M.rpFull(inc);
+    $('ringTop').innerHTML = `<div>Penjualan SS${sendiri ? ' Anda' : ''}<b>${rp(a)}</b>
+      <small>${t ? pct(ratio) + ' dari ' + rp(t) : 'Target belum tersedia'}</small><i style="width:${width}%"></i></div>
+      <div>Sisa target<b>${t ? rp(gap) : '–'}</b><small>${days === null ? '' : days + ' hari kerja tersisa'}</small></div>
+      <div>${all ? 'Insentif' : 'Kebutuhan per hari'}<b>${all ? M.rpFull(inc) : daily}</b>
+      <small>${all ? n + ' DSR' : average}</small></div>`;
+    $('ovName').textContent = all ? 'Distributor' : 'Nama DSR';
+    $('ovPace').innerHTML = (isFinite(tf) ? '<span>Hari kerja berjalan ' + (all ? 'rata-rata ' : '') + pct(tf) + '</span>' : '') +
+      (all ? '' : '<span>' + incentive + '</span>');
   }
   function renderHeaderAll() {
     $('dtName').textContent = 'Semua DT';
@@ -1101,10 +1140,10 @@ if (typeof module !== 'undefined') {
     const band = r => `<span class="tag g">${r.bands[0]}</span> <span class="tag a">${r.bands[1]}</span> <span class="tag r">${r.bands[2]}</span>`;
     $('tOverview').innerHTML = rows.map(r => r.err
         ? `<div class="rk"><div class="rk-h"><span class="si neg">${svg('warn')}</span><div class="it-i"><div class="nm">${M.esc(r.d.nama)}</div><div class="sk">Gagal dimuat: ${M.esc(r.err)}</div></div></div></div>`
-        : dsrCard({ nama: r.d.nama, attr: ` data-dt="${r.i}" role="button" tabindex="0"`,
+        : dsrCard({ overview: true, nama: r.d.nama, attr: ` data-dt="${r.i}" role="button" tabindex="0"`,
             sub: `${r.nDsr} DSR · ${r.lag} di bawah laju SSV · timegone ${pct(r.tf)} · ${M.rpFull(r.inc)}${r.warn ? ' · ada data perlu dicek' : ''}`,
             tagHtml: band(r), tf: r.tf, ss: ach(r.ssA, r.ssT), ssA: r.ssA, ssT: r.ssT, as: ach(r.asA, r.asT), asA: r.asA, asT: r.asT, eco: ach(r.ecoT, r.ecoP), ecoA: r.ecoT, ecoT: r.ecoP })).join('')
-      + dsrCard({ nama: 'Total semua DT', cur: true, pin: true, tf: tfAll, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
+      + dsrCard({ overview: true, nama: 'Total semua DT', cur: true, pin: true, tf: tfAll, sub: `${T.nDsr} DSR · insentif ${M.rpFull(T.inc)}`, ss: ach(T.ssA, T.ssT), ssA: T.ssA, ssT: T.ssT, as: ach(T.asA, T.asT), asA: T.asA, asT: T.asT, eco: ach(T.ecoT, T.ecoP), ecoA: T.ecoT, ecoT: T.ecoP });
     applySort($('tOverview'));
     document.querySelectorAll('#tOverview [data-dt]').forEach(b => { const go = () => document.querySelector(`#dtChips .chip[data-k="${b.dataset.dt}"]`).click(); b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
 
@@ -1336,9 +1375,9 @@ if (typeof module !== 'undefined') {
     const tfDt = MODEL.hkTotal ? MODEL.hkRun / MODEL.hkTotal : NaN;
     /* Total DT: dasar perhitungan insentif DSS (supervisor), dilihat dari pencapaian total sales-nya, bukan per DSR. */
     $('tOverview').innerHTML = MODEL.dsrList.map((d, i) => { const c = calcs[i];
-        return dsrCard({ nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
+        return dsrCard({ overview: true, nama: d.nama, band: c.band, tf: tfDt, cur: i === CUR, attr: ` data-i="${i}" role="button" tabindex="0"`, sub: `Skor ${Math.round(c.score)} · insentif ${rpFullLocal(c.total)}`,
           ss: c.ach.ss, ssA: d.ss.aktual, ssT: d.ss.target, ssBu: buRows(d.ss.bu), as: c.ach.asrt, asA: d.asrt.aktual, asT: d.asrt.target, eco: c.ach.eco, ecoA: d.eco.tx, ecoT: d.eco.pjp }); }).join('')
-      + dsrCard({ nama: 'Total DT', pin: true, tf: tfDt, sub: dt ? `${nDsr} DSR di DT ini` : `${nDsr} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, buT(b)]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
+      + dsrCard({ overview: true, nama: 'Total DT', pin: true, tf: tfDt, sub: dt ? `${nDsr} DSR di DT ini` : `${nDsr} DSR · insentif ${rpFullLocal(incT)}`, tagHtml: '<span class="tag a">DSS</span>', ss: achOf(ssA, ssT), ssA, ssT, ssBu: buRows(Object.fromEntries(M.BU.map(b => [b, buT(b)]))), as: achOf(asA, asT), asA, asT, eco: achOf(ecoT, ecoP), ecoA: ecoT, ecoT: ecoP });
     document.querySelectorAll('#tOverview [data-i]').forEach(b => { const go = () => { $('dsrChips').querySelector('[data-i="'+b.dataset.i+'"]')?.click(); }; b.onclick = e => { if (!e.target.closest('.rp-more')) go(); }; b.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.rp-more')) go(); }; });
     applySort($('tOverview'));
 
