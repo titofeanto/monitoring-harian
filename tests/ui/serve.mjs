@@ -45,6 +45,19 @@ const TKF = (u, o) => o && o.method === 'POST' && typeof o.body === 'string' && 
 function agendaFixture(u) {
   if (!new URLSearchParams(location.search).has('agDemo') || !String(u).includes('script.google.com') || String(u).includes('view=')) return null;
   return of('/tests/ui/fixtures/dummy-mh.json').then(r=>r.json()).then(p=>{
+    if(new URLSearchParams(location.search).has('buyDemo')){
+      p.arsip=Array.from({length:22},(_,i)=>new Date(Date.UTC(2025,i,1)).toISOString().slice(0,7));
+      const per=new URL(String(u)).searchParams.get('periode');
+      if(p.arsip.includes(per)){
+        p.periodeLihat=p.config.periode=per;
+        const a=p.tabs.DMS_EXTRACT;
+        p.tabs.DMS_EXTRACT=[a[0],...['A1011','A1005'].map((id,i)=>{
+          const r=a[1].slice();r[4]=id;r[9]=per+'-04';
+          r[3]=(i+1)*(1000000+100000*p.arsip.indexOf(per));return r;
+        })];
+      }
+      return new Response(JSON.stringify(p));
+    }
     p.arsip=['2026-10'];
     if (new URL(String(u)).searchParams.get('periode')==='2026-10') {
       p.periodeLihat=p.config.periode='2026-10';

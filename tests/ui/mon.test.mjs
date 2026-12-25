@@ -19,16 +19,16 @@ const tagOf = (h, id) => (new RegExp('<[^>]*\\sid="' + id + '"[^>]*>').exec(h) |
 const hid = (h, id) => / hidden(=|>|\s)/.test(tagOf(h, id));
 const click = s => '&click=' + encodeURIComponent(s);
 
-test('Semua DT: Simulator dan Peluang tetap di menu, minta pilih DT, lalu terbuka', { skip }, async () => {
+test('Semua DT: Simulator Insentif di menu, minta pilih DT, lalu terbuka', { skip }, async () => {
   const srv = await startServer(8865, 'light');
   try {
     const U = '/index.html?fx=dummy-mh&mhpusat=1';
     let h = await dom(8865, U);
-    assert.ok(!hid(h, 'tab-sim') && !hid(h, 'tab-fruit'), 'menu tidak hilang'); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
-    h = await dom(8865, U + click('#tab-sim')); assert.ok(!hid(h, 'pilihDt') && hid(h, 'p-sim') && hid(h, 'p-ring')); assert.match(h, /data-pd="0"/); assert.match(tagOf(h, 'tab-sim'), /aria-current="page"/);
-    h = await dom(8865, U + click('#tab-sim|[data-pd="0"]')); assert.ok(hid(h, 'pilihDt') && !hid(h, 'p-sim')); assert.match(h, /perkiraan insentif/);
-    h = await dom(8865, U + '#fruit'); assert.ok(!hid(h, 'pilihDt'), 'tautan dari halaman lain'); assert.ok(!hid(h, 'tab-sim'));
-    h = await dom(8865, U + click('#tab-fruit|#tab-ring')); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
+    assert.ok(!hid(h, 'tab-jas') && !h.includes('id="tab-fruit"'), 'menu tidak hilang'); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
+    h = await dom(8865, U + click('#tab-jas')); assert.ok(!hid(h, 'pilihDt') && hid(h, 'p-sim') && hid(h, 'p-ring')); assert.match(h, /data-pd="0"/); assert.match(tagOf(h, 'tab-jas'), /aria-current="page"/);
+    h = await dom(8865, U + click('[data-pd="0"]') + '#sim'); assert.ok(hid(h, 'pilihDt') && !hid(h, 'p-sim')); assert.match(h, /Estimasi insentif ·/);
+    h = await dom(8865, U + '#fruit'); assert.ok(!hid(h, 'pilihDt'), 'tautan dari halaman lain'); assert.ok(!hid(h, 'tab-jas'));
+    h = await dom(8865, U + click('#tab-jas|#tab-ring')); assert.ok(!hid(h, 'p-ring') && hid(h, 'pilihDt'));
   } finally { srv.close(); }
 });
 
@@ -37,14 +37,14 @@ test('melipat kelompok menu tidak menyembunyikan isi halaman atau kelompok lain'
   try {
     let h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg3')); assert.ok(!hid(h, 'p-ring')); assert.ok(!hid(h, 'sgl2') && !hid(h, 'sgl3') && !hid(h, 'sgl0'));
     h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg2')); assert.ok(!hid(h, 'p-ring') && hid(h, 'sgl2'));
-    h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg2|#sg2|#tab-sim')); assert.ok(!hid(h, 'p-sim') && hid(h, 'p-ring') && !hid(h, 'sgl2'));
+    h = await dom(8867, '/index.html?fx=dummy-mh' + click('#sg2|#sg2|#tab-jas')); assert.ok(!hid(h, 'p-jas') && hid(h, 'p-ring') && !hid(h, 'sgl2'));
   } finally { srv.close(); }
 });
 
-test('satu DT: Ringkasan, Simulator, Peluang tanpa galat; rincian lipat', { skip }, async () => {
+test('satu DT: Ringkasan, Simulator, tautan lama tanpa galat; rincian lipat', { skip }, async () => {
   const srv = await startServer(8866, 'light');
   try {
-    for (const t of ['ring', 'sim', 'fruit']) { const h = await dom(8866, '/index.html?fx=dummy-mh#' + t); assert.ok(!hid(h, 'p-' + t), t); assert.ok(!/id="__errs"/.test(h)); if (t === 'ring') { assert.match(h, /capaian SS/); assert.match(h, /<details class="card lipat" data-lk="Omset Harian" open/); } }
+    for (const t of ['ring', 'sim', 'fruit']) { const h = await dom(8866, '/index.html?fx=dummy-mh#' + t); assert.ok(!hid(h, 'p-' + (t === 'fruit' ? 'sim' : t)), t); assert.ok(!/id="__errs"/.test(h)); if (t === 'ring') { assert.match(h, /Penjualan SS/); assert.match(h, /<details class="card lipat" data-lk="Omset Harian" open/); } }
   } finally { srv.close(); }
 });
 

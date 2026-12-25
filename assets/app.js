@@ -969,12 +969,13 @@ if (typeof module !== 'undefined') {
   /* Tampilan satu DT atau gabungan semua DT (mode pusat). */
   function renderView() {
     const all = PUSAT && VIEW === 'all';
+    $('trend').hidden = all;
     $('dsrSec').hidden = all;
     $('saveHasilBtn').hidden = all || !!PERIODE || !!(MODEL && (MODEL.sales || MODEL.periodeLihat));   // akun salesman tidak menulis ke Sheet (server juga menolak)
     $('saveHasilMsg').hidden = true; $('saveHasilMsg').textContent = '';
     $('ovTitleTxt').textContent = all ? 'Per DT' : 'Semua DSR';
     if (all) {
-      openTab(CURTAB || $('tab-ring'));   // Simulator dan Peluang per DT: openTab menampilkan pilihan DT
+      openTab(CURTAB || $('tab-ring'), inSimulator);   // Simulator dan Peluang per DT: openTab menampilkan pilihan DT
       renderHeaderAll();
       renderAllDt();
       return;
@@ -982,7 +983,7 @@ if (typeof module !== 'undefined') {
     renderHeader();
     renderDsrChips();
     renderAll();
-    if (CURTAB) openTab(CURTAB);
+    if (CURTAB) openTab(CURTAB, inSimulator);
   }
 
   function renderDtChips() {
@@ -1275,9 +1276,11 @@ if (typeof module !== 'undefined') {
 
   /* tabs: hanya item menu (.side-i). Tombol lipat kelompok menu juga punya aria-controls dan bukan tab. */
   const tabs = () => [...document.querySelectorAll('#tabsNav .side-i[aria-controls]')];
-  const HDR_SHORT = { 'tab-fruit': 'Tambah Insentifku', 'tab-matriks': 'Matriks SKU KPI' }; /* judul header; nama halaman dulu "Low Hanging Fruit" */
+  const HDR_SHORT = { 'tab-matriks': 'Matriks SKU KPI' }; /* judul header; nama halaman dulu "Low Hanging Fruit" */
   let CURTAB = null;
-  function openTab(t) {
+  let inSimulator = false;
+  function openTab(t, simulator = false) {
+    inSimulator = t.id === 'tab-jas' && simulator;
     CURTAB = t;
     // Semua DT (kode pusat): Simulator dan Peluang dihitung per DT, jadi minta pilih DT dulu; menunya tetap ada
     const perDt = !!PUSAT && VIEW === 'all' && t.id !== 'tab-ring', pd = $('pilihDt');
@@ -1291,6 +1294,11 @@ if (typeof module !== 'undefined') {
       if (on) { b.setAttribute('aria-current', 'page'); $('greetBig').textContent = HDR_SHORT[b.id] || b.textContent.trim(); } else b.removeAttribute('aria-current');
       document.getElementById(b.getAttribute('aria-controls')).hidden = !on || perDt;
     });
+    $('p-sim').hidden = !inSimulator || perDt;
+    if (inSimulator && !perDt) {
+      $('p-jas').hidden = true;
+      $('greetBig').textContent = 'Simulator insentif';
+    }
     if (t.id !== 'tab-lap') { const sd = $('dsrSec'); if (sd) sd.hidden = t.id === 'tab-matriks'; }   // Matriks SKU KPI memuat semua salesman, jadi pilihan salesman tidak dipakai   // Laporan menyembunyikan pilihan salesman untuk jenis laporan semua salesman
     $('akunCard').hidden = t.id !== 'tab-ring';   // Akun dan data (Simpan hasil ke Sheet, pasang aplikasi) hanya di Ringkasan
     renderJasper(); renderLap(); renderKunj(); renderMatriks(); fabPaint();
@@ -1317,10 +1325,17 @@ if (typeof module !== 'undefined') {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('qnCard') && !$('qnCard').hidden) { qnTutup(); $('qnFab').focus(); } });
   document.addEventListener('click', e => { const t = e.target.closest('#tabsNav .side-i[aria-controls]'); if (t) openTab(t); });
-  /* #sim / #fruit dari halaman lain membuka bagian itu */
-  { const h = $('tab-' + (location.hash || '').slice(1)); if (h && h.getAttribute('aria-controls')) openTab(h); }
+  $('backJas').onclick = () => {
+    openTab($('tab-jas'));
+    $('p-jas').querySelector('[data-ke="manual"]')?.focus();
+  };
+  {
+    const hash = location.hash.slice(1), sim = ['sim','fruit'].includes(hash);
+    const tab = $('tab-' + (sim ? 'jas' : hash));
+    if (tab && tab.getAttribute('aria-controls')) openTab(tab, sim);
+  }
 
-  function renderAll() { fabPaint(); renderRingkasan(); renderSimulator(); renderFruit(); renderJasper(); renderLap(); renderKunj(); renderMatriks(); }
+  function renderAll() { fabPaint(); renderRingkasan(); renderFruit(); renderSimulator(); renderJasper(); renderLap(); renderKunj(); renderMatriks(); }
   function renderMatriks() {
     if (!CURTAB || CURTAB.id !== 'tab-matriks' || !MODEL || (PUSAT && VIEW === 'all') || !window.MHMatriksUi) return;
     window.MHMatriksUi.render($('p-matriks'), { M, model: MODEL, toast });
@@ -1360,10 +1375,39 @@ if (typeof module !== 'undefined') {
       if (!sebelumPrioritas.has(s)) sebelumPrioritas.set(s, { ...s, picks: new Set(s.picks) });
       Object.assign(s, plan);
       renderSimulator();
-    }, buka: id => { openTab($('tab-' + id)); window.scrollTo(0, 0); }, toast });
+    }, buka: id => { const sim = ['sim','manual','fruit'].includes(id);
+      openTab($('tab-' + (sim ? 'jas' : id)), sim);
+      if (id === 'fruit') $('simStores').scrollIntoView({block:'center'});
+      else window.scrollTo(0, 0); }, toast });
   }
 
   /* RINGKASAN */
+  function renderTrend(d) {
+    const days = (d.harian || []).slice(-7);
+    const chart = $('trendChart');
+    chart.replaceChildren();
+    if (!days.length) { chart.textContent = 'Belum ada transaksi bertanggal.'; return; }
+    const values = days.map(x => x.nilai);
+    const high = Math.max(0, ...values), low = Math.min(0, ...values);
+    const raw = (high - low || 4) / 4;
+    const unit = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].find(n => n * unit >= raw) * unit;
+    const min = Math.floor(low / step), max = Math.ceil(high / step) || (min ? 0 : 1);
+    const pos = n => 100 * (n / step - min) / (max - min);
+    const ticks = Array.from({length:max-min+1}, (_,i) => min+i);
+    chart.innerHTML = `<div class="trend-caption">${M.esc(d.nama)} · ${M.esc(MODEL.bulan)}</div>
+      <div class="trend-plot">${ticks.map(n => `<div class="trend-line" style="bottom:${pos(n*step)}%"><span>${n ? rp(n*step) : 'Rp 0'}</span></div>`).join('')}
+      ${days.map(({day,nilai}) => `<button type="button" aria-label="Tanggal ${day}, ${rpFullLocal(nilai)}" aria-pressed="false">
+        <i style="bottom:${pos(Math.min(0,nilai))}%;height:${Math.abs(pos(nilai)-pos(0))}%"></i><span>${day}</span></button>`).join('')}</div>
+      <output></output>`;
+    const buttons = chart.querySelectorAll('button');
+    buttons.forEach((b,i) => b.onclick = () => {
+      buttons.forEach(btn => btn.setAttribute('aria-pressed',String(btn === b)));
+      chart.querySelector('output').textContent = 'Tanggal ' + days[i].day + ' · ' + rpFullLocal(days[i].nilai);
+    });
+    buttons[buttons.length-1].click();
+  }
+
   function renderRingkasan() {
     const calcs = MODEL.dsrList.map(d => M.calc(d, MODEL.rules, M.zeroSim()));
     /* Total DT: akun salesman hanya menerima barisnya sendiri, jadi totalnya datang dari server (MODEL.dtTotal). Selain itu dijumlah dari semua DSR. */
@@ -1392,6 +1436,7 @@ if (typeof module !== 'undefined') {
     const ot = $('ovTitleTxt'); if (ot) ot.textContent = dt ? 'Posisi Anda dan Total DT' : 'Semua DSR';
 
     const d = MODEL.dsrList[CUR], base = M.calc(d, MODEL.rules, M.zeroSim());
+    renderTrend(d);
     $('ringDetail').innerHTML = wrapCards(omsetHarianTable(MODEL.dsrList, MODEL.lastDay, MODEL.bulan)
       + `<h2>${M.esc(d.nama)}: insentif</h2>` + breakdownTable(d, base, base) + detailTables(d));
   }
@@ -1495,20 +1540,6 @@ if (typeof module !== 'undefined') {
     const d = MODEL.dsrList[CUR], s = SIM[CUR];
     const ssMax = maxFor(d, 'ss'), asMax = maxFor(d, 'asrt'), ecMax = maxFor(d, 'eco');
     s.ss = Math.min(s.ss, ssMax); s.asrt = Math.min(s.asrt, asMax); s.eco = Math.min(s.eco, ecMax);
-    const steps = M.stepsOf(d, MODEL.rules, MODEL.hkLeft).sort((a, b) => a.need - b.need);
-    const shortcuts = ['ss', 'asrt', 'eco'].map(id => steps.find(step => step.id === id)).filter(Boolean);
-    $('simQuick').innerHTML = shortcuts.map(step =>
-      `<button type="button" data-lever="${step.id}" data-need="${step.need}">+${M.esc(step.id === 'ss' ? rpFullLocal(step.need) : step.text)}</button>`
-    ).join('');
-    $('simQuick').onclick = event => {
-      const button = event.target.closest('[data-lever]');
-      if (!button) return;
-      const key = button.dataset.lever;
-      const need = Number(button.dataset.need);
-      s[key] = s[key] === need ? 0 : need;
-      $({ ss:'cSs', asrt:'cAs', eco:'cEc' }[key]).value = s[key];
-      paintSim();
-    };
     $('simControls').innerHTML = `
       <div class="ctl"><div class="row"><label for="cSs">Penjualan</label><output id="oSs">${rp(s.ss)}</output></div>
         <input type="range" id="cSs" min="0" max="${ssMax}" step="1" value="${s.ss}"><div class="hint" id="hSs"></div></div>
@@ -1550,24 +1581,27 @@ if (typeof module !== 'undefined') {
         <small>Skor ${Math.round(base.score)} → ${Math.round(sim.score)} · ${M.esc(sim.band)} · Hijau mulai ${MODEL.rules.band.green}</small></div>
       <div>Aktual<b>${rpFullLocal(base.total)}</b></div>
       <div>Selisih<b class="${diff > 0 ? 'sim-up' : diff < 0 ? 'sim-down' : ''}">${diff ? delta : 'Rp 0'}</b>${diff ? '' : '<small>Sama dengan sekarang</small>'}</div>`;
-    for (const button of $('simQuick').children) {
-      button.setAttribute('aria-pressed', String(s[button.dataset.lever] === Number(button.dataset.need)));
-    }
     $('simBreak').innerHTML = wrapCards('<h2>Rincian insentif simulasi</h2>' + breakdownTable(d, base, sim));
-    document.querySelectorAll('#steps .btn').forEach(b => { const on = s[b.dataset.id] >= +b.dataset.need; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Dicoba' : 'Coba'; });
+    document.querySelectorAll('#steps .btn').forEach(b => { const on = s[b.dataset.id] === +b.dataset.need; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Batal' : 'Coba'; });
     document.querySelectorAll('#tLines input[type=checkbox]').forEach(c => { c.checked = s.picks.has(+c.dataset.i); });
   }
 
   /* LOW HANGING FRUIT */
   function renderFruit() {
     const d = MODEL.dsrList[CUR], s = SIM[CUR];
-    const steps = M.stepsOf(d, MODEL.rules, MODEL.hkLeft);
+    const steps = [];
+    for (const x of M.stepsOf(d, MODEL.rules, MODEL.hkLeft)) {
+      const title = x.comp + ' · ' + x.name;
+      const match = steps.find(row => row.id === x.id && row.need === x.need);
+      if (match) match.title += ' / ' + title;
+      else steps.push({ ...x, title });
+    }
     $('steps').innerHTML = steps.length
-      ? steps.map((x, i) => `<div class="step"><span class="rank">${i + 1}</span><div><h4>${M.esc(x.comp)}: capai ${x.name}</h4><p>Butuh ${x.text}${x.perDay ? ` (sekitar ${rp(x.perDay)} per hari)` : ''}. Tambahan ${rpFullLocal(x.gain)}, ${rp(x.per)} per 1% target.</p></div><button type="button" class="btn plain" data-id="${x.id}" data-need="${x.need}" aria-pressed="false">Coba</button></div>`).join('')
+      ? steps.map(x => `<div class="step"><div><h4>${M.esc(x.title)}</h4><p>Tambah ${x.id === 'ss' ? rpFullLocal(x.need) : x.text}${x.perDay && !MODEL.periodeLihat ? ` · ${rp(x.perDay)}/hari` : ''}</p></div><strong>+${rpFullLocal(x.gain)}</strong><button type="button" class="btn plain" data-id="${x.id}" data-need="${x.need}" aria-pressed="false">Coba</button></div>`).join('')
       : `<div class="empty"><div class="t">Tidak ada rekomendasi tambahan</div><p>Tidak ada tier yang bisa menambah insentif untuk ${M.esc(d.nama)} saat ini.</p></div>`;
     document.querySelectorAll('#steps .btn').forEach(b => b.onclick = () => {
       const id = b.dataset.id, need = +b.dataset.need;
-      s[id] = s[id] >= need ? 0 : need;
+      s[id] = s[id] === need ? 0 : need;
       const inputId = { ss: 'cSs', asrt: 'cAs', eco: 'cEc' }[id];
       const el = $(inputId); if (el) el.value = s[id];
       paintSim();

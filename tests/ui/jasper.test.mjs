@@ -21,7 +21,7 @@ test('isi: urutan Jasper, KPI Great Sales dari Ranking, kehadiran, data belum ad
     assert.ok(!/id="__errs"/.test(all));
     assert.match(h, /Proyeksi akhir bulan<b>Rp/);
     assert.match(h, /Prioritas hari ini/);
-    assert.doesNotMatch(h, /Pantauan tim/); assert.match(h, /Tren omzet/); assert.match(h, /Toko prioritas/); assert.match(h, /class="jp-day"/);
+    assert.doesNotMatch(h, /Pantauan tim/); assert.doesNotMatch(h, /Tren omzet/); assert.match(h, /Toko prioritas/); assert.match(h, /data-ke="manual"/);
     assert.match(h, /class="js-risk">(Aman|Tertinggal|Kritis)/);
     const n = [...h.matchAll(/class="js-n"><b>([^<]+)/g)].map(m => m[1]);
     const ix = ['Kehadiran', 'SSV', 'Pasti Untung Pasti Laku', 'SKU Fokus', 'Penyetaraan kuartal', 'Perfect Store', 'Banded', 'Weekly FOP', 'Assortment', 'BU Partnership', 'Aktivitas tematik'].map(x => n.indexOf(x));
@@ -40,7 +40,7 @@ test('tanpa Ranking dan Kehadiran: ditulis belum ada, tombol Simulator berpindah
     const h = panel(await dom('/index.html?fx=dummy-mh#jas'));
     assert.match(h, /Data belum ada/); assert.ok(!/NaN|undefined/.test(h));
     const s = await dom(U + '&click=' + encodeURIComponent('[data-ke="sim"]') + '#jas');
-    assert.match(s, /id="tab-sim"[^>]*aria-current="page"/); assert.match(s, /id="p-jas"[^>]*hidden/);
+    assert.match(s, /id="tab-jas"[^>]*aria-current="page"/); assert.match(s, /id="p-jas"[^>]*hidden/);
     const p = await dom(U + '&mhpusat=1#jas'); assert.match(p, /Pilih DT/);
   } finally { srv.close(); }
 });
@@ -120,7 +120,7 @@ test('agenda: checklist, perbandingan arsip, riwayat dan pembatasan tim', {skip}
 test('pintasan simulator menaikkan estimasi dan bisa dibatalkan', { skip }, async () => {
   const srv = await startServer(PORT, 'light');
   try {
-    const pilih = '#simQuick button';
+    const pilih = '#steps button[data-id="asrt"]';
     const buka = klik => dom(U + '&click=' + encodeURIComponent(klik) + '#sim', 390);
     const hasil = await buka(pilih);
     assert.match(hasil, /class="sim-up">[^<]*50\.000</);
@@ -128,4 +128,53 @@ test('pintasan simulator menaikkan estimasi dan bisa dibatalkan', { skip }, asyn
     assert.ok(pulih.includes('Sama dengan sekarang'));
     assert.ok(!pulih.includes('class="sim-up"'));
   } finally { srv.close(); }
+});
+
+test('Tambah Insentifku menghitung satu transaksi sekali di Simulator lewat tautan lama', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const buka = klik => dom(U + '&click=' + encodeURIComponent('#steps button' + klik) + '#fruit', 390);
+    const h = await buka('');
+    assert.match(h, /id="simKpis"[^>]*>\s*<div>[^<]*<b>Rp 1\.732\.000/);
+    assert.equal((h.split('id="steps"')[1].split('id="tLines"')[0].match(/>Batal<\/button>/g) || []).length, 1);
+    assert.doesNotMatch(h, /id="p-sim"[^>]* hidden/);
+    assert.match(await buka('|#steps button'), /id="simKpis"[^>]*>\s*<div>[^<]*<b>Rp 1\.582\.000/);
+  } finally { srv.close(); }
+});
+
+test('Tren omzet tertutup di Ringkasan dan batang bisa dipilih', {skip}, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const h = await dom(U + '#ring', 390);
+    assert.match(h, /id="trend">/);
+    assert.doesNotMatch(h, /id="tab-(sim|fruit)"/);
+    const opened = await dom(U + '&click=' + encodeURIComponent('#trend summary|.trend-plot button') + '#ring', 390);
+    assert.match(opened, /id="trend" open/);
+    assert.match(opened, /<output>Tanggal 10 · Rp /);
+  } finally { srv.close(); }
+});
+
+test('Simulator dibuka tanpa menerapkan prioritas dan bisa kembali ke Jasper Saya', {skip}, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const buka = klik => dom(U + '&click=' + encodeURIComponent('[data-ke="manual"]' + klik) + '#jas',390);
+    const h = await buka('');
+    assert.doesNotMatch(h, /id="p-sim"[^>]*hidden/);
+    assert.match(h, /Sama dengan sekarang/);
+    const back = await buka('|#backJas');
+    assert.match(back, /id="p-sim"[^>]*hidden/);
+    assert.doesNotMatch(back, /id="p-jas"[^>]*hidden/);
+  } finally { srv.close(); }
+});
+
+test('rata-rata belanja memakai bulan tutup, termasuk bulan tanpa order', {skip}, async()=>{
+  const srv=await startServer(PORT,'light');
+  try {
+    const show=async q=>panel(await dom(U+'&agDemo=1'+q+'&click='+encodeURIComponent('[data-belanja]')+'#jas',390));
+    const full=await show('&buyDemo=1');
+    for(const val of ['1.550.000','2.650.000','3.000.000']) assert.ok(full.includes(val),val);
+    const partial=await show('');
+    assert.ok(partial.includes('1 dari 3 bln'));
+    assert.ok(partial.includes('1 dari 10 bln'));
+  }finally{srv.close();}
 });

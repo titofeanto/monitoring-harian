@@ -118,26 +118,69 @@
       .slice(0, 5);
   }
 
+  // Hanya simpan omzet per toko, bukan seluruh isi arsip DMS.
+  const belanja = new WeakMap();
+  function pasangBelanja(el, ctx, d) {
+    const btn = el.querySelector('[data-belanja]');
+    if (!btn) return;
+    const m = ctx.model, year = +m.periode.slice(0,4), month = +m.periode.slice(5);
+    const ranges = [[year-1,12,month-1],[year,month-1,0],['3 bln',3,0]].map(([label,n,offset]) =>
+      ({label, months:Array.from({length:n},(_,i)=>ctx.M.shiftPeriode(m.periode,-offset-i-1))}));
+    const periods = [...new Set(ranges.flatMap(r=>r.months))].filter(p=>m.arsip.includes(p)).sort().reverse();
+    if (!periods.length) { btn.replaceWith('Arsip belanja belum tersedia.'); return; }
+    const cache = belanja.get(m) || new Map();
+    belanja.set(m,cache);
+    const rows = [...el.querySelectorAll('[data-belanja-toko]')];
+    const draw = () => {
+      for (const row of rows) {
+        const key = d.kode + '|' + row.dataset.belanjaToko;
+        row.innerHTML = ranges.map(({label,months})=>{
+          const vals = months.map(p=>cache.get(p)?.get(key)).filter(Number.isFinite);
+          const avg = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+          const partial = vals.length && vals.length < months.length;
+          return `<span>${label}<strong title="${avg == null ? '' : ctx.M.rpFull(avg)}">${avg == null ? '—' : ctx.M.rp(avg)}</strong>${partial ? vals.length+' dari '+months.length+' bln' : ''}</span>`;
+        }).join('');
+        row.hidden = false;
+      }
+    };
+    const load = async () => {
+      btn.disabled = true;
+      for (const p of periods) {
+        if (!el.contains(btn) || el.hidden) return;
+        if (cache.has(p)) continue;
+        btn.textContent = 'Memuat belanja ' + p + '…';
+        try {
+          const old = await ctx.arsip(p);
+          if (old.periode !== p || old.dt.kode !== m.dt.kode) continue;
+          const totals = new Map();
+          for (const s of old.dsrList) {
+            if (!s.transaksi.some(t=>t.iso.startsWith(p+'-'))) continue;
+            for (const o of s.toko) totals.set(s.kode+'|'+o.kode,o.omset);
+          }
+          cache.set(p,totals);
+        } catch { /* Bulan gagal tidak dianggap nol. */ }
+      }
+      draw();
+      btn.disabled = false;
+      if (periods.every(p=>cache.has(p))) btn.hidden = true;
+      else btn.textContent = 'Coba lagi untuk arsip yang gagal';
+    };
+    btn.onclick = load;
+    if (periods.every(p=>cache.has(p))) load();
+  }
+
   function aktivitas(d, model, rp, aktif) {
-    const days = (d.harian || []).slice(-7);
-    const peak = Math.max(1, ...days.map(x => Math.abs(x.nilai)));
-    const last = days.at(-1), prev = days.at(-2);
-    const delta = prev ? last.nilai - prev.nilai : null;
-    let h = `<section class="card st-top"><div class="st-h"><h2>Tren omzet</h2><p>${esc(model.bulan)} · Hingga 7 tanggal dengan transaksi</p></div>`;
-    if (!last) h += '<p class="js-a">Belum ada transaksi bertanggal.</p>';
-    else {
-      h += `<p class="js-a">Tanggal ${last.day} · <b>${rp(last.nilai)}</b>${prev ? ' · ' + (delta === 0 ? 'Sama' : (delta > 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(delta))) + ' dibanding tanggal ' + prev.day : ''}</p>`;
-      h += days.map(x => `<div class="jp-day"><span>${x.day}</span><i><em class="${x.nilai < 0 ? 'retur' : x === last ? 'baru' : ''}" style="width:${100*Math.abs(x.nilai)/peak}%"></em></i><span>${rp(x.nilai)}</span></div>`).join('');
-    }
-    h += '</section>';
+    const h = "";
     if (!aktif) return h;
     const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][new Date(Date.now()+9*3600e3).getUTCDay()];
     const toko = prioritas(d, hari);
     if (!toko.length) return h;
-    return h + `<section class="card st-top"><div class="st-h"><h2>Toko prioritas</h2><p>Dahulukan PJP ${hari}, lalu toko tanpa omzet positif dan SKU dengan kekurangan terkecil.</p></div>
+    return h + `<section class="card st-top"><div class="st-h"><h2>Toko prioritas</h2><p>Rata-rata belanja per bulan · di luar bulan berjalan</p></div>
+      <div class="jp-load"><button type="button" class="btn plain" data-belanja>Lihat rata-rata belanja</button></div>
       <ol class="js-do">${toko.map(({o,belum,l}) => `<li><span class="js-n"><b>${esc(o.nama || o.kode)}</b>
         <small>${esc(o.pjp || 'Tanpa jadwal')} · ${belum ? 'Kejar transaksi' : 'Lengkapi SKU'}</small>
-        ${l ? '<small>' + esc(l.sku) + ' · kurang ' + nf.format(l.need) + ' pcs</small>' : ''}</span></li>`).join('')}</ol>
+        ${l ? '<small>' + esc(l.sku) + ' · kurang ' + nf.format(l.need) + ' pcs</small>' : ''}
+        <span hidden class="jp-buy" data-belanja-toko="${esc(o.kode)}"></span></span></li>`).join('')}</ol>
       <button class="btn plain js-go" type="button" data-ke="fruit">Lihat daftar toko</button></section>`;
   }
 
@@ -160,7 +203,8 @@
       <p>Batas teoritis memakai tarif tertinggi setiap komponen, semua peluang SKU di simulator dan syarat bonus saat ini. Angka ini belum tentu bisa dicapai.</p>
       <p>Aman bila capaian minimal sama dengan persentase waktu berjalan, tertinggal jika mencapai 90% hingga kurang dari 100% patokan itu, kritis jika di bawah 90%. Banded memakai waktu kuartal.</p></details></section>`;
     h += '<div class="js-k"><section class="card st-top"><div class="st-h"><h2>Prioritas hari ini</h2></div>' + (v.langkah.length ? '<ol class="js-do">' + v.langkah.map(s =>
-      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="sim">' + (v.langkah.length ? 'Coba semua prioritas' : 'Buka Simulator') + '</button>' +
+      '<li><span class="js-n"><b>' + esc(kalimat(s)) + '</b><small>' + (v.proyeksi ? (s.sesuai ? 'Sesuai laju · ' : 'Perlu percepatan · ') : '') + esc(s.comp) + ' naik ke ' + s.name + (s.perDay ? ', sekitar ' + rp(s.perDay) + ' per hari' : model.hkLeft ? ', sekitar ' + nf.format(Math.ceil(s.need / model.hkLeft)) + (s.id === 'eco' ? ' toko per hari' : ' lines per hari') : '') + '</small></span><span class="js-g">+' + rf(s.gain) + '</span></li>').join('') + '</ol>' : '<p class="kt-empty">' + v.kosong + '</p>') + '<button type="button" class="btn plain js-go" data-ke="manual">Simulator insentif →</button>' +
+      (v.langkah.length ? '<button type="button" class="btn plain js-go" data-ke="sim">Coba semua prioritas</button>' : '') +
       (v.langkah.length ? '<p class="js-a">Jika semua prioritas tercapai, estimasi insentif <b>' + rf(hasil.total) + '</b> (+' + rf(hasil.total - v.c.total) + '). Tanpa SKU tambahan.</p>' : '') + '</section>';
     h += aktivitas(d, model, rp, v.sisa);
     if (v.sisa && v.belum > 0) h += '<section class="card st-top"><p class="st-big"><b>' + nf.format(v.belum) + '</b><span>toko PJP belum transaksi<small>' + (v.rata > 0 ? 'Rata-rata toko Anda yang sudah order ' + rp(v.rata) + ' bulan ini' : '') + '</small></span></p><button type="button" class="btn plain js-go" data-ke="fruit">Lihat toko</button></section>';
@@ -252,6 +296,7 @@
       if (!x.d) { el.innerHTML = '<section class="card"><div class="empty">Belum ada salesman aktif di DT ini</div></section>'; return; }
       const v = hitung(x);
       el.innerHTML = html(x, { rank: ST.data.rank ? 'ok' : ST.rank, hadir: ST.data.hadir ? 'ok' : ST.hadir }, v);
+      pasangBelanja(el,ctx,x.d);
       window.MHAgenda?.mount(el, ctx, x, v);
       el.querySelectorAll('[data-ke]').forEach(b => { b.onclick = () => {
         if (b.dataset.ke === 'sim' && v.langkah.length) ctx.coba(skenario(ctx.M, v.langkah));
