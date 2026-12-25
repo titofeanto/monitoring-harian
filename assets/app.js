@@ -368,6 +368,7 @@ function buildModel(payload, now) {
       const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0, ach = soq > 0 ? qty >= soq : qty > 0;
       iq[kode].fokus.tot++; if (ach) iq[kode].fokus.ach++;
       pushDetail(suffix, kode, bp, 'SKU Fokus', soq > 0 ? soq : 1, qty, ach);
+      if (!soq) detail[detail.length - 1].tanpaSoq = true;
     }));
   });
 
@@ -536,6 +537,31 @@ function buildModel(payload, now) {
     const pjpCnt = Object.values(pjp).flat().filter(p => p.sm === d.nama).length;
     const mine = ecoList.filter(o => o.sm === d.nama);
     const bpAkt = Object.values(outlets).filter(o => o.dk === k && o.omset > 0).length;
+    // Rincian aktual berasal dari baris pembentuk Ringkasan, tanpa pilihan simulator.
+    const bbEco = q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0;
+    const skuPaid = [];
+    const kunj = kunjFor(d);
+    const byOutlet = new Map();
+    for (const x of detail) {
+      if (x.dk !== k || !CAT_TO_CODE[x.cat]) continue;
+      const flag = { F:'FOKUS', N:'NPD', B:'THEMATIC' }[CAT_TO_CODE[x.cat]];
+      const rate = flag === 'FOKUS' ? rules.sku.fokusRate : flag === 'THEMATIC' && bbEco < rules.sku.bbEcoMin ? 0 :
+        rules.sku.daftar ? x.rp : flag === 'NPD' ? rules.sku.npdRate : rules.sku.bbRate;
+      if (!x.ach || !(rate > 0)) continue;
+      const row = { ...x, flag, rp:rate };
+      skuPaid.push(row);
+      if (!byOutlet.has(x.outlet)) byOutlet.set(x.outlet, []);
+      byOutlet.get(x.outlet).push(row);
+    }
+    for (const t of kunj || []) {
+      const paid = byOutlet.get(t.kode) || [];
+      const ins = { fokusN:0, fokusRp:0, jasperN:0, jasperRp:0, total:0 };
+      for (const row of paid) {
+        const type = row.flag === 'FOKUS' ? 'fokus' : 'jasper';
+        ins[type + 'N']++; ins[type + 'Rp'] += row.rp; ins.total += row.rp;
+      }
+      t.ins = ins;
+    }
     const lines = detail.filter(x => x.dk === k && !x.ach && CAT_TO_CODE[x.cat]).map(x => ({
       outlet: x.outlet, c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: x.sekali ? x.soq : Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
     })).sort((x, y) => x.need - y.need);
@@ -550,7 +576,7 @@ function buildModel(payload, now) {
       bp: { target: pjpCnt, aktual: bpAkt },
       eco: { pjp: pjpCnt, tx: mine.filter(o => o.omset > 0).length },
       sku: { fokus: q.fokus.ach, npd: q.npdReg.ach, bb: q.bigBets.ach, npdRp: q.npdReg.rp, bbRp: q.bigBets.rp, iq: q },
-      bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
+      bbEco, skuPaid,
       kuartal: kuartalFor(k),
       lines,
       transaksi: perSales.get(k) || [],
@@ -564,7 +590,7 @@ function buildModel(payload, now) {
 
 
       belum: mine.filter(o => o.omset <= 0).map(o => ({ toko_nama: o.nama, pjp_hari: o.pjp, ch: o.ch })),
-      kunj: kunjFor(d),
+      kunj,
       toko: mine,
     };
   });
@@ -698,8 +724,23 @@ function stepsOf(d, rules, hkLeft) {
   return out.sort((a, b) => b.per - a.per);
 }
 
+function skuCsv(model, d, onlySoq) {
+  const rows = [['Periode','Extract','DT','Salesman','Kode DSR','Kode toko','Toko','PJP','Basepack','Nama SKU','Program','Aturan','Target pcs','Realisasi pcs','Insentif Rp']];
+  for (const x of d.skuPaid) {
+    if (onlySoq && (x.sekali || x.tanpaSoq)) continue;
+    rows.push([model.periode, model.lastUploadDate, model.dt.kode, d.nama, d.kode, x.outlet, x.toko, x.pjp, x.sku, x.skuName,
+      x.cat, x.sekali ? 'MOQ harian tertinggi' : x.tanpaSoq ? 'Tanpa SOQ (qty positif)' : 'SOQ bulanan',
+      x.tanpaSoq ? '' : x.soq, x.qty, x.rp]);
+  }
+  const cell = v => {
+    const s = String(v ?? '');
+    return '"' + (typeof v === 'string' && /^\s*[=+@-]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"';
+  };
+  return rows.map(r => r.map(cell).join(',')).join('\r\n');
+}
+
 if (typeof window !== 'undefined') {
-  window.MonitoringHarian = { tierOf, kuartalRingkas, PENYETARAAN_MIN, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode, rp, rpFull, pct, esc, idn, idn1, BU, BU_LONG, CAT_TO_CODE, CODE_TO_CAT, TL };
+  window.MonitoringHarian = { skuCsv, tierOf, kuartalRingkas, PENYETARAAN_MIN, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode, rp, rpFull, pct, esc, idn, idn1, BU, BU_LONG, CAT_TO_CODE, CODE_TO_CAT, TL };
 }
 if (typeof module !== 'undefined') {
   module.exports = { tierOf, calc, stepsOf, buildModel, parseNgdms, zeroSim, hasilRowFor, shiftPeriode };
@@ -1438,7 +1479,25 @@ if (typeof module !== 'undefined') {
     const d = MODEL.dsrList[CUR], base = M.calc(d, MODEL.rules, M.zeroSim());
     renderTrend(d);
     $('ringDetail').innerHTML = wrapCards(omsetHarianTable(MODEL.dsrList, MODEL.lastDay, MODEL.bulan)
-      + `<h2>${M.esc(d.nama)}: insentif</h2>` + breakdownTable(d, base, base) + detailTables(d));
+      + `<h2>${M.esc(d.nama)}: insentif</h2>` + breakdownTable(d, base, base)
+      + (d.skuPaid.length ? '<details><summary style="padding:14px 0;cursor:pointer">Ekspor insentif SKU</summary><div class="muted">Semua toko · CSV</div><div id="skuExports"></div></details>' : '') + detailTables(d));
+    const box = $('skuExports');
+    if (!box) return;
+    for (const onlySoq of [true, false]) {
+      const rows = d.skuPaid.filter(x => !onlySoq || (!x.sekali && !x.tanpaSoq));
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'btn plain'; button.disabled = !rows.length;
+      button.style.cssText = 'width:100%;margin-top:8px;white-space:normal';
+      button.textContent = (onlySoq ? 'SOQ tercapai' : 'Semua insentif SKU') + ' · ' + M.rpFull(rows.reduce((a,x) => a + x.rp, 0));
+      button.onclick = () => {
+        const a = document.createElement('a');
+        a.download = ['Jasper', onlySoq ? 'SOQ' : 'SKU', MODEL.dt.kode, d.kode, MODEL.periode].join('-') + '.csv';
+        a.href = URL.createObjectURL(new Blob(['\uFEFF', M.skuCsv(MODEL,d,onlySoq)], { type:'text/csv;charset=utf-8' }));
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      };
+      box.appendChild(button);
+    }
   }
 
   /* Omset s.d. kemarin vs omset tanggal terbaru di DMS_EXTRACT, per DSR + total. */

@@ -363,6 +363,7 @@ function buildModel(payload, now) {
       const soq = (soqBy[suffix] && soqBy[suffix][bp]) || 0, ach = soq > 0 ? qty >= soq : qty > 0;
       iq[kode].fokus.tot++; if (ach) iq[kode].fokus.ach++;
       pushDetail(suffix, kode, bp, 'SKU Fokus', soq > 0 ? soq : 1, qty, ach);
+      if (!soq) detail[detail.length - 1].tanpaSoq = true;
     }));
   });
 
@@ -531,6 +532,31 @@ function buildModel(payload, now) {
     const pjpCnt = Object.values(pjp).flat().filter(p => p.sm === d.nama).length;
     const mine = ecoList.filter(o => o.sm === d.nama);
     const bpAkt = Object.values(outlets).filter(o => o.dk === k && o.omset > 0).length;
+    // Rincian aktual berasal dari baris pembentuk Ringkasan, tanpa pilihan simulator.
+    const bbEco = q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0;
+    const skuPaid = [];
+    const kunj = kunjFor(d);
+    const byOutlet = new Map();
+    for (const x of detail) {
+      if (x.dk !== k || !CAT_TO_CODE[x.cat]) continue;
+      const flag = { F:'FOKUS', N:'NPD', B:'THEMATIC' }[CAT_TO_CODE[x.cat]];
+      const rate = flag === 'FOKUS' ? rules.sku.fokusRate : flag === 'THEMATIC' && bbEco < rules.sku.bbEcoMin ? 0 :
+        rules.sku.daftar ? x.rp : flag === 'NPD' ? rules.sku.npdRate : rules.sku.bbRate;
+      if (!x.ach || !(rate > 0)) continue;
+      const row = { ...x, flag, rp:rate };
+      skuPaid.push(row);
+      if (!byOutlet.has(x.outlet)) byOutlet.set(x.outlet, []);
+      byOutlet.get(x.outlet).push(row);
+    }
+    for (const t of kunj || []) {
+      const paid = byOutlet.get(t.kode) || [];
+      const ins = { fokusN:0, fokusRp:0, jasperN:0, jasperRp:0, total:0 };
+      for (const row of paid) {
+        const type = row.flag === 'FOKUS' ? 'fokus' : 'jasper';
+        ins[type + 'N']++; ins[type + 'Rp'] += row.rp; ins.total += row.rp;
+      }
+      t.ins = ins;
+    }
     const lines = detail.filter(x => x.dk === k && !x.ach && CAT_TO_CODE[x.cat]).map(x => ({
       outlet: x.outlet, c: CAT_TO_CODE[x.cat], toko: x.toko, pjp: x.pjp, sku: x.skuName, soq: x.soq, qty: x.qty, need: x.sekali ? x.soq : Math.max(1, Math.ceil(x.soq - x.qty)), rp: x.rp || 0,
     })).sort((x, y) => x.need - y.need);
@@ -545,7 +571,7 @@ function buildModel(payload, now) {
       bp: { target: pjpCnt, aktual: bpAkt },
       eco: { pjp: pjpCnt, tx: mine.filter(o => o.omset > 0).length },
       sku: { fokus: q.fokus.ach, npd: q.npdReg.ach, bb: q.bigBets.ach, npdRp: q.npdReg.rp, bbRp: q.bigBets.rp, iq: q },
-      bbEco: q.pastiLaku.tot ? q.pastiLaku.ach / q.pastiLaku.tot : 0,
+      bbEco, skuPaid,
       kuartal: kuartalFor(k),
       lines,
       transaksi: perSales.get(k) || [],
@@ -559,7 +585,7 @@ function buildModel(payload, now) {
 
 
       belum: mine.filter(o => o.omset <= 0).map(o => ({ toko_nama: o.nama, pjp_hari: o.pjp, ch: o.ch })),
-      kunj: kunjFor(d),
+      kunj,
       toko: mine,
     };
   });
@@ -577,6 +603,8 @@ function buildModel(payload, now) {
     dtTotal: payload.dtTotal && typeof payload.dtTotal === 'object' ? payload.dtTotal : null,   // akun salesman: total seluruh DSR di DT (angka saja) dari server
     arsip: Array.isArray(payload.arsip) ? payload.arsip.map(str).filter(x => /^\d{4}-\d{2}$/.test(x)) : [], periodeLihat: str(payload.periodeLihat),
     bpKunciPeta: Object.keys(bpSkuList).reduce((o, bp) => { const par = Object.keys(bpParCount[bp] || {}).sort((a, b) => bpParCount[bp][b] - bpParCount[bp][a] || (a < b ? -1 : 1)); o[bp] = par.concat(bpSkuList[bp].filter(k => par.indexOf(k) < 0)); return o; }, {}),
+    hkBeforeData: lastUploadDate ? hkCount(periode, lastDay - 1) : null,
+    hkThroughData: lastUploadDate ? hkCount(periode, lastDay) : null,
     lastDay, lastUploadDate, libur: Array.from(libur), kunjTanggal, kunjTrend: Object.keys(Object.values(trendOut).reduce((o, x) => Object.assign(o, x), {})).sort(), kunjJenis: kpiRows.reduce((o, x) => { const l = o[x.jenis] = o[x.jenis] || []; if (l.indexOf(x.ch) < 0) l.push(x.ch); return o; }, {}), kunjStok: KC ? KC.stokBp(payload.stokDt, base2skus, sku2par) : null, kunjStokTanggal: payload.stokDt && payload.stokDt.tanggal ? str(payload.stokDt.tanggal) : '', kunjAdaTrend: tTr.rows.length > 0, kunjAdaKpi: kpiRows.length > 0,
     kunjBarcode: base2bc,
     builtAt: payload.builtAt || '',
@@ -689,6 +717,21 @@ function stepsOf(d, rules, hkLeft) {
     });
   });
   return out.sort((a, b) => b.per - a.per);
+}
+
+function skuCsv(model, d, onlySoq) {
+  const rows = [['Periode','Extract','DT','Salesman','Kode DSR','Kode toko','Toko','PJP','Basepack','Nama SKU','Program','Aturan','Target pcs','Realisasi pcs','Insentif Rp']];
+  for (const x of d.skuPaid) {
+    if (onlySoq && (x.sekali || x.tanpaSoq)) continue;
+    rows.push([model.periode, model.lastUploadDate, model.dt.kode, d.nama, d.kode, x.outlet, x.toko, x.pjp, x.sku, x.skuName,
+      x.cat, x.sekali ? 'MOQ harian tertinggi' : x.tanpaSoq ? 'Tanpa SOQ (qty positif)' : 'SOQ bulanan',
+      x.tanpaSoq ? '' : x.soq, x.qty, x.rp]);
+  }
+  const cell = v => {
+    const s = String(v ?? '');
+    return '"' + (typeof v === 'string' && /^\s*[=+@-]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"';
+  };
+  return rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
 
 

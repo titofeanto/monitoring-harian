@@ -236,10 +236,12 @@ test('Kunjungan Toko: filter channel dan hari PJP, ringkasan per flag dengan Rp 
   try {
     const p = panel(await jalan(''));
     assert.match(p, /<details class="kj-dash"( open="")?>/, 'kartu centang dan ringkasan flag jadi satu');
-    assert.match(p, /<div class="kj-big"><b>Rp 27\.000<\/b><span>dari maksimal Rp [\d.]+ · \d+%<\/span><\/div>/, 'angka besar: didapat dari maksimal insentif semua toko');
+    assert.match(p, /Semua toko · 12<\/em><strong>Rp 28\.000/, 'Ringkasan = Fokus 27.000 dan NPD dari norms 1.000');
+    assert.match(p, /<b>NPD<\/b><span>Rp 1\.000/, 'NPD tanpa flag KPI tetap terlihat');
+    assert.doesNotMatch(p, /class="kj-big"/, 'jangan bandingkan nominal aktual dengan maksimal dari daftar berbeda');
     assert.match(p, /data-sflag="FOKUS"[^>]*><span class="kj-fh"><b>SKU Fokus<\/b><span>Rp 27\.000 dari Rp [\d.]+ · \d+%<\/span>/, 'flag ber-Rp: didapat dari maksimal');
     assert.match(p, /data-sflag="COTC"[^>]*><span class="kj-fh"><b>COTC<\/b><span>\d+\/\d+ SKU masuk · \d+%<\/span>/, 'flag tanpa Rp: hanya jumlah SKU');
-    assert.equal((p.match(/class="kj-seg"/g) || []).length, 4, 'bar total + 3 flag');
+    assert.equal((p.match(/class="kj-seg"/g) || []).length, 3, '3 flag KPI');
     assert.match(p, /id="kjHr"/, 'filter hari PJP');
     const q = panel(await jalan('.kj-dash>summary|[data-sflag="COTC"]'));
     assert.match(q, /data-sflag="COTC" aria-pressed="true"/, 'ketuk flag di ringkasan');
@@ -318,7 +320,7 @@ test('pencarian menjangkau toko dalam dan luar rute sekaligus, nominal rute terp
     assert.match(h,/Mini Makmur/);
     assert.match(h,/Hasil pencarian ·/);
     const r = await show('|#kjClr');
-    assert.match(r,/Semua toko · 12<\/em><strong>Rp 27\.000/);
-    assert.match(r,/Rute Jumat · 4 toko<\/em><strong>Rp 7\.000/);
+    assert.match(r,/Semua toko · 12<\/em><strong>Rp 28\.000/);
+    assert.match(r,/Rute Jumat · 4 toko<\/em><strong>Rp 8\.000/);
   } finally {srv.close();}
 });

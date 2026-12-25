@@ -130,3 +130,33 @@ test('bpKunciPeta: LEVEL-9 ke kunci peta kategori 6P (parent_sku, lalu SKUCode),
   assert.deepEqual(JSON.parse(JSON.stringify(m.bpKunciPeta)), { 'BP-P1': ['PAR1', 'PAR2', 'P1', 'P1B', 'P1C'], 'BP-P2': ['P2'], 'BP-F1': ['PAR9', 'F1'] });
   assert.deepEqual(JSON.parse(JSON.stringify(model({}).bpKunciPeta['BP-P1'])), ['P1'], 'master tanpa kolom parent_sku: hanya SKUCode');
 });
+
+test('SKU aktual dan CSV mengikuti Ringkasan meski flag KPI berbeda dan ECO Thematic gagal', () => {
+  const m = model({
+    NORMS_SKU: [['PACKTYPE','OutletCode','LEVEL-9','SUB DIVISION2','Target SOQ (in pcs)'], ['Width','A1','BP-P1','PERSONAL CARE',2]],
+    SKU_FOKUS: [['channel','LEVEL-9'], ['LOCAL MINIS','BP-P1']],
+    SKU_KPI: [['jenis','channel','LEVEL-9'], ['Fokus','LOCAL MINIS','BP-P2']],
+    SKU_NPD: [['bulan','jenis','subtype','LEVEL-9','moq','insentif'],
+      ['2026-12','BIG BETS','LOCAL MINIS','BP-P1',1,2000],
+      ['2026-12','NPD','LOCAL MINIS','BP-P1',2,3000]]
+  }, { rate_sku_fokus:1000, npd_thematic_eco_min:0.8 });
+  const d = m.dsrList.find(x => x.kode === '21');
+  assert.equal(M.calc(d,m.rules,M.zeroSim()).sku,4000);
+  assert.equal(d.kunj[0].ins.total,4000);
+  assert.equal(d.skuPaid.reduce((n,x) => n+x.rp,0),4000);
+  const soq = M.skuCsv(m,d,true);
+  assert.equal(soq.split('\r\n').length,2);
+  assert.match(soq, /"A1".*"BP-P1".*"SOQ bulanan","2","2","1000"/);
+  assert.match(M.skuCsv(m,d,false), /"MOQ harian tertinggi","2","2","3000"/);
+  assert.doesNotMatch(M.skuCsv(m,d,false), /Thematic/);
+});
+
+test('tanpa SOQ tidak masuk ekspor SOQ, tarif nol tidak masuk ekspor aktual', () => {
+  for (const rate of [0,1000]) {
+    const m = model({ SKU_FOKUS:[['channel','LEVEL-9'],['LOCAL MINIS','BP-P1']] }, { rate_sku_fokus:rate });
+    const d = m.dsrList.find(x => x.kode === '21');
+    assert.equal(M.skuCsv(m,d,true).split('\r\n').length,1);
+    assert.equal(M.skuCsv(m,d,false).split('\r\n').length,rate ? 2 : 1);
+    assert.equal(d.kunj[0].ins.total,rate);
+  }
+});
