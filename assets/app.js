@@ -1495,13 +1495,28 @@ if (typeof module !== 'undefined') {
     const d = MODEL.dsrList[CUR], s = SIM[CUR];
     const ssMax = maxFor(d, 'ss'), asMax = maxFor(d, 'asrt'), ecMax = maxFor(d, 'eco');
     s.ss = Math.min(s.ss, ssMax); s.asrt = Math.min(s.asrt, asMax); s.eco = Math.min(s.eco, ecMax);
+    const steps = M.stepsOf(d, MODEL.rules, MODEL.hkLeft).sort((a, b) => a.need - b.need);
+    const shortcuts = ['ss', 'asrt', 'eco'].map(id => steps.find(step => step.id === id)).filter(Boolean);
+    $('simQuick').innerHTML = shortcuts.map(step =>
+      `<button type="button" data-lever="${step.id}" data-need="${step.need}">+${M.esc(step.id === 'ss' ? rpFullLocal(step.need) : step.text)}</button>`
+    ).join('');
+    $('simQuick').onclick = event => {
+      const button = event.target.closest('[data-lever]');
+      if (!button) return;
+      const key = button.dataset.lever;
+      const need = Number(button.dataset.need);
+      s[key] = s[key] === need ? 0 : need;
+      $({ ss:'cSs', asrt:'cAs', eco:'cEc' }[key]).value = s[key];
+      paintSim();
+    };
     $('simControls').innerHTML = `
-      <div class="ctl"><div class="row"><label for="cSs">Penjualan tambahan sampai akhir bulan</label><output id="oSs">${rp(s.ss)}</output></div>
+      <div class="ctl"><div class="row"><label for="cSs">Penjualan</label><output id="oSs">${rp(s.ss)}</output></div>
         <input type="range" id="cSs" min="0" max="${ssMax}" step="1" value="${s.ss}"><div class="hint" id="hSs"></div></div>
-      <div class="ctl"><div class="row"><label for="cAs">Lines assortment tambahan</label><output id="oAs">${idn.format(s.asrt)} lines</output></div>
+      <div class="ctl"><div class="row"><label for="cAs">Assortment</label><output id="oAs">${idn.format(s.asrt)} lines</output></div>
         <input type="range" id="cAs" min="0" max="${asMax}" step="1" value="${s.asrt}"><div class="hint" id="hAs"></div></div>
-      <div class="ctl"><div class="row"><label for="cEc">Toko belum transaksi yang berhasil dibuka</label><output id="oEc">${idn.format(s.eco)} toko</output></div>
+      <div class="ctl"><div class="row"><label for="cEc">Toko baru transaksi (ECO)</label><output id="oEc">${idn.format(s.eco)} toko</output></div>
         <input type="range" id="cEc" min="0" max="${ecMax}" step="1" value="${s.eco}"><div class="hint" id="hEc"></div></div>`;
+    $('cEc').disabled = ecMax === 0;
     $('simActions').innerHTML = (sebelumPrioritas.has(s) ? '<button type="button" class="btn plain" id="simUndo">Pulihkan simulasi sebelumnya</button>' : '') +
       '<button type="button" class="btn plain" id="simClear">Kembali ke angka aktual</button>';
     if ($('simUndo')) $('simUndo').onclick = () => {
@@ -1526,11 +1541,18 @@ if (typeof module !== 'undefined') {
   function paintSim() {
     const d = MODEL.dsrList[CUR], s = SIM[CUR], base = M.calc(d, MODEL.rules, M.zeroSim()), sim = M.calc(d, MODEL.rules, s), diff = sim.total - base.total;
     $('oSs').textContent = rpFullLocal(s.ss); $('oAs').textContent = idn.format(s.asrt) + ' lines'; $('oEc').textContent = idn.format(s.eco) + ' toko';
-    $('hSs').textContent = `Aktual jadi ${rp(d.ss.aktual + s.ss)} dari ${rp(d.ss.target)} (${pct(sim.ach.ss)})${s.ss && MODEL.hkLeft && !MODEL.periodeLihat ? `, sekitar ${rp(s.ss / MODEL.hkLeft)} per hari` : ''}`;
-    $('hAs').textContent = `Aktual jadi ${idn1.format(d.asrt.aktual + s.asrt)} dari ${idn1.format(d.asrt.target)} lines (${pct(sim.ach.asrt)})`;
+    $('hSs').textContent = `Simulasi ${rp(d.ss.aktual + s.ss)} dari ${rp(d.ss.target)} (${pct(sim.ach.ss)})${s.ss && MODEL.hkLeft && !MODEL.periodeLihat ? `, sekitar ${rp(s.ss / MODEL.hkLeft)} per hari` : ''}`;
+    $('hAs').textContent = `Simulasi ${idn1.format(d.asrt.aktual + s.asrt)} dari ${idn1.format(d.asrt.target)} lines (${pct(sim.ach.asrt)})`;
     $('hEc').textContent = `Transaksi jadi ${Math.min(d.eco.pjp, d.eco.tx + s.eco)} dari ${d.eco.pjp} toko PJP (${pct(sim.ach.eco)})`;
+    const delta = (diff > 0 ? '+' : '') + rpFullLocal(diff);
     $('simKpis').innerHTML = `
-      <p class="st-big col"><b>${rpFullLocal(sim.total)}</b><span>perkiraan insentif ${M.esc(d.nama)}<small>${diff > 0 ? 'Naik ' + rpFullLocal(diff) + ' dari ' + rpFullLocal(base.total) : diff < 0 ? 'Turun ' + rpFullLocal(-diff) + ' dari ' + rpFullLocal(base.total) : 'Sama dengan sekarang'}. Skor ${Math.round(sim.score)} ${sim.band.toLowerCase()}, sekarang ${Math.round(base.score)}, hijau mulai ${MODEL.rules.band.green}.</small></span></p>`;
+      <div>Estimasi insentif · ${M.esc(d.nama)}<b>${rpFullLocal(sim.total)}</b>
+        <small>Skor ${Math.round(base.score)} → ${Math.round(sim.score)} · ${M.esc(sim.band)} · Hijau mulai ${MODEL.rules.band.green}</small></div>
+      <div>Aktual<b>${rpFullLocal(base.total)}</b></div>
+      <div>Selisih<b class="${diff > 0 ? 'sim-up' : diff < 0 ? 'sim-down' : ''}">${diff ? delta : 'Rp 0'}</b>${diff ? '' : '<small>Sama dengan sekarang</small>'}</div>`;
+    for (const button of $('simQuick').children) {
+      button.setAttribute('aria-pressed', String(s[button.dataset.lever] === Number(button.dataset.need)));
+    }
     $('simBreak').innerHTML = wrapCards('<h2>Rincian insentif simulasi</h2>' + breakdownTable(d, base, sim));
     document.querySelectorAll('#steps .btn').forEach(b => { const on = s[b.dataset.id] >= +b.dataset.need; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Dicoba' : 'Coba'; });
     document.querySelectorAll('#tLines input[type=checkbox]').forEach(c => { c.checked = s.picks.has(+c.dataset.i); });

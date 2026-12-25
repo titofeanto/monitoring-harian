@@ -116,3 +116,16 @@ test('agenda: checklist, perbandingan arsip, riwayat dan pembatasan tim', {skip}
     assert.match(sales,/Perlu perhatian/); assert.doesNotMatch(sales,/data-pane="4"/);
   }finally{srv.close();}
 });
+
+test('pintasan simulator menaikkan estimasi dan bisa dibatalkan', { skip }, async () => {
+  const srv = await startServer(PORT, 'light');
+  try {
+    const pilih = '#simQuick button';
+    const buka = klik => dom(U + '&click=' + encodeURIComponent(klik) + '#sim', 390);
+    const hasil = await buka(pilih);
+    assert.match(hasil, /class="sim-up">[^<]*50\.000</);
+    const pulih = await buka(pilih + '|' + pilih);
+    assert.ok(pulih.includes('Sama dengan sekarang'));
+    assert.ok(!pulih.includes('class="sim-up"'));
+  } finally { srv.close(); }
+});
