@@ -325,11 +325,13 @@ test('PO revisi: kartu daftar jangan diproses, PO lama tanpa tombol kirim, pengg
   try {
     const h = await dom(8851, '/po-idm.html?fx=dummy-poidm-revisi' + click('.po-card[data-no="RHBQ90001"] .po-tg'));
     const t = text(h);
-    assert.match(t, /Diganti · 1 RHBQ90001 Diganti PO RHBQ90002\. Jangan diproses\. Tutup/);
-    assert.match(text(await dom(8851, '/po-idm.html?fx=dummy-poidm-revisi' + click('[data-kp="sebagian"]'))), /Pengganti PO RHBQ90001\. PO lama jangan diproses\./);
+    assert.match(t, /Diganti · 1 RHBQ90001 Diganti PO RHBQ90002\. Jangan diproses\. PO lama · Di luar SL Tutup/);
+    assert.match(text(await dom(8851, '/po-idm.html?fx=dummy-poidm-revisi' + click('[data-kp="sebagian"]'))), /Pengganti PO RHBQ90001/);
     assert.match(t, /PO mati, sudah diganti PO/);
     assert.ok(!/data-act="lengkap" data-no="RHBQ90001"/.test(h), 'PO lama tanpa tombol kirim');
     assert.match(h, /data-act="ganti-salin"/);
+    assert.match(t, /PO lama dan pengganti 1 pasangan · 1 di luar SL/);
+    assert.match(h, /data-act="x-pasangan"/);
     assert.ok(!/id="__errs"/.test(h));
   } finally { srv.close(); }
 });

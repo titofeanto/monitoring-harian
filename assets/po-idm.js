@@ -329,7 +329,8 @@
     const waktu = p.status === 'digantikan' ? '' : p.aktif ? (p.flags.sisa <= 0 ? 'hari terakhir' : 'sisa ' + p.flags.sisa + ' hari') + (p.flags.h6 ? ' · H+6' : '') : 'terbit ' + tgl(p.tgl_po) + ' · s.d. ' + tgl(p.tgl_expired);
     const bn = BKP[p.no_po] ? Object.keys(BKP[p.no_po]).length : 0;
     const x = [bn ? '<span class="tag r">' + bn + ' barkos</span>' : '', editTag(p),
-      p.status !== 'digantikan' && p.revisi_dari ? '<span>Pengganti PO ' + esc(p.revisi_dari) + '. PO lama jangan diproses.</span>' : '',
+      p.digantiOleh ? '<span class="tag">PO lama · ' + (p.telat ? 'Masuk SL' : 'Di luar SL') + '</span>' : '',
+      p.revisi_dari ? '<span class="tag">Pengganti PO ' + esc(p.revisi_dari) + '</span>' : '',
       p.jenis === 'reguler' ? '' : '<span>' + JN[p.jenis] + ', ' + umurTxt(p) + '</span>'].filter(Boolean).join(' ');
     return '<article class="po-card po-row' + (open ? ' open' : '') + '" data-no="' + esc(p.no_po) + '">' +
       '<div class="po-r"><button type="button" class="po-tg" aria-expanded="' + open + '" aria-controls="' + id + '"><span class="po-r-no">' + esc(p.no_po) + (waktu ? ' <small>· ' + waktu + '</small>' : '') + '</span>' +
@@ -345,10 +346,39 @@
   const perluHilang = () => VIEW.diganti.filter(x => !x.adaLama && digantiAktif(x));
   /** Daftar PO sesuai semua filter halaman (chip status, bulan, tanggal, jenis, NO PO, cari, sembunyikan Non ULI). Dipakai daftar dan ekspor Excel. */
   const daftarFiltered = () => dasar().filter(fOf(S.f)).filter(blOk).filter(tgOk).filter(jnOk).filter(pickOk).filter(qOk);
+  // Satu baris per relasi langsung. Filter boleh cocok di salah satu sisi, termasuk lintas bulan.
+  function pasanganPO() {
+    const index = new Map(VIEW.po.map(p => [p.no_po.toUpperCase(), p]));
+    const rows = [];
+    for (const baru of VIEW.po) {
+      if (!baru.revisi_dari) continue;
+      const lama = index.get(baru.revisi_dari.toUpperCase());
+      if (!rkOk(baru) && !(lama && rkOk(lama))) continue;
+      const sl = !lama || !lama.digantiOleh ? 'Perlu cek' : lama.telat ? 'Masuk SL' : 'Di luar SL';
+      const status = baru.status === 'terkirim' ? (baru.kirim.mode === 'lengkap' ? 'Lengkap' : 'Sebagian') : LBL[baru.status] || baru.status;
+      rows.push([baru.revisi_dari, lama?.tgl_po || '', baru.no_po, baru.tgl_po, sl, status, baru.majuCmo ? 'CMO dimajukan' : lama?.telat ? 'Revisi setelah expired' : 'Revisi']);
+    }
+    return rows.sort((a,b) => b[3].localeCompare(a[3]) || a[0].localeCompare(b[0]));
+  }
+  const judulPasangan = ['PO lama','Tanggal lama','PO pengganti','Tanggal baru','SL PO lama','Status pengganti','Keterangan'];
+  function rekapGanti() {
+    const rows = pasanganPO();
+    if (!rows.length) return '';
+    const sum = ['Di luar SL','Masuk SL','Perlu cek'].map(k => {
+      const n = rows.filter(r => r[4] === k).length;
+      return n ? n + ' ' + k[0].toLowerCase() + k.slice(1) : '';
+    }).filter(Boolean).join(' · ');
+    const cell = (no,date) => '<td><b>' + esc(no) + '</b><br><small>' + (date ? tgl(date,1) : 'Belum ada data') + '</small></td>';
+    return fold('revisi','PO lama dan pengganti', rows.length + ' pasangan · ' + sum,
+      '<div class="po-fa"><span class="po-k">Status SL untuk PO lama</span><button type="button" class="btn sm" data-act="x-pasangan">Ekspor Excel</button></div>' +
+      '<div class="scroll"><table class="po-tbl"><thead><tr><th>PO lama</th><th>PO pengganti</th><th>SL PO lama</th><th>Status pengganti</th></tr></thead><tbody>' +
+      rows.map(r => '<tr>' + cell(r[0],r[1]) + cell(r[2],r[3]) + '<td>' + esc(r[4]) + '</td><td>' + esc(r[5]) + '</td></tr>').join('') +
+      '</tbody></table></div>', false);
+  }
   function listHtml() {
     if (!VIEW.po.length) return '<div class="card"><p class="empty">Belum ada PO. Unggah zip atau PDF PO dari web PO IDM.</p></div>';
     const all = daftarFiltered();
-    const rekap = '<div class="po-sumline">' + rekapHtml() + '</div>';
+    const rekap = '<div class="po-sumline">' + rekapGanti() + rekapHtml() + '</div>';
     if (S.q.trim()) {
       if (!all.length) return '<div class="card"><p class="empty">Tidak ada PO untuk pencarian "' + esc(S.q) + '".</p></div>';
       return '<div class="tb-meta"><span>Hasil pencarian</span><span>' + all.length + ' PO</span></div>' + grup('', all.slice(0, S.more).map(cardHtml).join('')) + lagiBtn('poMore', all.length - Math.min(all.length, S.more), 60);
@@ -1248,6 +1278,7 @@
     'sl-none': (k) => { slSet(k).clear(); slPangkas(k); if (k === 'po') pickSave(); S.more = 60; render(); },
     'x-salin': () => salinFu(),
     'jn-set': (no, b) => tandaiJenis(no, b.dataset.j),
+    'x-pasangan': () => unduh('PO-IDM-pengganti', [['Pasangan PO', [judulPasangan, ...pasanganPO()], [17,16,18,16,15,30,26]]]),
     'x-harga': () => eksporHarga(), 'x-daftar': () => eksporDaftar(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-x': () => { S.bk = null; render(); },
