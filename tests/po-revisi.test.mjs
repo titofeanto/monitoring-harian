@@ -74,3 +74,34 @@ test('mergeZip: PDF yang jumlah barisnya tidak sama dengan total ditolak, supaya
   const r = P.mergeZip([{ name: 'x.pdf', text: revisi('- Revisi: RHBQ00001').replace(/TOTAL SELURUHNYA\s+[\d,.]+/, 'TOTAL SELURUHNYA 999,999,999.00') }], 'Z');
   assert.equal(r.po.length, 0); assert.ok(r.warnings.some(w => /tidak sama dengan total/.test(w)));
 });
+
+test('CMO maju lintas tahun: pasang PLU dan karton unik, PO lama tidak menahan stok atau masuk SL', () => {
+  const meta = { dt_kode:'DT', krm_ke:'DC' };
+  const old = po('JAN001',{ ...meta,tgl_po:'2027-01-05',tgl_expired:'2027-01-06',diunggah_pada:'2026-12-04' });
+  const next = po('DES001',{ ...meta,tgl_po:'2026-12-26',tgl_expired:'2026-12-27',diunggah_pada:'2026-12-18' });
+  const run = (list,kirim={DES001:{mode:'sebagian',lines:{1:1}}}) => C.allocate(data(list,{kirim}),'2026-12-30');
+  const v = run([old,next]);
+  assert.equal(by(v,'JAN001').dropCmo,true);
+  assert.equal(by(v,'JAN001').aktif,false);
+  assert.equal(C.rekap(v).upload.n,1);
+  assert.equal(C.rekap(v).slCtn,0.5);
+  assert.equal(next.revisi_dari,undefined);
+  assert.equal(by(run([old,next,{...old,no_po:'JAN002'}]),'JAN001').aktif,true);
+  assert.equal(by(run([old,next],{}),'JAN001').aktif,true);
+  assert.equal(by(run([old,{...next,krm_ke:'DC lain'}]),'JAN001').aktif,true);
+  assert.equal(by(run([old,{...next,lines:[{...line,qty_ctn:3}]}]),'JAN001').aktif,true);
+});
+
+test('revisi setelah expired: 30 dari 50 + 50 karton = 30%, loss per PLU konsisten', () => {
+  const old = po('LAMA01',{lines:[{...line,qty_ctn:50}]});
+  const next = po('BARU01',{tgl_po:'2026-12-05',tgl_expired:'2026-12-12',revisi_dari:'LAMA01',lines:[{...line,qty_ctn:50,hrg_sat:2000}]});
+  const v = C.allocate(data([old,next],{kirim:{BARU01:{mode:'sebagian',lines:{1:30}}}}),'2026-12-10');
+  assert.equal(by(v,'LAMA01').aktif,false);
+  const r = C.rekap(v);
+  assert.equal(r.upload.n,2);
+  assert.equal(r.ctnFinal,100);
+  assert.equal(r.slCtn,0.3);
+  assert.equal(C.rekapJenis(v)[0].pemenuhan,0.4);
+  assert.equal(C.lossSku(v).rekap[0].qty_loss,70);
+  assert.equal(r.totalLoss,90000);
+});

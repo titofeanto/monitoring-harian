@@ -239,7 +239,7 @@
     const no = esc(p.no_po), busy = S.busy === p.no_po, dis = busy || S.busy ? ' disabled' : '';
     let h = msgHtml('po:' + p.no_po);
     if (p.status === 'digantikan') {   // PO mati: tidak ada tombol kirim; pusat bisa membatalkan konfirmasi yang terlanjur dibuat
-      h += '<p class="po-k">PO mati, sudah diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' PO ini sudah dikonfirmasi kirim oleh ' + esc(oleh(p.kirim.oleh)) + ': cek apakah dobel dengan PO pengganti.' : '') + '</p>';
+      h += '<p class="po-k">' + (p.telat ? 'Revisi setelah expired. PO lama tetap masuk SL. ' : 'PO lama tidak masuk SL. ') + 'PO mati, sudah diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' PO ini sudah dikonfirmasi kirim oleh ' + esc(oleh(p.kirim.oleh)) + ': cek apakah dobel dengan PO pengganti.' : '') + '</p>';
       h += '<div class="po-act"><button type="button" class="btn plain" data-act="ganti-salin">Salin untuk WA</button></div>';
       if (!p.dikirimLama || DATA.peran !== 'pusat') return h;
       if (S.conf === 'b:' + p.no_po) return h + '<div class="confirm"><span>Batalkan konfirmasi PO ' + no + '?</span><button type="button" class="btn plain" data-act="tutup">Tidak</button><button type="button" class="btn danger" data-act="batal-ok" data-no="' + no + '"' + dis + '>' + (busy ? 'Menyimpan…' : 'Ya, batalkan') + '</button></div>';
@@ -293,6 +293,8 @@
   }
   const perlu = p => katPo(p) !== 'selesai';
   function kalimat(p) {
+    if (p.dropCmo) return ['', 'CMO dimajukan ke ' + esc(p.digantiOleh) + ' · PO lama di luar SL'];
+    if (p.telat) return ['bad', 'Revisi setelah expired · PO lama tetap masuk SL · pengganti ' + esc(p.digantiOleh)];
     if (p.status === 'digantikan') return ['bad', 'Diganti PO ' + esc(p.digantiOleh) + '. Jangan diproses.' + (p.dikirimLama ? ' Sudah terlanjur dikonfirmasi kirim.' : '')];
     if (p.status === 'expired_belum') return ['bad', 'PO Mati, lewat ' + tgl(p.tgl_expired) + ', belum dijawab'];
     if (p.status === 'terkirim') return ['', 'Terkirim ' + (p.kirim.mode === 'lengkap' ? 'lengkap' : 'sebagian, SL ' + pct(p.sl)) + (p.nilaiHilang > 0 ? ' · loss ' + rp(p.nilaiHilang) : '')];
@@ -379,8 +381,8 @@
   const pcF = v => v == null ? '–' : (Math.round(v * 1000) / 10).toLocaleString('id-ID') + '%';
   function jenisRkHtml() {
     if (!RJ.length) return '';
-    return '<div class="po-jr"><div class="po-fu-h"><b>Pemenuhan per jenis PO</b><span class="po-k">nilai dikirim / nilai PO final</span></div><div class="scroll"><table class="po-tbl"><thead><tr><th>Jenis</th><th class="n">PO</th><th class="n">Pemenuhan</th><th class="n">Dikirim</th><th class="n">Loss</th><th class="n">Berjalan</th></tr></thead><tbody>' +
-      RJ.map(x => '<tr><td><b>' + JN[x.jenis] + '</b></td><td class="n">' + x.r.upload.n + '</td><td class="n ' + (x.pemenuhan != null && x.pemenuhan < 1 ? 'neg' : '') + '"><b>' + pcF(x.pemenuhan) + '</b></td><td class="n">' + rp(x.r.terkirim.nilai) + '</td><td class="n ' + (x.r.totalLoss > 0 ? 'neg' : '') + '">' + rp(x.r.totalLoss) + '</td><td class="n">' + (x.r.berjalan.n + x.r.matiBelum.n) + ' PO</td></tr>').join('') +
+    return '<div class="po-jr"><div class="po-fu-h"><b>Pemenuhan per jenis PO</b><span class="po-k">SL berdasarkan karton PO final</span></div><div class="scroll"><table class="po-tbl"><thead><tr><th>Jenis</th><th class="n">PO</th><th class="n">SL karton</th><th class="n">Pemenuhan Rp</th><th class="n">Dikirim</th><th class="n">Loss</th><th class="n">Berjalan</th></tr></thead><tbody>' +
+      RJ.map(x => '<tr><td><b>' + JN[x.jenis] + '</b></td><td class="n">' + x.r.upload.n + '</td><td class="n">' + pcF(x.r.slCtn) + '</td><td class="n ' + (x.pemenuhan != null && x.pemenuhan < 1 ? 'neg' : '') + '"><b>' + pcF(x.pemenuhan) + '</b></td><td class="n">' + rp(x.r.terkirim.nilai) + '</td><td class="n ' + (x.r.totalLoss > 0 ? 'neg' : '') + '">' + rp(x.r.totalLoss) + '</td><td class="n">' + (x.r.berjalan.n + x.r.matiBelum.n) + ' PO</td></tr>').join('') +
       '</tbody></table></div></div>';
   }
   function rekapHtml() {
@@ -390,10 +392,11 @@
     const tot = r.upload.nilai || 1, pc = v => Math.round(v / tot * 1000) / 10;
     const row = (k, l, g, loss) => '<li><span class="po-dot ' + k + '" aria-hidden="true"></span><span>' + l + ' <span class="po-k">' + g.n + ' PO</span></span><b class="' + (loss && g.nilai > 0 ? 'neg' : '') + '">' + rp(g.nilai) + '</b></li>';
     const pcTxt = r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '%';
-    return fold('rekap', 'Rekap loss', 'Total loss <b' + (r.totalLoss > 0 ? ' class="neg"' : '') + '>' + rp(r.totalLoss) + '</b>' + (pcTxt ? ' · ' + pcTxt : '') + ' dari ' + r.upload.n + ' PO' + (rkFiltered() ? ' (sesuai filter)' : '') + RJ.filter(x => x.jenis !== 'cek' && x.pemenuhan != null).map(x => ' · ' + JN[x.jenis] + ' ' + pcF(x.pemenuhan)).join(''), (rkFiltered() ? '<p class="po-msg po-rkf" role="status">Mengikuti filter: ' + esc(filterTxt()) + '</p>' : '') + '<div class="po-fa"><span class="po-k">Nilai PO diunggah ' + rp(r.upload.nilai) + '</span><button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button></div>' +
+    return fold('rekap', 'Rekap loss', 'Total loss <b' + (r.totalLoss > 0 ? ' class="neg"' : '') + '>' + rp(r.totalLoss) + '</b>' + (pcTxt ? ' · ' + pcTxt : '') + ' dari ' + r.upload.n + ' PO' + (rkFiltered() ? ' (sesuai filter)' : '') + RJ.filter(x => x.jenis !== 'cek' && x.r.slCtn != null).map(x => ' · SL ' + JN[x.jenis] + ' ' + pcF(x.r.slCtn)).join(''), (rkFiltered() ? '<p class="po-msg po-rkf" role="status">Mengikuti filter: ' + esc(filterTxt()) + '</p>' : '') + '<div class="po-fa"><span class="po-k">Nilai PO diunggah ' + rp(r.upload.nilai) + '</span><button type="button" class="btn sm ic" data-act="x-rekap">' + svg('down') + 'Ekspor Excel</button></div>' +
       '<div class="po-rk-big"><small>Total loss</small><b' + (r.totalLoss > 0 ? '' : ' class="nol"') + '>' + rp(r.totalLoss) + '</b><span class="po-k">' + (r.pctLoss == null ? '' : (Math.round(r.pctLoss * 1000) / 10).toLocaleString('id-ID') + '% dari nilai PO diunggah') + '</span></div>' +
       '<div class="po-stack" role="img" aria-label="' + seg.map(x => x[2] + ' ' + pc(x[1]) + ' persen').join(', ') + '">' + seg.filter(x => x[1] > 0).map(x => '<i class="' + x[0] + '" style="width:' + pc(x[1]) + '%"></i>').join('') + '</div>' +
-      '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati (stok kosong)', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
+      '<ul class="po-rk-l">' + row('terkirim', 'Terkirim', r.terkirim) + row('sebagian', 'Loss kirim sebagian', r.lossSebagian, 1) + row('mati', 'Loss PO Mati dan revisi terlambat', r.lossMati, 1) + row('belum', 'PO Mati belum dijawab', r.matiBelum) + row('jalan', 'Masih berjalan', r.berjalan) + '</ul>' +
+      (r.ctnFinal ? '<p class="po-k">SL karton · ' + nf(r.ctnKirim) + ' / ' + nf(r.ctnFinal) + ' · ' + pcF(r.slCtn) + '</p>' : '') +
       jenisRkHtml() + lossFuHtml() +
       '<p class="hint">Nilai = karton x HRG SAT, sebelum diskon dan PPN. PO Mati belum dijawab belum dihitung.</p>', false, 'po-rekap');
   }
@@ -412,8 +415,8 @@
     const L = ['Loss PO IDM ' + (DATA.dt.nama || DATA.dt.kode) + ', per ' + tgl(DATA.today, 1) + (rkFiltered() ? ' (' + filterTxt() + ')' : ''), '- Total loss ' + rp(r.totalLoss) + pc + ' dari ' + rp(r.upload.nilai) + ', ' + r.upload.n + ' PO',
       '- Kirim sebagian: ' + r.lossSebagian.n + ' PO, ' + rp(r.lossSebagian.nilai), '- PO Mati stok kosong: ' + r.lossMati.n + ' PO, ' + rp(r.lossMati.nilai)];
     if (r.matiBelum.n) L.push('- PO Mati belum dijawab: ' + r.matiBelum.n + ' PO, ' + rp(r.matiBelum.nilai));
-    const pj = RJ.filter(x => x.pemenuhan != null);
-    if (pj.length) { L.push('', 'Pemenuhan per jenis PO:'); pj.forEach(x => L.push('- ' + JN[x.jenis] + ': ' + pcF(x.pemenuhan) + ' (' + x.r.upload.n + ' PO, loss ' + rp(x.r.totalLoss) + ')')); }
+    const pj = RJ.filter(x => x.r.slCtn != null);
+    if (pj.length) { L.push('', 'Pemenuhan per jenis PO:'); pj.forEach(x => L.push('- ' + JN[x.jenis] + ': SL karton ' + pcF(x.r.slCtn) + ', nilai ' + pcF(x.pemenuhan) + ' (' + x.r.upload.n + ' PO, loss ' + rp(x.r.totalLoss) + ')')); }
     if (LS.rekap.length) { L.push('', 'SKU perlu follow up:'); LS.rekap.slice(0, FU_N).forEach((x, i) => L.push((i + 1) + '. ' + x.nama + ': ' + x.kali + 'x loss, ' + nf(x.qty_loss) + ' ctn, ' + rp(x.nilai))); if (LS.rekap.length > FU_N) L.push('+' + (LS.rekap.length - FU_N) + ' SKU lain di file Excel'); }
     return L.join('\n');
   }
@@ -474,12 +477,12 @@
   function eksporRekap() {
     const r = REKAP, g = (l, x) => [l, x.n, Math.round(x.nilai)];
     unduh('PO-IDM-rekap-loss', [
-      ['Rekap', [['Kategori', 'Jumlah PO', 'Nilai (Rp)'], g('PO diunggah', r.upload), g('Terkirim (nilai dikirim)', r.terkirim), g('Loss kirim sebagian', r.lossSebagian), g('Loss PO Mati (stok kosong)', r.lossMati), g('PO Mati belum dijawab', r.matiBelum), g('Masih berjalan', r.berjalan), ['Total loss', r.lossSebagian.n + r.lossMati.n, Math.round(r.totalLoss)], ['Loss / nilai diunggah', '', r.pctLoss == null ? '' : Math.round(r.pctLoss * 10000) / 100 + '%'], [], ['Filter: ' + (rkFiltered() ? filterTxt() : 'semua PO')], ['Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN.']], [30, 12, 16]],
-      ['Per jenis PO', [['Jenis PO', 'Jumlah PO', 'Nilai PO (Rp)', 'Nilai dikirim (Rp)', 'Loss (Rp)', 'Pemenuhan', 'PO berjalan / belum dijawab']]
-        .concat(RJ.map(x => [JN[x.jenis], x.r.upload.n, Math.round(x.r.upload.nilai), Math.round(x.r.terkirim.nilai), Math.round(x.r.totalLoss), x.pemenuhan == null ? '' : Math.round(x.pemenuhan * 10000) / 100 + '%', x.r.berjalan.n + x.r.matiBelum.n]))
-        .concat([[], ['Reguler = umur PO 6-7 hari, CMO = 1-2 hari (umur = berlaku s.d. - terbit), kecuali ditandai manual. Pemenuhan = nilai dikirim / (dikirim + loss).']]), [22, 10, 16, 16, 14, 11, 16]],
+      ['Rekap', [['Kategori', 'Jumlah PO', 'Nilai (Rp)'], g('PO diunggah', r.upload), g('Terkirim (nilai dikirim)', r.terkirim), g('Loss kirim sebagian', r.lossSebagian), g('Loss PO Mati dan revisi terlambat', r.lossMati), g('PO Mati belum dijawab', r.matiBelum), g('Masih berjalan', r.berjalan), ['Total loss', r.lossSebagian.n + r.lossMati.n, Math.round(r.totalLoss)], ['Loss / nilai diunggah', '', r.pctLoss == null ? '' : Math.round(r.pctLoss * 10000) / 100 + '%'], [], ['Filter: ' + (rkFiltered() ? filterTxt() : 'semua PO')], ['Nilai = karton x HRG SAT barang Unilever terpetakan, sebelum diskon dan PPN.']], [30, 12, 16]],
+      ['Per jenis PO', [['Jenis PO', 'Jumlah PO', 'Nilai PO (Rp)', 'Nilai dikirim (Rp)', 'Loss (Rp)', 'Pemenuhan Rp', 'PO berjalan / belum dijawab', 'Karton final', 'Karton dikirim', 'SL karton']]
+        .concat(RJ.map(x => [JN[x.jenis], x.r.upload.n, Math.round(x.r.upload.nilai), Math.round(x.r.terkirim.nilai), Math.round(x.r.totalLoss), x.pemenuhan == null ? '' : Math.round(x.pemenuhan * 10000) / 100 + '%', x.r.berjalan.n + x.r.matiBelum.n, x.r.ctnFinal, x.r.ctnKirim, pcF(x.r.slCtn)]))
+        .concat([[], ['Reguler = umur PO 6-7 hari, CMO = 1-2 hari (umur = berlaku s.d. - terbit), kecuali ditandai manual. Pemenuhan = nilai dikirim / (dikirim + loss).']]), [22, 10, 16, 16, 14, 15, 16, 15, 15, 13]],
       ['Per PO', [['No PO', 'Jenis PO', 'Umur (hari)', 'Tgl PO', 'Berlaku s.d.', 'Status', 'Nilai PO', 'Nilai dikirim', 'Loss', 'Service level']]
-        .concat(VIEW.po.filter(rkOk).map(p => [p.no_po, JN[p.jenis] + (p.jenisManual ? ' (manual)' : ''), p.umur == null ? '' : p.umur, p.tgl_po, p.tgl_expired, LBL[p.status] || p.status, Math.round(p.nilaiPo), Math.round(p.nilaiKirim || 0), Math.round(p.nilaiHilang || 0), p.sl == null ? '' : Math.round(p.sl * 1000) / 10 + '%'])), [12, 18, 8, 11, 11, 28, 14, 14, 14, 12]],
+        .concat(VIEW.po.filter(rkOk).map(p => [p.no_po, JN[p.jenis] + (p.jenisManual ? ' (manual)' : ''), p.umur == null ? '' : p.umur, p.tgl_po, p.tgl_expired, p.telat ? 'Diganti setelah expired, masuk SL' : p.dropCmo ? 'CMO dimajukan, di luar SL' : LBL[p.status] || p.status, Math.round(p.nilaiPo), Math.round(p.nilaiKirim || 0), Math.round(p.nilaiHilang || 0), p.sl == null ? '' : Math.round(p.sl * 1000) / 10 + '%'])), [12, 18, 8, 11, 11, 28, 14, 14, 14, 12]],
       ['Rekap SKU', [['PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Berapa kali loss (PO)', 'Total karton loss', 'Total nilai loss (Rp)', 'No PO yang loss']]
         .concat(LS.rekap.map(x => [x.plu, x.nama, x.barcode, x.sku, x.kali, x.qty_loss, Math.round(x.nilai), x.po.join(', ')])), [10, 40, 16, 12, 12, 12, 16, 40]],
       ['Detail SKU', [['No PO', 'Jenis PO', 'Tgl terbit', 'Berlaku s.d.', 'Status PO', 'PLU', 'Nama barang', 'Barcode', 'SKU DT', 'Qty PO (ctn)', 'Qty dikirim (ctn)', 'Qty loss (ctn)', 'HRG SAT per ctn', 'Nilai loss (Rp)']]

@@ -114,10 +114,41 @@
     return out;
   }
 
+  // Jadwal pemajuan yang dikonfirmasi IDM. Jangan menebak penggantian dari kemiripan PO rutin.
+  const jadwalCmo = [['2027-01-05', '2026-12-26']];
+  function tautCmo(data) {
+    const rows = data.po || [], refs = new Set(rows.map(p => String(p.revisi_dari || '').toUpperCase()));
+    const links = new Map();
+    for (const [awal, maju] of jadwalCmo) {
+      const index = new Map();
+      for (const p of rows) {
+        if (![awal, maju].includes(p.tgl_po) || !p.dt_kode || !p.krm_ke || jenisPo(p, data.jenis).jenis !== 'cmo') continue;
+        if (!p.lines?.length || p.lines.some(l => !l.plu || !(+l.qty_ctn > 0))) continue;
+        const key = JSON.stringify([p.dt_kode, p.krm_ke, p.lines.map(l => [String(l.plu), +l.qty_ctn]).sort()]);
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(p);
+      }
+      for (const pair of index.values()) {
+        if (pair.length !== 2 || pair.some(p => p.revisi_dari || refs.has(p.no_po.toUpperCase()))) continue;
+        const old = pair.find(p => p.tgl_po === awal), newer = pair.find(p => p.tgl_po === maju);
+        if (!old || !newer || modeOf(data, old.no_po) || !confirmed(data, newer.no_po)) continue;
+        if (!old.diunggah_pada || !(newer.diunggah_pada > old.diunggah_pada)) continue;
+        links.set(newer, old.no_po);
+      }
+    }
+    return rows.map(p => links.has(p) ? { ...p, revisi_dari:links.get(p), majuCmo:true } : p);
+  }
+
   function allocate(data, today) {
     const map = buildMap(data);                     // stokBc ini salinan kerja; data tidak diubah
-    const ganti = penggantiMap(data.po);
-    const items = (data.po || []).map(po => {
+    const rows = tautCmo(data), ganti = penggantiMap(rows);
+    // Gunakan tanggal terbit pengganti langsung, bukan hari halaman dibuka atau revisi terakhir.
+    const direct = new Map();
+    for (const p of rows) if (p.revisi_dari) {
+      const key = p.revisi_dari.toUpperCase();
+      direct.set(key, direct.has(key) ? null : p);
+    }
+    const items = rows.map(po => {
       const flags = dateFlags(po, today);
       const kirim = (data.kirim || {})[po.no_po] || null;
       const terkirim = confirmed(data, po.no_po), kosong = modeOf(data, po.no_po) === 'kosong';
@@ -174,7 +205,10 @@
       const mapped = x.lines.filter(uli);
       let status, sl = null, nilaiHilang = 0, nilaiKirim = 0;
       const nilaiPo = mapped.reduce((s, l) => s + nilaiLn(l), 0);
-      if (x.digantiOleh) status = 'digantikan';   // tidak dihitung stok, loss, atau rekap
+      const next = direct.get(x.po.no_po.toUpperCase());
+      const telat = !!(x.digantiOleh && next && x.po.tgl_expired && next.tgl_po > x.po.tgl_expired && !x.nonUli);
+      let ctnKirim = 0;
+      if (x.digantiOleh && !telat) status = 'digantikan';
       else if (x.nonUli) status = 'non_uli';
       else if (x.terkirim) {
         status = 'terkirim';
@@ -190,8 +224,9 @@
           const per = perPlu[plu] > 0 ? hrgPlu[plu] / perPlu[plu] : 0;
           nilaiKirim += k * per; nilaiHilang += (perPlu[plu] - k) * per;
         });
+        ctnKirim = kirimQty;
         sl = poQty > 0 ? kirimQty / poQty : null;
-      } else if (x.kosong) { status = 'mati_kosong'; sl = 0; nilaiHilang = nilaiPo; }
+      } else if (telat || x.kosong) { status = 'mati_kosong'; sl = 0; nilaiHilang = nilaiPo; }
       else if (x.flags.expired) status = 'expired_belum';
       else if (!map.adaStok) status = 'stok_kosong_data';
       else if (!mapped.length) status = 'belum_map';
@@ -201,10 +236,14 @@
         sl = butuh > 0 ? dapat / butuh : null;
         nilaiHilang = mapped.reduce((s, l) => s + l.kurangCtn * (+l.hrg_sat || 0), 0);
       }
+      const statusSL = status;
+      if (telat) status = 'digantikan';
+      const final = statusSL === 'terkirim' || statusSL === 'mati_kosong';
+      const ctnFinal = final ? mapped.reduce((s,l) => s + Number(l.qty_ctn || 0), 0) : 0;
       const hargaBeda = x.lines.filter(l => uli(l) && l.harga.status !== 'sesuai').length;
       const j = jenisPo(x.po, data.jenis);
       const itLn = x.lines.filter(l => l.itPcs > 0), itEta = itLn.reduce((a, l) => l.it.reduce((b, e) => e.eta && (!b || e.eta < b) ? e.eta : b, a), '');
-      return Object.assign({}, x.po, { flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, urutan: x.urutan || null, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines, digantiOleh: x.digantiOleh, dikirimLama: !!x.digantiOleh && x.terkirim });
+      return Object.assign({}, x.po, { telat, statusSL, ctnFinal, ctnKirim, dropCmo: !!next?.majuCmo, flags: x.flags, aktif: x.aktif, kirim: x.kirim, status, sl, nilaiHilang, nilaiKirim, nilaiPo, hargaBeda, urutan: x.urutan || null, itBaris: itLn.length, itEta, jenis: j.jenis, umur: j.umur, jenisManual: j.manual, lines: x.lines, digantiOleh: x.digantiOleh, dikirimLama: !!x.digantiOleh && x.terkirim });
     });
     // Daftar PO mati karena revisi, termasuk PO lama yang belum pernah diunggah (diketahui dari catatan PO penggantinya).
     const diganti = Object.keys(ganti).map(lama => {
@@ -337,15 +376,19 @@
   function rekap(view) {
     const g = () => ({ n: 0, nilai: 0 }), r = { upload: g(), terkirim: g(), lossSebagian: g(), lossMati: g(), berjalan: g(), matiBelum: g() };
     view.po.forEach(p => {
-      if (p.status === 'non_uli' || p.status === 'digantikan') return;   // PO tanpa barang Unilever atau sudah diganti tidak ikut rekap
+      const st = p.statusSL || p.status;
+      if (st === 'non_uli' || st === 'digantikan') return;   // PO tanpa barang Unilever atau sudah diganti tidak ikut rekap
       r.upload.n++; r.upload.nilai += p.nilaiPo;
-      if (p.status === 'terkirim') {
+      if (st === 'terkirim') {
         r.terkirim.n++; r.terkirim.nilai += p.nilaiKirim;
         if (p.nilaiHilang > 0) { r.lossSebagian.n++; r.lossSebagian.nilai += p.nilaiHilang; }
-      } else if (p.status === 'mati_kosong') { r.lossMati.n++; r.lossMati.nilai += p.nilaiHilang; }
-      else if (p.status === 'expired_belum') { r.matiBelum.n++; r.matiBelum.nilai += p.nilaiPo; }
+      } else if (st === 'mati_kosong') { r.lossMati.n++; r.lossMati.nilai += p.nilaiHilang; }
+      else if (st === 'expired_belum') { r.matiBelum.n++; r.matiBelum.nilai += p.nilaiPo; }
       else { r.berjalan.n++; r.berjalan.nilai += p.nilaiPo; }
     });
+    r.ctnFinal = view.po.reduce((s,p) => s + (p.ctnFinal || 0), 0);
+    r.ctnKirim = view.po.reduce((s,p) => s + (p.ctnKirim || 0), 0);
+    r.slCtn = r.ctnFinal ? r.ctnKirim / r.ctnFinal : null;
     r.totalLoss = r.lossSebagian.nilai + r.lossMati.nilai;
     r.pctLoss = r.upload.nilai > 0 ? r.totalLoss / r.upload.nilai : null;
     return r;
@@ -395,7 +438,8 @@
   function lossSku(view) {
     const detail = [];
     view.po.forEach(p => {
-      if (p.status !== 'terkirim' && p.status !== 'mati_kosong') return;
+      const st = p.statusSL || p.status;
+      if (st !== 'terkirim' && st !== 'mati_kosong') return;
       const per = {};
       p.lines.filter(uli).forEach(l => {
         const x = per[l.plu] || (per[l.plu] = { plu: String(l.plu), nama: l.nama, barcode: l.res.barcodes.join(', '), sku: l.harga.sku || '', ctn: 0, nilai: 0 });
@@ -404,7 +448,7 @@
       Object.keys(per).forEach(plu => {
         const x = per[plu];
         let kirim = 0;
-        if (p.status === 'terkirim') { const q = p.kirim.lines && p.kirim.lines[plu]; kirim = Math.min(x.ctn, q != null ? +q : (p.kirim.mode === 'lengkap' ? x.ctn : 0)); }
+        if (st === 'terkirim') { const q = p.kirim.lines && p.kirim.lines[plu]; kirim = Math.min(x.ctn, q != null ? +q : (p.kirim.mode === 'lengkap' ? x.ctn : 0)); }
         const loss = x.ctn - kirim;
         if (loss <= 0) return;
         const hrg = x.ctn > 0 ? x.nilai / x.ctn : 0;
