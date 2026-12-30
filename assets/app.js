@@ -1123,6 +1123,7 @@ if (typeof module !== 'undefined') {
   }
   document.addEventListener('change', e => { const sel = e.target.closest && e.target.closest('select[data-sortlist]'); if (sel) applySort($(sel.dataset.sortlist)); });
 
+  if (window.matchMedia('(min-width:1280px)').matches) $('trend').open = true;   // tiga kolom: tren mengisi kolom kanan
   const overview = $('tOverview');
   overview.dataset.metric = 'ss';
   $('ovMetric').addEventListener('click', event => {
