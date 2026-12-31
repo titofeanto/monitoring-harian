@@ -305,6 +305,9 @@
     (data.stok || []).forEach(r => { const bc = skuBc[r[0]]; if (bc && !isiBc[bc]) isiBc[bc] = +r[4] || 0; });
     const IT = itHitung(data), bcSkuB = {};
     Object.keys(skuBc).forEach(k => { (bcSkuB[String(skuBc[k])] = bcSkuB[String(skuBc[k])] || []).push(k); });
+    const stokSku = {};
+    (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); });
+    const alternatif = buatAlternatif(data, bcSkuB, stokSku, itPeta(data), isiPerSku(data));
     const akhir = {}, src = (data.barkos && data.barkos.rows) || [];
     src.forEach((r, i) => { akhir[String(r.plu)] = i; });
     const awal = {}; src.forEach((r, i) => { if (!has(awal, String(r.plu))) awal[String(r.plu)] = i; });
@@ -342,7 +345,15 @@
       bcs.forEach(bc => (bcSkuB[bc] || []).forEach(k => { itCtn += IT.ctn[k] || 0; (IT.ship[k] || []).forEach(x => { const y = itShip.find(z => z.no === x.no); if (y) y.ctn += x.ctn; else itShip.push({ no: x.no, eta: x.eta, ctn: x.ctn }); }); }));
       itShip.sort((a, b) => (a.eta || '9') < (b.eta || '9') ? -1 : 1);
       if (itCtn > 0 && (kategori === 'stok_kosong' || kategori === 'po_kosong')) kategori = 'tunggu_it';
-      return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn, itCtn, itShip });
+      // Pengganti hanya disarankan bila stok SKU aslinya tidak cukup; yang ada stoknya didahulukan
+      const kurang = ['po_kosong', 'stok_kosong', 'tunggu_it'].indexOf(kategori) >= 0 || (kategori === 'penuhi' && po.some(x => !x.cukup));
+      const skus = []; bcs.forEach(bc => (bcSkuB[bc] || []).forEach(k => { if (skus.indexOf(k) < 0) skus.push(k); }));
+      const alt = [];   // barcode sama (kode SKU lama dan baru) digabung jadi satu saran
+      if (kurang) alternatif(skus, bcs, String(row.plu)).sort((a, b) => b.stokPcs - a.stokPcs || b.itCtn - a.itCtn).forEach(a => {
+        const y = alt.find(z => z.barcode === a.barcode && (!a.isi || z.isi === a.isi));
+        if (y) { y.stokPcs += a.stokPcs; y.itCtn += a.itCtn; y.sku += ', ' + a.sku; } else alt.push(a);
+      });
+      return Object.assign({}, row, { kategori, po, poLalu, stokCtn: ctn, itCtn, itShip, alternatif: alt });
     });
   }
 
@@ -500,17 +511,12 @@
       return c.every(x => x[0] === c[0][0]) ? { h: [c[0][0], TANPA, c[0][2]], dari: 'nama' } : { h: [TANPA, TANPA, c[0][2]], dari: '' };
     };
   }
-  function stokAktif(data) {
-    const map = buildMap(data), skuBc = data.skuBc || {}, jual = data.jualMgg || {};
-    const bcSku = {};
-    Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
-    const stokSku = {}, isiSku = {};
-    (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
-    const hier = hierBaca(data), IT = itPeta(data), isiK = isiPerSku(data);
-    // Kandidat lintas barcode hanya untuk ditinjau. Satu SKU bisa terkait beberapa PLU.
+  /* SKU pengganti: kode lain dengan parent SKU atau basepack sama yang punya stok atau intransit. Hanya untuk ditinjau; satu SKU bisa terkait beberapa PLU. */
+  function buatAlternatif(data, bcSku, stokSku, IT, isiK) {
+    const skuBc = data.skuBc || {}, merek = n => String(n || '').split(' ')[0].replace(/[^a-z]/gi, '').toUpperCase();
     const keluarga = data.keluargaSku || {};
     const tersedia = Object.keys(keluarga).filter(k => stokSku[k] > 0 || IT[k] > 0);
-    function alternatif(skus, bcs, plu) {
+    return function (skus, bcs, plu) {
       const asal = skus.map(k => keluarga[k]).filter(Boolean);
       // Referensi gudang Bango 920 g untuk ditinjau, tanpa mengubah mapping IDM 950 g.
       const cekBango = plu === '20117107' && bcs.includes('8999999578282');
@@ -526,14 +532,24 @@
         const barcode = String(skuBc[sku] || masterBc || '');
         if (!barcode || bcs.includes(barcode) || skus.includes(sku)) continue;
         const samaParent = parent && asal.some(a => a[0] === parent);
-        const samaPack = pack && asal.some(a => a[1] === pack);
+        const mrk = merek((keluarga[sku] || [])[3]);
+        const samaPack = pack && asal.some(a => a[1] === pack && (!mrk || !merek(a[3]) || merek(a[3]) === mrk));   // master kadang memakai satu kode basepack untuk dua merek
         const manual = cekBango && barcode === '8999999638054';
         if (!samaParent && !samaPack && !manual) continue;
         hasil.push({ sku, barcode, dasar: samaParent ? 'Parent SKU ' + parent : samaPack ? 'Basepack ' + pack : 'Bango 920 g · konfirmasi ke IDM',
-          stokPcs: stokSku[sku] || 0, isi: isiK[sku] || 0, itCtn: IT[sku] || 0 });
+          nama: (keluarga[sku] || [])[3] || '', stokPcs: stokSku[sku] || 0, isi: isiK[sku] || 0, itCtn: IT[sku] || 0 });
       }
       return hasil;
-    }
+    };
+  }
+  function stokAktif(data) {
+    const map = buildMap(data), skuBc = data.skuBc || {}, jual = data.jualMgg || {};
+    const bcSku = {};
+    Object.keys(skuBc).forEach(sku => { const bc = String(skuBc[sku]); (bcSku[bc] = bcSku[bc] || []).push(sku); });
+    const stokSku = {}, isiSku = {};
+    (data.stok || []).forEach(r => { const k = String(r[0]); stokSku[k] = (stokSku[k] || 0) + (+r[1] || 0) * (+r[4] || 0) + (+r[2] || 0) * 12 + (+r[3] || 0); if (+r[4] > 0) isiSku[k] = +r[4]; });
+    const hier = hierBaca(data), IT = itPeta(data), isiK = isiPerSku(data);
+    const alternatif = buatAlternatif(data, bcSku, stokSku, IT, isiK);
     const out = (data.itemAktif || []).map(it => {
       const [plu, deskripsi, status, frac, supplier, barcode] = it.map(x => x == null ? '' : String(x));
       // Barcode file IDM rancu (pcs atau karton): PLU_MAP jadi acuan; barcode file hanya cadangan bila mapping tidak cocok ke SKU DT

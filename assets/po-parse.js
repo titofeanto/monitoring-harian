@@ -206,12 +206,42 @@
     return { tanggal, rows };
   }
 
+  /* Report barkos asli IDM: sheet "BARKOS 28 DEC 26", header CAB, PLU MCG, DESKRIPSI; barcode di kolom tanpa judul sesudah CAB.
+     Nomor minggu dari tanggal di nama sheet, minggu 1 = Senin pertama tahun itu (28 Des 2026 = W52, sama dengan penomoran CF ULI). */
+  const RE_IDM = /^BARKOS (\d{1,2}) ([A-Z]{3})[A-Z]* (\d{2}|\d{4})$/i;
+  const BLN_IDM = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, MEI: 4, JUN: 5, JUL: 6, AUG: 7, AGU: 7, SEP: 8, OCT: 9, OKT: 9, NOV: 10, DEC: 11, DES: 11 };
+  function mingguKe(t) {
+    const senin1 = y => { const d = new Date(Date.UTC(y, 0, 1)); return Date.UTC(y, 0, 1 + (8 - d.getUTCDay()) % 7); };
+    const y = new Date(t).getUTCFullYear(), awal = t >= senin1(y) ? senin1(y) : senin1(y - 1);
+    return Math.floor((t - awal) / 604800000) + 1;
+  }
+  function parseBarkosIdm(sheets, pilih) {
+    const found = Object.keys(sheets).map(n => { const m = RE_IDM.exec(n.trim()), b = m && BLN_IDM[m[2].toUpperCase()]; return m && b !== undefined ? { n, t: Date.UTC(m[3].length === 2 ? 2000 + +m[3] : +m[3], b, +m[1]) } : null; }).filter(Boolean).sort((a, b) => b.t - a.t);
+    if (!found.length) return null;
+    const sel = found.find(f => f.n === pilih) || found[0], aoa = sheets[sel.n] || [];
+    const hi = aoa.slice(0, 10).findIndex(r => { const ns = (r || []).map(normH); return ns.includes('cab') && ns.includes('plu mcg') && ns.includes('deskripsi'); });
+    if (hi < 0) throw new Error(`Header CAB, PLU MCG, dan DESKRIPSI tidak ditemukan di sheet "${sel.n}".`);
+    const hdr = aoa[hi], ix = colIndex(hdr), li = hdr.findIndex(h => /lama|hari/.test(normH(h))), bi = 'barcode' in ix ? ix.barcode : emptyC(hdr[ix.cab + 1]) ? ix.cab + 1 : -1;
+    const rows = aoa.slice(hi + 1).filter(r => r && String(r[ix.cab] == null ? '' : r[ix.cab]).trim().toUpperCase() === 'SON').map(r => ({
+      cab: 'SON', plu: idStr(r[ix['plu mcg']]), desc: r[ix.deskripsi] == null ? '' : String(r[ix.deskripsi]).trim(), barcode: bi >= 0 ? idStr(r[bi]) : '',
+      stock_oh: 'stok dt' in ix ? numOrNull(r[ix['stok dt']]) : null, stock_it: null, remarks_cf: '', lama: li >= 0 ? numOrNull(r[li]) : null }));
+    return Object.assign({ minggu: mingguKe(sel.t), sheet: sel.n, sumber: 'idm', sheets: found.map(f => f.n) }, pluUnik(rows));
+  }
+  /* PLU kembar: isi dari baris paling bawah (dianggap paling baru), urutan di posisi pertama. */
+  function pluUnik(rows) {
+    const akhir = {}, awal = {}, cnt = {};
+    rows.forEach((r, i) => { akhir[r.plu] = i; if (!(r.plu in awal)) awal[r.plu] = i; cnt[r.plu] = (cnt[r.plu] || 0) + 1; });
+    return { rows: rows.filter((r, i) => awal[r.plu] === i).map(r => rows[akhir[r.plu]]), kembar: Object.keys(cnt).filter(k => cnt[k] > 1).map(k => ({ plu: k, desc: rows[akhir[k]].desc, n: cnt[k] })) };
+  }
+
   function parseBarkos(sheets, pilih) {
     sheets = sheets || {};
+    const idm = pilih && !RE_IDM.test(pilih) ? null : parseBarkosIdm(sheets, pilih);
+    if (idm) return idm;
     const found = [];
     Object.keys(sheets).forEach(n => { const m = /^Feedback Barkos W(\d+)$/.exec(n); if (m) found.push({ n, w: +m[1] }); });
     found.sort((a, b) => b.w - a.w);
-    if (!found.length) throw new Error('Sheet "Feedback Barkos W..." tidak ditemukan di file Barkos.');
+    if (!found.length) throw new Error('Sheet "Feedback Barkos W..." (versi CF ULI) atau "BARKOS <tanggal>" (versi IDM) tidak ditemukan di file Barkos.');
     let sel = found[0];
     if (pilih) {
       const m = /^Feedback Barkos W(\d+)(?: \(\d+\))?$/.exec(pilih);
@@ -242,13 +272,8 @@
         lama: li >= 0 ? numOrNull(r[li]) : null
       });
     }
-    /* PLU kembar: baris paling bawah dipakai (dianggap paling baru), yang di atasnya dibuang. */
-    const akhir = {}; rows.forEach((r, i) => { akhir[r.plu] = i; });
-    const cnt = {}; rows.forEach(r => { cnt[r.plu] = (cnt[r.plu] || 0) + 1; });
-    const kembar = Object.keys(cnt).filter(k => cnt[k] > 1).map(k => ({ plu: k, desc: rows[akhir[k]].desc, n: cnt[k] }));
-    const awal = {}; rows.forEach((r, i) => { if (!(r.plu in awal)) awal[r.plu] = i; });
-    const uniq = rows.filter((r, i) => awal[r.plu] === i).map(r => rows[akhir[r.plu]]);
-    return { minggu: sel.w, sheet: sel.n, rows: uniq, kembar, sheets: found.map(f => f.n) };
+    const sumber = rows.some(r => r.lama != null) && !rows.some(r => r.remarks_cf) ? 'idm' : 'cf';   // sheet Feedback Barkos berisi data IDM: ada lama hari, tanpa Remarks CF
+    return Object.assign({ minggu: sel.w, sheet: sel.n, sumber, sheets: found.map(f => f.n) }, pluUnik(rows));
   }
 
   /* Daftar SKU aktif IDM (file ITEM AKTIF, satu sheet per cabang). Header: PLU, DESKRIPSI, STATUS, FRAC, SUPPLIER CABANG <X>, BARCODE.

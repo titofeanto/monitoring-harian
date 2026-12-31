@@ -51,13 +51,13 @@
  *     yang PLU-nya tidak ada di file tetap disimpan
  *   {action:'petakanPlu', code, dt?, plu, jenis:'uli'|'non_uli'|'batal', barcode?, sku?, nama?}   DT berhak atau pusat;
  *     uli = tambah/perbarui mapping PLU ke barcode; non_uli = tandai bukan barang Unilever (dikeluarkan dari hitungan);
- *     batal = hapus tanda non_uli
+ *     batal = hapus tanda non_uli; hapus = buang satu mapping manual (PLU + barcode). uli dengan lama = ubah mapping manual berbarcode itu
  *   {action:'petakanPlu', code, dt?, jenis:'non_uli', items:[{plu, nama?}]}   tandai banyak PLU sekaligus (maks 500);
  *     PLU yang sudah dipetakan ke barang Unilever dilewati (balasan dilewati)
  *   {action:'tandaiJenisPo', code, dt?, items:[no_po], jenis:'reguler'|'cmo'|'lain'|'batal'}   DT berhak atau pusat (maks 200 PO);
  *     tanda manual jenis PO untuk PO yang umurnya bukan 6-7 hari (reguler) atau 1-2 hari (CMO); batal = kembali ke jenis dari umur
  *   {action:'simpanHargaIdm', code, tanggal, rows:[[sku,barcode,isi,mulai,harga]]}   pusat saja, ganti total
- *   {action:'simpanBarkos', code, dt?, minggu, rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu sama ditimpa
+ *   {action:'simpanBarkos', code, dt?, minggu, sumber?:'idm'|'cf', rows:[{cab,plu,desc,barcode,stock_oh,stock_it,remarks_cf,lama}]}   minggu dan versi sama ditimpa
  *   Skrip hanya menyimpan dan membaca; halaman yang menghitung. Kolom "oleh" berisi peran:dt_kode saja, tidak pernah kode akses.
  *
  * Skrip sendiri tidak menghitung pencapaian/insentif: halaman web yang
@@ -2847,7 +2847,7 @@ const PO_HEADERS = {
   PLU_MAP: ['plu', 'barcode', 'material', 'deskripsi', 'diunggah_pada', 'jenis', 'oleh'],
   HARGA_IDM: ['sku', 'barcode', 'isi', 'mulai', 'harga', 'tanggal_pl'],
   PO_IDM_JENIS: ['no_po', 'dt_kode', 'jenis', 'oleh', 'pada'],
-  BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode'],
+  BARKOS: ['minggu', 'cab', 'plu', 'desc', 'barcode', 'stock_oh', 'stock_it', 'remarks_cf', 'lama', 'diunggah_pada', 'dt_kode', 'sumber'],
   IDM_ITEM_AKTIF: ['plu', 'deskripsi', 'status', 'frac', 'supplier', 'barcode', 'diunggah_pada', 'oleh'],
   INTRANSIT: ['dt_kode', 'shipment', 'status', 'tgl_kirim', 'eta', 'rencana', 'material', 'deskripsi', 'qty_ctn', 'diunggah_pada', 'diunggah_oleh'],
   INTRANSIT_MASUK: ['dt_kode', 'shipment', 'oleh', 'pada'],
@@ -2908,6 +2908,7 @@ function idmKeluargaSku_(rows, needed) {
   const parent = rankColIdx_(header, ['parent_sku']);
   const pack = rankColIdx_(header, ['LEVEL-9', 'basepack']);
   const barcode = rankColIdx_(header, ['barcode']);
+  const nama = [rankColIdx_(header, ['parent_desc']), rankColIdx_(header, ['nama_basepack'])];
   const result = Object.create(null);
   const code = value => {
     const id = String(value == null ? '' : value).trim();
@@ -2917,9 +2918,38 @@ function idmKeluargaSku_(rows, needed) {
     const row = rows[i], sku = code(row[skuCol]);
     if (!sku || !needed.has(sku)) continue;
     const entry = [code(row[parent]), code(row[pack]), code(row[barcode])];
-    if (entry[0] || entry[1]) result[sku] = entry;
+    if (entry[0] || entry[1]) result[sku] = entry.concat(nama.map(i => i < 0 ? '' : code(row[i])).find(Boolean) || '');
   }
   return result;
+}
+
+/**
+ * Pure. Versi tiap baris Barkos (satu DT): kolom sumber bila terisi; baris lama tanpa sumber ditebak per minggu:
+ * report IDM punya hari tidak ada BPB dan tanpa Remarks CF, selain itu CF ULI. rows = objek { minggu, lama, remarks_cf, sumber }.
+ */
+function barkosSumber_(rows) {
+  const w = Object.create(null);
+  rows.forEach(r => { if (str_(r.sumber)) return; const k = String(+r.minggu), x = w[k] || (w[k] = { lama: false, rem: false }); if (str_(r.lama)) x.lama = true; if (str_(r.remarks_cf)) x.rem = true; });
+  return rows.map(r => str_(r.sumber) || (w[String(+r.minggu)].lama && !w[String(+r.minggu)].rem ? 'idm' : 'cf'));
+}
+/** Pure. { idm|cf: { pada, barkos: { minggu, sumber, rows }, hist: [{ minggu, pada, plu }] } }, hanya versi yang ada isinya. */
+function barkosPerVersi_(bk) {
+  const src = barkosSumber_(bk), out = {};
+  ['idm', 'cf'].forEach(v => {
+    const mine = bk.filter((r, i) => src[i] === v && +r.minggu > 0);
+    if (!mine.length) return;
+    // Barkos terbaru = unggahan terakhir (diunggah_pada), bukan nomor minggu terbesar: nomor minggu tidak punya tahun (W1 Januari harus menang atas W52 Desember)
+    let minggu = 0, terbaru = '';
+    mine.forEach(r => { const t = str_(r.diunggah_pada), m = +r.minggu; if (t > terbaru || (t === terbaru && m > minggu)) { terbaru = t; minggu = m; } });
+    // Riwayat untuk tren: per minggu tersimpan, urut waktu unggah, maks PO_BARKOS_HIST terakhir
+    const hist = Object.create(null);
+    mine.forEach(r => { const m = +r.minggu, t = str_(r.diunggah_pada), h = hist[m] || (hist[m] = { minggu: m, pada: '', plu: [] }); if (t > h.pada) h.pada = t; h.plu.push(str_(r.plu)); });
+    out[v] = { pada: terbaru,
+      barkos: { minggu: minggu, sumber: v, rows: mine.filter(r => +r.minggu === minggu).map(r => ({ cab: str_(r.cab), plu: str_(r.plu), desc: str_(r.desc), barcode: str_(r.barcode),
+        stock_oh: numOrNull_(r.stock_oh), stock_it: numOrNull_(r.stock_it), remarks_cf: str_(r.remarks_cf), lama: numOrNull_(r.lama) })) },
+      hist: Object.keys(hist).map(k => hist[k]).sort((a, b) => a.pada < b.pada ? -1 : a.pada > b.pada ? 1 : a.minggu - b.minggu).slice(-PO_BARKOS_HIST) };
+  });
+  return out;
 }
 
 function respondPoIdm_(me, reg, dtWanted, hal) {
@@ -2961,19 +2991,13 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
   readObjs_(ss, 'HARGA_PL').forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
   hargaObjs.forEach(r => { if (str_(r.sku) && str_(r.barcode)) skuBc[str_(r.sku)] = str_(r.barcode); });
   const harga = hargaObjs.map(r => [str_(r.sku), str_(r.barcode), poNum_(r.isi), iso(r.mulai), poNum_(r.harga)]);
-  // pluMap: [plu, barcode, 'uli'] atau [plu, '', 'non_uli', nama] (nama untuk daftar non ULI di halaman)
-  const pluMap = readObjs_(ss, PO_TABS.map).map(r => str_(r.jenis) === 'non_uli' ? [str_(r.plu), '', 'non_uli', str_(r.deskripsi)] : [str_(r.plu), str_(r.barcode), 'uli']);
-  const bk = readObjs_(ss, PO_TABS.barkos).filter(r => str_(r.dt_kode) === sc.dt_kode);
-  // Barkos terbaru = unggahan terakhir (diunggah_pada), bukan nomor minggu terbesar: nomor minggu tidak punya tahun (W1 Januari harus menang atas W52 Desember)
-  let minggu = 0, terbaru = '';
-  bk.forEach(r => { const t = str_(r.diunggah_pada), m = +r.minggu; if (m > 0 && (t > terbaru || (t === terbaru && m > minggu))) { terbaru = t; minggu = m; } });
-  const barkos = minggu ? { minggu: minggu, rows: bk.filter(r => +r.minggu === minggu).map(r => ({ cab: str_(r.cab), plu: str_(r.plu), desc: str_(r.desc), barcode: str_(r.barcode),
-    stock_oh: numOrNull_(r.stock_oh), stock_it: numOrNull_(r.stock_it), remarks_cf: str_(r.remarks_cf), lama: numOrNull_(r.lama) })) } : null;
-  // Riwayat Barkos untuk tren: per minggu tersimpan, urut waktu unggah (nomor minggu tanpa tahun), maks PO_BARKOS_HIST terakhir
-  const hist = Object.create(null);
-  bk.forEach(r => { const m = +r.minggu; if (!(m > 0)) return; const t = str_(r.diunggah_pada), h = hist[m] || (hist[m] = { minggu: m, pada: '', plu: [] });
-    if (t > h.pada) h.pada = t; h.plu.push(str_(r.plu)); });
-  const barkosHist = Object.keys(hist).map(k => hist[k]).sort((a, b) => a.pada < b.pada ? -1 : a.pada > b.pada ? 1 : a.minggu - b.minggu).slice(-PO_BARKOS_HIST);
+  // pluMap: [plu, barcode, jenis 'uli'|'non_uli', nama, sku, oleh, pada]. oleh terisi = ditandai manual dari halaman (bukan dari file master).
+  const pluMap = readObjs_(ss, PO_TABS.map).map(r => [str_(r.plu), str_(r.jenis) === 'non_uli' ? '' : str_(r.barcode), str_(r.jenis) === 'non_uli' ? 'non_uli' : 'uli',
+    str_(r.deskripsi), str_(r.material), str_(r.oleh), cellText_(r.diunggah_pada, ss, "yyyy-MM-dd'T'HH:mm:ss")]);
+  // Barkos dua versi: report IDM dan report CF ULI, masing-masing dengan minggu terbaru dan riwayat sendiri. barkos/barkosHist = versi yang terakhir diunggah.
+  const barkosVersi = barkosPerVersi_(readObjs_(ss, PO_TABS.barkos).filter(r => str_(r.dt_kode) === sc.dt_kode));
+  const versiBaru = Object.keys(barkosVersi).sort((a, b) => barkosVersi[a].pada < barkosVersi[b].pada ? 1 : -1)[0];
+  const barkos = versiBaru ? barkosVersi[versiBaru].barkos : null, barkosHist = versiBaru ? barkosVersi[versiBaru].hist : [];
   // Stock SKU aktif: daftar item aktif IDM (unggahan pusat) dan rata-rata jual DT per SKU (pcs/minggu) dari Januari tahun berjalan
   // sampai bulan tertutup terakhir (bulan sebelum bulan ini), dipotong ke bulan terakhir data JUAL_SKU. jualPeriode memberi rentang
   // nyata supaya halaman bisa mengingatkan bila data belum sampai closing bulan lalu.
@@ -2997,9 +3021,9 @@ function respondPoIdm_(me, reg, dtWanted, hal) {
   const intransit = intransitOf_(ss, sc.dt_kode, iso);
   const dts = me.peran === 'pusat' ? poDts_().map(k => reg.find(x => x.peran === 'dt' && x.dt_kode === k && x.sheet_id)).filter(Boolean).map(x => ({ kode: x.dt_kode, nama: x.nama_dt })) : [];
   const out = { mode: 'poidm', peran: me.peran, dt: { kode: sc.dt_kode, nama: sc.nama_dt }, dts: dts, today: today, stokTanggal: stokTanggal,
-    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode, intransit: intransit };
+    po: po, kirim: kirim, stok: stok, skuBc: skuBc, harga: harga, pluMap: pluMap, barkos: barkos, barkosVersi: barkosVersi, jenis: jenis, barkosHist: barkosHist, itemAktif: itemAktif, itemPada: itemPada, jualMgg: jualMgg, jualPeriode: jualPeriode, intransit: intransit };
   if (hal === 'stok' && itemAktif.length) { try { Object.assign(out, idmRingkasData_(ss, reg, sc, tutupAbs)); } catch (err) { out.ringkasError = String(err); } }
-  if (hal === 'stok' && itemAktif.length) {
+  if ((hal === 'stok' && itemAktif.length) || (hal === 'barkos' && barkos)) {
     try {
       const dt = reg.find(r => r.peran === 'dt' && r.dt_kode === sc.dt_kode);
       const master = SpreadsheetApp.openById(dt.sheet_id).getSheetByName('MASTER_PRODUK');
@@ -3212,9 +3236,10 @@ function petakanPlu_(body) {
   if (Array.isArray(body.items)) return nonUliMassal_(a, body);
   const plu = poTxt_(body.plu, 40).trim(), jenis = str_(body.jenis);
   if (!plu) return { error: 'bad_request', message: 'PLU kosong.' };
-  if (['uli', 'non_uli', 'batal'].indexOf(jenis) < 0) return { error: 'bad_request', message: 'jenis harus uli, non_uli, atau batal.' };
+  if (['uli', 'non_uli', 'batal', 'hapus'].indexOf(jenis) < 0) return { error: 'bad_request', message: 'jenis harus uli, non_uli, batal, atau hapus.' };
   const barcode = poTxt_(body.barcode, 40).trim(), sku = poTxt_(body.sku, 60).trim(), nama = poTxt_(body.nama).trim();
-  if (jenis === 'uli' && !barcode) return { error: 'bad_request', message: 'Barcode wajib diisi.' };
+  if ((jenis === 'uli' || jenis === 'hapus') && !barcode) return { error: 'bad_request', message: 'Barcode wajib diisi.' };
+  const lama = poTxt_(body.lama, 40).trim();
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -3223,11 +3248,15 @@ function petakanPlu_(body) {
     const mine = rows.filter(r => str_(r[0]) === plu), rest = rows.filter(r => str_(r[0]) !== plu);
     let keep;
     if (jenis === 'uli') {
-      keep = mine.filter(r => !isNon(r) && str_(r[1]) !== barcode);
+      keep = mine.filter(r => !isNon(r) && str_(r[1]) !== barcode && !(lama && str_(r[6]) && str_(r[1]) === lama));
       keep.push([plu, barcode, sku, nama, pada, 'uli', oleh]);
     } else if (jenis === 'non_uli') {
       if (mine.some(r => !isNon(r))) return { error: 'bad_request', message: 'PLU ' + plu + ' sudah dipetakan ke barang Unilever.' };
       keep = [[plu, '', sku, nama, pada, 'non_uli', oleh]];
+    } else if (jenis === 'hapus') {
+      // hanya baris yang ditandai manual (oleh terisi); baris dari file master diubah lewat unggah master
+      keep = mine.filter(r => !(str_(r[6]) && !isNon(r) && str_(r[1]) === barcode));
+      if (keep.length === mine.length) return { error: 'bad_request', message: 'Mapping manual PLU ' + plu + ' tidak ditemukan.' };
     } else {
       keep = mine.filter(r => !isNon(r));
     }
@@ -3364,18 +3393,23 @@ function simpanBarkos_(body) {
   const rows = body.rows;
   if (!Array.isArray(rows) || !rows.length) return { error: 'bad_request', message: 'rows kosong.' };
   if (rows.length > PO_MAX_BARKOS) return { error: 'bad_request', message: 'rows terlalu banyak (maks ' + PO_MAX_BARKOS + ').' };
+  if (body.sumber !== undefined && ['idm', 'cf'].indexOf(body.sumber) < 0) return { error: 'bad_request', message: 'sumber harus idm atau cf.' };
   const pada = poNow_(), dt = a.scope.dt_kode, out = [];
   const numOrEmpty = v => { const n = numOrNull_(v); return n === null ? '' : n; };
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (!r || typeof r !== 'object' || !/^\d{8}$/.test(str_(r.plu).trim())) return { error: 'bad_request', message: 'Baris ' + (i + 1) + ' tidak valid (PLU 8 digit wajib).' };
-    out.push([minggu, poTxt_(r.cab, 10), str_(r.plu).trim(), poTxt_(r.desc), poTxt_(r.barcode, 40), numOrEmpty(r.stock_oh), numOrEmpty(r.stock_it), poTxt_(r.remarks_cf), numOrEmpty(r.lama), pada, dt]);
+    out.push([minggu, poTxt_(r.cab, 10), str_(r.plu).trim(), poTxt_(r.desc), poTxt_(r.barcode, 40), numOrEmpty(r.stock_oh), numOrEmpty(r.stock_it), poTxt_(r.remarks_cf), numOrEmpty(r.lama), pada, dt, '']);
   }
+  const obj = r => ({ minggu: r[0], remarks_cf: r[7], lama: r[8], sumber: r[11] }), sumber = body.sumber || barkosSumber_(out.map(obj))[0];
+  out.forEach(r => { r[11] = sumber; });
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const keep = poRowsOf_(ss, PO_TABS.barkos).filter(r => !(String(+r[0]) === String(minggu) && str_(r[10]) === dt));
+    const lama = poRowsOf_(ss, PO_TABS.barkos), milik = lama.filter(r => str_(r[10]) === dt), src = barkosSumber_(milik.map(obj));
+    milik.forEach((r, i) => { r[11] = src[i]; });   // baris lama tanpa versi ikut ditulis versinya
+    const keep = lama.filter(r => !(String(+r[0]) === String(minggu) && str_(r[10]) === dt && r[11] === sumber));
     writeObjs_(ss, PO_TABS.barkos, PO_HEADERS.BARKOS, keep.concat(out));
   } finally { lock.releaseLock(); }
   return { ok: true, rows: out.length };

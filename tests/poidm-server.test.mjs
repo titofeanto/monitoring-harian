@@ -206,7 +206,7 @@ test('simpanPluMap dan simpanHargaIdm: dt forbidden, pusat mengganti total', () 
   assert.deepEqual(post(ctx, { action: 'simpanHargaIdm', code: PUSAT, tanggal: '2026-11-27', rows: [['S1', 'B1', 12, '2026-11-01', 123456.5], ['S2', 'B2', 24, '2026-11-01', 200]] }), { ok: true, rows: 2 });
   assert.equal(tab(ds, 'HARGA_IDM').length, 3); assert.equal(tab(ds, 'HARGA_IDM')[1][5], '2026-11-27');
   const g = get(ctx, { code: SRG, view: 'poidm' });
-  assert.deepEqual(g.pluMap, [['20000009', '8990000000099', 'uli']]); assert.deepEqual(g.harga[0], ['S1', 'B1', 12, '2026-11-01', 123456.5]);
+  assert.deepEqual(g.pluMap.map(r => r.slice(0, 3)), [['20000009', '8990000000099', 'uli']]); assert.deepEqual(g.harga[0], ['S1', 'B1', 12, '2026-11-01', 123456.5]);
   assert.equal(g.skuBc.S1, 'B1');
   // validasi
   assert.equal(post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: [] }).error, 'bad_request');
@@ -264,7 +264,8 @@ test('petakanPlu: DT memetakan PLU, menandai non ULI, membatalkan; unggah master
   assert.deepEqual(pm(SRG, { plu: '30000001', jenis: 'uli', barcode: '8990000000301', sku: 'SKU301', nama: 'BARANG ULI BARU' }), { ok: true, plu: '30000001', jenis: 'uli' });
   assert.deepEqual(pm(SRG, { plu: '30000002', jenis: 'non_uli', nama: 'ROTI LAIN' }), { ok: true, plu: '30000002', jenis: 'non_uli' });
   let g = get(ctx, { code: SRG, view: 'poidm' });
-  assert.deepEqual(g.pluMap.filter(r => r[0] >= '3'), [['30000001', '8990000000301', 'uli'], ['30000002', '', 'non_uli', 'ROTI LAIN']]);
+  assert.deepEqual(g.pluMap.filter(r => r[0] >= '3').map(r => r.slice(0, 6)), [['30000001', '8990000000301', 'uli', 'BARANG ULI BARU', 'SKU301', 'dt:D02'], ['30000002', '', 'non_uli', 'ROTI LAIN', '', 'dt:D02']]);
+  assert.match(g.pluMap.find(r => r[0] === '30000001')[6], /^\d{4}-\d{2}-\d{2}T/);
   const row = tab(ds, 'PLU_MAP').find(r => r[0] === '30000001');
   assert.deepEqual([row[2], row[3], row[5], row[6]], ['SKU301', 'BARANG ULI BARU', 'uli', 'dt:D02']);
   // PLU yang sudah ULI tidak boleh ditandai non ULI; non ULI lalu dipetakan ULI menghapus tandanya
@@ -273,7 +274,8 @@ test('petakanPlu: DT memetakan PLU, menandai non ULI, membatalkan; unggah master
   const r = post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: [['20000009', '8990000000099', 'M1', 'Barang baru'], ['30000001', '8990000000999', 'M2', 'Dari file']] });
   assert.deepEqual(r, { ok: true, rows: 2, dariWeb: 1 });
   g = get(ctx, { code: SRG, view: 'poidm' });
-  assert.deepEqual(g.pluMap, [['20000009', '8990000000099', 'uli'], ['30000001', '8990000000999', 'uli'], ['30000002', '', 'non_uli', 'ROTI LAIN']]);
+  assert.deepEqual(g.pluMap.map(r => r.slice(0, 4)), [['20000009', '8990000000099', 'uli', 'Barang baru'], ['30000001', '8990000000999', 'uli', 'Dari file'], ['30000002', '', 'non_uli', 'ROTI LAIN']]);
+  assert.deepEqual(g.pluMap.map(r => r[5]), ['', '', 'dt:D02'], 'baris file master bukan tanda manual');
   assert.deepEqual(pm(PUSAT, { dt: 'D02', plu: '30000002', jenis: 'batal' }), { ok: true, plu: '30000002', jenis: 'batal' });
   assert.ok(!get(ctx, { code: SRG, view: 'poidm' }).pluMap.some(r => r[0] === '30000002'));
   noCodes(tab(ds, 'PLU_MAP'));
@@ -287,7 +289,7 @@ test('petakanPlu massal: banyak PLU non ULI sekaligus, PLU yang sudah ULI dilewa
   assert.deepEqual(r, { ok: true, jenis: 'non_uli', n: 2, dilewati: ['30000001'] });
   const g = get(ctx, { code: SRG, view: 'poidm' }).pluMap;
   assert.deepEqual(g.filter(x => x[2] === 'non_uli').map(x => [x[0], x[3]]), [['30000002', 'ROTI A'], ['30000003', 'ROTI B']]);
-  assert.deepEqual(g.find(x => x[0] === '30000001'), ['30000001', '8990000000301', 'uli']);
+  assert.deepEqual(g.find(x => x[0] === '30000001').slice(0, 3), ['30000001', '8990000000301', 'uli']);
   assert.equal(pm({ jenis: 'non_uli', items: [] }).error, 'bad_request');
   assert.equal(pm({ jenis: 'uli', items: [{ plu: '1' }] }).error, 'bad_request');
   assert.equal(pm({ jenis: 'non_uli', items: Array.from({ length: 501 }, (_, i) => ({ plu: 'P' + i })) }).error, 'bad_request');
@@ -333,7 +335,7 @@ test('tandaiJenisPo: DT menandai jenis PO miliknya, batal menghapus; PO DT lain 
 test('barkosHist: urut waktu unggah (W52 lalu W1), maks 12 minggu, PLU per minggu', () => {
   const ds = buildDummy(), ctx = server(ds);
   let t = 0; ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + 2 * 86400000 + (++t) * 60000); } };
-  const row = plu => ({ cab: 'SON', plu, desc: 'D', barcode: '', stock_oh: 0, stock_it: 0, remarks_cf: '', lama: 1 });
+  const row = plu => ({ cab: 'SON', plu, desc: 'D', barcode: '', stock_oh: 0, stock_it: 0, remarks_cf: 'In-transit', lama: 1 });
   assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 52, rows: [row('20000001'), row('20000002')] }).ok, true);
   assert.equal(post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 1, rows: [row('20000001')] }).ok, true);
   let h = get(ctx, { code: SRG, view: 'poidm' }).barkosHist;
@@ -434,8 +436,38 @@ test('PO revisi: revisi_dari tersimpan dan terbaca; PO lama tidak bisa dikonfirm
 test('IDM: baca parent dan LEVEL-9 hanya untuk SKU relevan, abaikan kode kosong', () => {
   const ctx = server();
   const result = ctx.idmKeluargaSku_([
-    ['SKUCode', 'LEVEL-9', 'parent_sku', 'barcode'],
-    [123, 'BP1', 77, '00123'], [124, '0', '-', '00124'], [125, 'BP1', 77, '00125']
+    ['SKUCode', 'LEVEL-9', 'parent_sku', 'barcode', 'parent_desc', 'nama_basepack'],
+    [123, 'BP1', 77, '00123', '', 'NAMA BP'], [124, '0', '-', '00124', '', ''], [125, 'BP1', 77, '00125', '', '']
   ], new Set(['123', '124']));
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { '123': ['77', 'BP1', '00123'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { '123': ['77', 'BP1', '00123', 'NAMA BP'] });
+});
+
+test('petakanPlu: mapping manual bisa diedit dan dihapus, baris file master tidak', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const pm = b => post(ctx, Object.assign({ action: 'petakanPlu', code: SRG }, b));
+  const baris = () => get(ctx, { code: SRG, view: 'poidm' }).pluMap.filter(r => r[0] === '30000001').map(r => [r[1], r[4]]);
+  assert.equal(pm({ plu: '30000001', jenis: 'uli', barcode: '8990000000301', sku: 'A' }).ok, true);
+  assert.equal(pm({ plu: '30000001', jenis: 'uli', barcode: '8990000000302', sku: 'B', lama: '8990000000301' }).ok, true);
+  assert.deepEqual(baris(), [['8990000000302', 'B']]);
+  assert.equal(pm({ plu: '30000001', jenis: 'hapus' }).error, 'bad_request');
+  assert.equal(pm({ plu: '30000001', jenis: 'hapus', barcode: '8990000000302' }).ok, true);
+  assert.deepEqual(baris(), []);
+  post(ctx, { action: 'simpanPluMap', code: PUSAT, rows: [['30000001', '8990000000999', 'M2', 'Dari file']] });
+  assert.equal(pm({ plu: '30000001', jenis: 'hapus', barcode: '8990000000999' }).error, 'bad_request');
+  assert.deepEqual(baris(), [['8990000000999', 'M2']]);
+});
+
+test('Barkos dua versi: IDM dan CF ULI minggu sama tidak saling menimpa; baris lama tanpa sumber ditebak', () => {
+  const ds = buildDummy(), ctx = server(ds);
+  const row = (plu, o) => Object.assign({ cab: 'SON', plu, desc: 'D', barcode: '', stock_oh: 0, stock_it: 0, remarks_cf: '', lama: null }, o);
+  const simpan = (sumber, rows) => post(ctx, { action: 'simpanBarkos', code: SRG, minggu: 47, sumber, rows });
+  const v = () => get(ctx, { code: SRG, view: 'poidm' }).barkosVersi;
+  assert.deepEqual(Object.keys(v()), ['cf'], 'data dummy lama punya Remarks CF');
+  const nCf = v().cf.barkos.rows.length;
+  assert.equal(simpan('idm', [row('20000001', { lama: 6 }), row('20000002', { lama: 9 })]).ok, true);
+  assert.equal(v().idm.barkos.rows.length, 2); assert.equal(v().cf.barkos.rows.length, nCf);
+  assert.equal(simpan('cf', [row('20000003')]).ok, true);
+  assert.equal(v().idm.barkos.rows.length, 2); assert.deepEqual(v().cf.barkos.rows.map(r => r.plu), ['20000003']);
+  assert.equal(simpan('lain', [row('20000003')]).error, 'bad_request');
+  assert.deepEqual([...ctx.barkosSumber_([{ minggu: 51, lama: '', remarks_cf: '' }, { minggu: 52, lama: '6', remarks_cf: '' }, { minggu: 52, lama: '', remarks_cf: '' }])], ['cf', 'idm', 'idm']);
 });

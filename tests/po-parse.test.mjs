@@ -119,3 +119,14 @@ test('parseBarkos: PLU kembar, isi dari baris paling bawah, urutan di posisi per
   assert.deepEqual(plain(r.kembar), [{ plu: '20000001', desc: 'A baru', n: 2 }]);
   assert.deepEqual(plain(P.parseBarkos({ 'Feedback Barkos W49': bk(bkHdr) }).kembar), []);
 });
+
+test('parseBarkos versi IDM: sheet BARKOS bertanggal, PLU MCG, barcode tanpa judul, minggu sama dengan penomoran CF', () => {
+  const a = [[null, null, null, null, null, 500], ['CAB', null, 'PLU MCG', 'DESKRIPSI', 'FRAC', 'LAMA TIDAK ADA BPB (HARI)', 'stok dt'], [],
+    ['SON', 8990000000011, 20000001, 'A', 12, 6, 3], ['SON', 8990000000028, 20000002, 'B', 12, 'NO BPB', null], ['KPG', 8990000000035, 20000003, 'C', 12, 1, 1]];
+  const r = plain(P.parseBarkos({ 'BARKOS 28 DEC 26': a }));
+  assert.deepEqual([r.minggu, r.sumber, r.rows.length], [52, 'idm', 2]);
+  assert.deepEqual(r.rows[0], { cab: 'SON', plu: '20000001', desc: 'A', barcode: '8990000000011', stock_oh: 3, stock_it: null, remarks_cf: '', lama: 6 });
+  assert.equal(r.rows[1].lama, null);
+  assert.equal(P.parseBarkos({ 'BARKOS 4 JAN 27': a }).minggu, 1); assert.equal(P.parseBarkos({ 'BARKOS 14 DEC 26': a }).minggu, 50);
+  assert.equal(P.parseBarkos({ 'Feedback Barkos W47': bk(bkHdr) }).sumber, 'cf');
+});

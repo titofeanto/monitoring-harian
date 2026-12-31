@@ -1322,6 +1322,24 @@ details.how>summary{color:var(--ink);font-weight:500}
 .um-i>input{margin-top:2px}
 .um-i>div{min-width:0}
 .po-um li>.po-act{padding-left:32px}
+/* Barkos: pilihan versi report dan saran SKU pengganti */
+.bk-ver{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
+.bk-ver>span{color:var(--ink-2);font-size:14px;font-weight:500}
+.bk-ver>div{display:inline-flex;gap:8px}
+.bk-ver button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid color-mix(in srgb,var(--ink) 28%,transparent);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.bk-ver button:hover:not(:disabled):not([aria-pressed="true"]){border-color:var(--ink);background:var(--surface-2)}
+.bk-ver button[aria-pressed="true"]{border-color:var(--brand);background:var(--brand);color:var(--brand-ink);font-weight:600}
+.bk-ver button:disabled{color:var(--ink-2);cursor:default}
+.bk-ver small{color:var(--ink-2);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.bk-ver button[aria-pressed="true"] small{color:inherit}
+@media (min-width:1100px) and (pointer:fine){.bk-ver button{min-height:40px}}
+@media (max-width:599px){.bk-ver>div{display:flex;width:100%}.bk-ver button{flex:1;justify-content:center;padding:0 8px}}
+.po-r-x.bk-alt{flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px;padding-left:10px;border-left:2px solid var(--amb)}
+.bk-alt b{color:var(--ink);font-weight:600}
+/* Daftar ringkas PLU (manual dan non ULI): satu baris per PLU, tombol kecil di kanan */
+.po-mini li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:6px 0}
+.po-mini li>.po-msg,.po-mini li>.po-mf,.po-mini li>.confirm{grid-column:1/-1}
+.po-mini-a{display:flex;gap:8px}
 /* Rekap loss: SKU perlu follow up */
 .po-fu{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);display:grid;gap:8px}
 .po-fu-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}

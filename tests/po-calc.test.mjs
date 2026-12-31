@@ -461,3 +461,14 @@ test('IDM: barcode lain satu parent atau basepack ditinjau sekali tanpa menambah
   data.skuBc.B = data.skuBc.A;
   assert.equal(C.stokAktif(data)[0].alternatif.some(a => a.sku === 'B'), false);
 });
+
+test('Barkos: SKU pengganti muncul saat stok asli kosong, tidak saat stok cukup', () => {
+  const data = base({ pluMap: [['20117107', '8999999578282', 'uli']], skuBc: { A: '8999999578282', B: '8999999638054' }, stok: [['A', 0, 0, 0, 6], ['B', 69, 0, 2, 12]],
+    keluargaSku: { A: ['P', 'BP', '', 'Bango 950'], B: ['Q', 'BQ', '', 'Bango 920'] }, barkos: { minggu: 52, rows: [{ plu: '20117107', desc: 'BANGO', barcode: '8999999578282' }] } });
+  const hit = () => plain(C.barkosMatch(data, { po: [] }))[0];
+  assert.equal(hit().kategori, 'stok_kosong'); assert.deepEqual(hit().alternatif.map(a => [a.sku, a.nama, a.stokPcs]), [['B', 'Bango 920', 830]]);
+  data.keluargaSku.C = ['Z', 'BP', '', 'Sampo']; data.skuBc.C = '777'; data.skuBc.D = '8999999638054'; data.keluargaSku.D = ['Q', 'BQ', '', 'Bango 920']; data.stok.push(['C', 5, 0, 0, 12], ['D', 1, 0, 0, 12]);
+  assert.deepEqual(hit().alternatif.map(a => [a.sku, a.stokPcs]), [['B, D', 842]], 'beda merek dibuang, barcode sama digabung');
+  data.stok[0][1] = 5;
+  assert.equal(hit().kategori, 'email'); assert.deepEqual(hit().alternatif, []);
+});
