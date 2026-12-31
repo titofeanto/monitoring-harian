@@ -142,7 +142,7 @@
   function upBtn(show) {
     if (HAL === 'stok') return; // Ekspor mengikuti daftar dan filter PLU.
     const H = { po: ['poZipBtn', 'Unggah PO', 'Zip atau PDF PO, maks 20 MB per file. Boleh beberapa file sekaligus; PO yang sudah ada dilewati.', 'zip', 'up'],
-      barkos: ['poBkBtn', 'Update Barkos', 'File Feedback Barkos (.xlsx, maks 30 MB).', 'bk', 'up'] }[HAL];
+      barkos: ['poBkBtn', 'Update Barkos', 'File Barkos IDM atau Feedback Barkos CF ULI (.xlsx, maks 30 MB).', 'bk', 'up'] }[HAL];
     let b = $(H[0]);
     if (!b) {
       const top = document.querySelector('header.top'); if (!top || !show) return;
@@ -1208,6 +1208,8 @@
   function bkParse(pilih) {
     const b = S.bk, res = P.parseBarkos(b.sheets, pilih), ok = res.rows.filter(r => /^\d{8}$/.test(r.plu));
     if (b.ver) res.sumber = b.ver;
+    /* Report IDM kadang tanpa kolom barcode: diisi dari PLU mapping. */
+    ok.forEach(r => { if (!r.barcode) r.barcode = String(((DATA.pluMap || []).find(m => String(m[0]) === r.plu && m[1]) || [])[1] || ''); });
     b.drop = res.rows.length - ok.length; res.rows = ok; b.res = res;
   }
   async function onBarkos(file) {

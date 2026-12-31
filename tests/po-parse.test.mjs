@@ -130,3 +130,8 @@ test('parseBarkos versi IDM: sheet BARKOS bertanggal, PLU MCG, barcode tanpa jud
   assert.equal(P.parseBarkos({ 'BARKOS 4 JAN 27': a }).minggu, 1); assert.equal(P.parseBarkos({ 'BARKOS 14 DEC 26': a }).minggu, 50);
   assert.equal(P.parseBarkos({ 'Feedback Barkos W47': bk(bkHdr) }).sumber, 'cf');
 });
+
+test('parseBarkos versi IDM tanpa kolom barcode dan stok DT: PLU tidak terbaca sebagai barcode', () => {
+  const r = plain(P.parseBarkos({ 'BARKOS 28 DEC 26': [[null], ['CAB', 'PLU MCG', 'DESKRIPSI', 'FRAC', 'LAMA TIDAK ADA BPB (HARI)', 'Barkos minggu ini'], [], ['SON', '20000001', 'A', 12, 6, 'Y']] }));
+  assert.deepEqual(r.rows, [{ cab: 'SON', plu: '20000001', desc: 'A', barcode: '', stock_oh: null, stock_it: null, remarks_cf: '', lama: 6 }]);
+});
