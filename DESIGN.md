@@ -195,3 +195,10 @@ Percobaan pertama: halaman Kehadiran (`kehadiran.html`). Bulan = deretan chip (`
 - Label kecil di grid empat kolom (Assortment) dipendekkan ("rata-rata") agar maksimal dua baris.
 
 - **Tanggal Sheet divalidasi di server (plan 030)**: tanggal harus `yyyy-MM-dd` (periode `yyyy-MM`) dengan bulan 1-12; baris yang gagal dibuang dan jumlahnya ada di `catatan.tanggalRusak`. Browser tidak menampilkan baris yang tidak ada. KPI tanpa data tampil abu "Belum ada data" (teks, tanpa cincin), bukan 0%.
+
+## Keterangan hover (`assets/petunjuk.js`)
+- Kursor berhenti 350 ms di tombol, tautan, atau pilihan (atau fokus keyboard): muncul balon `.tip` berisi apa yang terjadi kalau diklik. Tidak muncul di layar sentuh. Hilang saat klik, gulir, atau tombol keyboard.
+- Baris pertama: akibat klik, dimulai dengan kata kerja atau isi yang tampil. Baris kedua (kecil): tersimpan atau belum, terkirim atau belum, bisa dibatalkan atau tidak. Tulis hanya yang sesuai handler-nya.
+- Tombol nonaktif menjelaskan syaratnya ("Ambil foto dulu, baru bisa dikirim.").
+- Tombol baru wajib punya baris di `ATURAN`. Jangan memakai `title=`. Fokus otomatis saat dialog terbuka tidak memunculkan balon; hanya fokus dari Tab. Cek dengan `node tests/ui/tip-audit.mjs --semua`; `tests/petunjuk.test.mjs` gagal bila ada yang kosong.
+- Warna hover: lapisan 7% dari warna teks tombol sendiri, 160 ms; ditekan 13% dan turun 1 px. Tidak membesar.

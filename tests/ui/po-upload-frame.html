@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe src="/po-idm.html?fx=dummy-poidm" width="1440" height="900" style="border:0;display:block"></iframe>
+<script>
+/* Unggah zip contoh, lalu catat: apakah ada POST sebelum Simpan, isi pratinjau, Batal, gagal lalu coba lagi. ?henti=1 berhenti di pratinjau (untuk tangkapan layar). */
+const tunggu = n => new Promise(r => setTimeout(r, n));
+setTimeout(async () => {
+  const o = {}, w = document.querySelector('iframe').contentWindow, d = w.document, q = s => d.querySelector(s);
+  try {
+    const kirim = [], asli = w.fetch; let gagal = false;
+    w.fetch = (u, x) => { if (!x || x.method !== 'POST') return asli(u, x); kirim.push(JSON.parse(x.body)); return gagal ? Promise.reject(new Error('putus')) : Promise.resolve(new Response(JSON.stringify({ ok: true, baru: 1, sudahAda: 0, ditolak: [] }))); };
+    const z = new w.JSZip(); z.file('RHBQ00001.TXT', await (await asli('/tests/fixtures/poidm/RHBQ00001.TXT')).text());
+    const blob = await z.generateAsync({ type: 'blob' });
+    const pilih = async () => { const dt = new w.DataTransfer(); dt.items.add(new w.File([blob], 'F00000RBQ.zip')); const i = q('#poZip'); i.files = dt.files; i.dispatchEvent(new w.Event('change', { bubbles: true })); await tunggu(900); };
+    await pilih(); o.kirimSebelum = kirim.length; o.pratinjau = q('#poUpPrev').innerText.replace(/\s+/g, ' ').trim(); o.fokus = d.activeElement === q('#poUpPrev');
+    if (!new URLSearchParams(location.search).get('henti')) {
+      q('[data-act="zip-x"]').click(); await tunggu(100); o.batal = !q('#poUpPrev') && kirim.length === 0;
+      await pilih(); gagal = true; q('[data-act="zip-ok"]').click(); await tunggu(400); o.gagal = /Gagal menyimpan PO: putus/.test(q('#poUpPrev').innerText) && !!q('[data-act="zip-ok"]:not(:disabled)');
+      gagal = false; q('[data-act="zip-ok"]').click(); await tunggu(1500); o.kirim = kirim.length; o.aksi = kirim[1].action; o.po = kirim[1].po.map(p => p.no_po); o.kode = kirim[1].kodeZip;
+      o.hasil = q('.po-res').innerText.replace(/\s+/g, ' ').trim(); o.bersih = !q('#poUpPrev');
+    }
+  } catch (e) { o.galat = String(e); }
+  o.errs = w.__errs || [];
+  const s = document.createElement('script'); s.type = 'application/json'; s.id = 'hasil'; s.textContent = JSON.stringify(o).replace(/</g, '\\u003c'); document.body.appendChild(s);
+}, 3000);
+</script>

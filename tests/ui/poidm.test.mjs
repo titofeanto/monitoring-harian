@@ -426,3 +426,15 @@ test('IDM barcode alternatif: 8 menjadi 10, pintasan, pencarian barcode lain', {
     assert.match(text(search), /PLU 20117107 · stok 0 ctn/);
   } finally { server.close(); }
 });
+
+test('unggah PO: pratinjau dulu, tersimpan hanya setelah Simpan, bisa batal dan coba lagi saat gagal', { skip }, async () => {
+  const srv = await startServer(8871, 'light');
+  try {
+    const h = await dom(8871, '/tests/ui/po-upload-frame.html', 14000), o = JSON.parse(/id="hasil">([\s\S]*?)<\/script>/.exec(h)[1]);
+    assert.equal(o.galat, undefined); assert.deepEqual(o.errs, []);
+    assert.equal(o.kirimSebelum, 0, 'belum ada kiriman sebelum Simpan'); assert.match(o.pratinjau, /1 PO siap disimpan, belum tersimpan\..*RHBQ00001/); assert.ok(o.fokus);
+    assert.ok(o.batal, 'Batal tidak mengirim'); assert.ok(o.gagal, 'gagal: pratinjau tetap ada');
+    assert.equal(o.kirim, 2); assert.equal(o.aksi, 'simpanPoIdm'); assert.deepEqual(o.po, ['RHBQ00001']); assert.equal(o.kode, 'F00000RBQ');
+    assert.match(o.hasil, /1 PO baru, 0 sudah ada/); assert.ok(o.bersih);
+  } finally { srv.close(); }
+});

@@ -236,6 +236,7 @@ h4{font-size:14px;font-weight:600}
 /* ---------- tombol dan isian ---------- */
 .btn{border:0;background:var(--brand-soft);color:var(--brand-deep);border-radius:var(--r-s);padding:8px 16px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;text-align:center;min-height:44px;transition:filter .15s,transform .1s}
 @media (prefers-color-scheme:dark){.btn{color:var(--ink)}}
+:where(label).btn{display:flex;align-items:center;justify-content:center;cursor:pointer}
 .btn:hover{filter:brightness(.97)}
 .btn:active{transform:scale(.98)}
 .btn:not(.plain):not(.ghost):not(.danger):not(.soft):not(.main){background:var(--brand);color:var(--brand-ink)}
@@ -3061,3 +3062,28 @@ body .wk.now,body[data-page="gs"] .wk.now{background:var(--signal-warn);box-shad
   body[data-page="mon"] #ringDetail:has(#allDsrList)>:first-child{grid-column:1/-1}
   body[data-page="mon"] #ringDetail #allDsrList{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px;max-width:none}
 }
+
+/* ---- Keterangan hover (assets/petunjuk.js) dan umpan balik kursor ----
+   Warna hover diambil dari warna teks tombol sendiri, jadi cocok di tema terang, gelap, dan tombol amber. Tanpa membesar. */
+.tip{position:fixed;inset:auto;margin:0;z-index:90;max-width:min(280px,calc(100vw - 16px));padding:8px 12px;border:1px solid rgba(237,237,237,.18);border-radius:var(--r-s);background:var(--shell-3);color:var(--shell-ink);box-shadow:var(--shadow);font-size:13px;line-height:1.4;font-weight:500;text-align:left;pointer-events:none;overflow:visible}
+.tip[hidden]{display:none}
+.tip span,.tip small{display:block}
+.tip small{margin-top:2px;font-size:12px;font-weight:400;color:var(--shell-ink-2)}
+@media (prefers-reduced-motion:no-preference){
+  .tip{animation:tip-in .14s cubic-bezier(.2,0,0,1)}
+  .tip[data-sisi="atas"]{animation-name:tip-in-atas}
+}
+@keyframes tip-in{from{opacity:0;transform:translateY(-4px)}}
+@keyframes tip-in-atas{from{opacity:0;transform:translateY(4px)}}
+@property --hv{syntax:'<percentage>';inherits:false;initial-value:0%}
+@keyframes hv-in{from{--hv:0%}}
+@media (hover:hover) and (pointer:fine){
+  button,summary,select,label.btn,[role="button"],.rk.tap{cursor:pointer}
+  button:disabled{cursor:not-allowed}
+  :is(button,a.btn,label.btn,summary,[role="button"],.rk.tap,.side-i):hover:not(:disabled,.tip-no){--hv:7%;background-image:linear-gradient(color-mix(in srgb,currentColor var(--hv),transparent) 0 0);animation:hv-in .16s ease-out}
+  :is(button,a.btn,label.btn):active:not(:disabled){--hv:13%;transform:translateY(1px)}
+  select:hover:not(:disabled){border-color:var(--ink-2)}
+}
+#bkFp .po-fbar{margin-top:0}
+#bkFp>.hint{margin:12px 0 0}
+#poUpPrev:focus{outline:none}

@@ -123,7 +123,7 @@ export function startServer(port = PORT, theme = '') {
     if (url.pathname === '/__auditframe') {
       const w = +url.searchParams.get('w') || 390, h = +url.searchParams.get('h') || 900, u = url.searchParams.get('u') || '/';
       res.writeHead(200, { 'content-type': TYPES['.html'] });
-      res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe src="' + u.replace(/"/g, '') + '" width="' + w + '" height="' + h + '" style="border:0;display:block"></iframe><script src="/tests/ui/audit-probe.js"></scr' + 'ipt>');
+      res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe src="' + u.replace(/"/g, '') + '" width="' + w + '" height="' + h + '" style="border:0;display:block"></iframe><script src="/tests/ui/' + (url.searchParams.get('p') === 'tip' ? 'tip-probe.js' : 'audit-probe.js') + '"></scr' + 'ipt>');
       return;
     }
     let rel = decodeURIComponent(url.pathname); if (rel === '/') rel = '/index.html';

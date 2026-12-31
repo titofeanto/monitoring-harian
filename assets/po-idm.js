@@ -132,16 +132,25 @@
     return [...out.values()];
   }
 
+  /* Pratinjau unggah PO: belum ada yang dikirim ke server sampai "Simpan" ditekan. */
+  const poSudah = no => !!POBY[no] || (DATA.po || []).some(p => p.no_po === no);
+  function upPrevHtml(u) {
+    const lama = u.po.filter(p => poSudah(p.no_po)).length, busy = S.busy === 'zip', ctn = p => p.lines.reduce((a, l) => a + (+l.qty_ctn || 0), 0);
+    return '<p class="po-msg" role="status"><b>' + u.n + ' PO siap disimpan, belum tersimpan.</b> ' + u.lines + ' baris barang dari ' + u.zips + ' file.' + (lama ? ' ' + lama + ' PO sudah ada dan akan dilewati.' : '') + '</p>' +
+      '<details class="how po-how"' + (u.n <= 8 ? ' open' : '') + '><summary>Daftar PO (' + u.n + ')</summary><ul class="po-ul">' + u.po.map(p => '<li><b>' + esc(p.no_po) + '</b> ' + (p.tgl_po ? esc(tgl(p.tgl_po)) + ' · ' : '') + p.lines.length + ' barang · ' + nf(ctn(p)) + ' ctn' + (poSudah(p.no_po) ? ' · sudah ada' : '') + '</li>').join('') + '</ul></details>' +
+      '<div class="po-act"><button type="button" class="btn plain" data-act="zip-x"' + (busy ? ' disabled' : '') + '>Batal</button><button type="button" class="btn" data-act="zip-ok"' + (S.busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : 'Simpan ' + u.n + ' PO') + '</button></div>';
+  }
+
   /* ---------- kepala: tombol unggah di header, hasil unggah di kartu atas ---------- */
   function headHtml() {
     const u = S.up; if (!u) return '';
-    return '<div class="po-res">' + (u.err ? '<p class="po-msg bad" role="alert">' + esc(u.err) + '</p>' : '<p class="po-msg" role="status"><b>' + u.baru + ' PO baru, ' + u.sudah + ' sudah ada.</b> ' + u.n + ' PO dan ' + u.lines + ' baris terbaca dari ' + u.zips + ' file.' + (u.ditolak.length ? ' Ditolak server: ' + esc(u.ditolak.join(', ')) + '.' : '') + '</p>') +
+    return '<div class="po-res"' + (u.po ? ' id="poUpPrev" tabindex="-1" role="group" aria-label="Pratinjau unggah PO"' : '') + '>' + (u.err ? '<p class="po-msg bad" role="alert">' + esc(u.err) + '</p>' : '') + (u.po ? upPrevHtml(u) : u.err ? '' : '<p class="po-msg" role="status"><b>' + u.baru + ' PO baru, ' + u.sudah + ' sudah ada.</b> ' + u.n + ' PO dan ' + u.lines + ' baris terbaca dari ' + u.zips + ' file.' + (u.ditolak.length ? ' Ditolak server: ' + esc(u.ditolak.join(', ')) + '.' : '') + '</p>') +
       (u.unmapped.length ? '<details class="how po-how"><summary>PLU belum dipetakan (' + u.unmapped.length + ')</summary><ul class="po-ul">' + u.unmapped.map(x => '<li><b>' + esc(x.plu) + '</b> ' + esc(x.nama) + '</li>').join('') + '</ul></details>' : '') +
       (u.warnings.length ? '<details class="how po-how"><summary>Peringatan pembacaan (' + u.warnings.length + ')</summary><ul class="po-ul">' + u.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '') + '</div>';
   }
   function upBtn(show) {
     if (HAL === 'stok') return; // Ekspor mengikuti daftar dan filter PLU.
-    const H = { po: ['poZipBtn', 'Unggah PO', 'Zip atau PDF PO, maks 20 MB per file. Boleh beberapa file sekaligus; PO yang sudah ada dilewati.', 'zip', 'up'],
+    const H = { po: ['poZipBtn', 'Unggah PO', 'Zip atau PDF PO, maks 20 MB per file. Boleh beberapa file sekaligus. Ada pratinjau sebelum disimpan.', 'zip', 'up'],
       barkos: ['poBkBtn', 'Update Barkos', 'File Barkos IDM atau Feedback Barkos CF ULI (.xlsx, maks 30 MB).', 'bk', 'up'] }[HAL];
     let b = $(H[0]);
     if (!b) {
@@ -150,7 +159,7 @@
       top.insertBefore(b, top.querySelector('.sync-wrap'));
     }
     const busy = !!H[3] && S.busy === H[3];
-    b.hidden = !show; b.disabled = busy; b.innerHTML = svg(H[4]) + '<span>' + (busy ? 'Menyimpan…' : H[1]) + '</span>';
+    b.hidden = !show; b.disabled = busy; b.innerHTML = svg(H[4]) + '<span>' + (busy ? (S.up && S.up.po || HAL !== 'po' ? 'Menyimpan…' : 'Membaca…') : H[1]) + '</span>';
   }
 
   /* ---------- ringkasan: angka besar, batang warna, kategori yang bisa diketuk. Daftar di bawah hanya kategori terpilih. ---------- */
@@ -1180,13 +1189,21 @@
       r.po.forEach(p => p.lines.forEach(l => { if (C.resolveLine(l, map).sumber === 'none' && !um.has(l.plu)) um.set(l.plu, { plu: l.plu, nama: l.nama }); }));
       const up = { n: r.po.length, lines: r.po.reduce((s, p) => s + p.lines.length, 0), zips: files.length, warnings: r.warnings, unmapped: [...um.values()], baru: 0, sudah: 0, ditolak: [] };
       if (!r.po.length) { up.err = 'Tidak ada PO yang terbaca dari ' + files.length + ' file. Pastikan zip atau PDF PO dari web PO IDM.'; S.up = up; return; }
-      for (const ch of chunks(r.po)) {
-        const res = await post('simpanPoIdm', { kodeZip: r.kodes.join(','), po: ch });
-        up.baru += res.baru || 0; up.sudah += res.sudahAda || 0; up.ditolak = up.ditolak.concat(res.ditolak || []);
+      S.up = Object.assign(up, { po: r.po, kodes: r.kodes });
+    } catch (e) { S.up = { warnings: [], unmapped: [], err: 'File tidak bisa dibaca: ' + e.message }; }
+    finally { S.busy = ''; render(); const n = $('poUpPrev'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus({ preventScroll: true }); } }
+  }
+  async function simpanZip() {
+    const u = S.up; if (!u || !u.po || S.busy) return;
+    S.busy = 'zip'; u.err = ''; u.baru = 0; u.sudah = 0; u.ditolak = []; render();
+    try {
+      for (const ch of chunks(u.po)) {
+        const res = await post('simpanPoIdm', { kodeZip: u.kodes.join(','), po: ch });
+        u.baru += res.baru || 0; u.sudah += res.sudahAda || 0; u.ditolak = u.ditolak.concat(res.ditolak || []);
       }
-      S.up = up; toast(up.baru + ' PO baru disimpan');
+      u.po = null; toast(u.baru + ' PO baru disimpan');
       await reload();
-    } catch (e) { S.up = Object.assign(S.up || { warnings: [], unmapped: [] }, { err: 'Gagal menyimpan PO: ' + e.message + '. Coba lagi.' }); }
+    } catch (e) { u.err = u.po ? 'Gagal menyimpan PO: ' + e.message + '. Tekan Simpan lagi; PO yang sudah masuk akan dilewati.' : 'PO tersimpan, tetapi daftar belum diperbarui: ' + e.message + '. Tekan muat ulang.'; }
     finally { S.busy = ''; render(); }
   }
 
@@ -1328,6 +1345,7 @@
     'x-harga': () => eksporHarga(), 'x-mapping': () => eksporMapping(), 'x-daftar': () => eksporDaftar(), 'x-rekap': () => eksporRekap(),
     sebagian: (no, b) => { const p = poOf(no); if (p) openDlg(p, b); },
     'bk-ver': (v) => { S.bkv = v; compute(); render(); const b = document.querySelector('[data-act="bk-ver"][data-no="' + v + '"]'); if (b) b.focus(); },
+    'zip-x': () => { S.up = null; render(); const n = $('poZipBtn'); if (n) n.focus(); }, 'zip-ok': () => simpanZip(),
     'bk-x': () => { S.bk = null; render(); },
     'bk-ok': () => { const r = S.bk.res; S.bkv = r.sumber; save('bk', () => post('simpanBarkos', { minggu: r.minggu, sumber: r.sumber, rows: r.rows }), 'Barkos ' + VER[r.sumber].replace('Versi ', '') + ' minggu ' + r.minggu + ' disimpan (' + r.rows.length + ' baris)' + (r.kembar && r.kembar.length ? ', ' + r.kembar.length + ' PLU kembar, baris paling bawah dipakai' : '')); },
     'map-x': () => { S.map = null; render(); }, 'hrg-x': () => { S.hrg = null; render(); },
